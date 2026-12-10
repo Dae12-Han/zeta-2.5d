@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {gestureGeometry,hitGesture,dragTarget,gazeTarget,deformPoint} from './gesture-math.mjs';
+import engine from '../engine.js';
+const g={cheeks:[{x:.3,y:.62},{x:.7,y:.62}],chin:{x:.5,y:.88},nose:{x:.5,y:.56},gap:.28,face:{x:.23,y:.25,width:.54,height:.63}};
+const idle={pullX:0,pullY:0,lift:0,turn:0,gazeX:0,gazeY:0,cheek:g.cheeks[0]};
+test('cheek and chin modes select their own anatomy and reject forehead/eyes',()=>{
+ assert.equal(hitGesture('cheek',g.cheeks[0],g).index,0);assert.equal(hitGesture('cheek',g.cheeks[1],g).index,1);
+ assert.equal(hitGesture('chin',g.chin,g).kind,'chin');assert.equal(hitGesture('cheek',{x:.5,y:.12},g),null);assert.equal(hitGesture('chin',{x:.5,y:.4},g),null);
+});
+test('very large drags are bounded and downward chin input never lifts the face',()=>{
+ assert.deepEqual(dragTarget('cheek',{x:.3,y:.6},{x:20,y:-20}),{x:.028,y:-.016});
+ assert.equal(dragTarget('chin',{x:.5,y:.8},{x:.5,y:1}).lift,0);assert.equal(dragTarget('chin',{x:.5,y:.8},{x:.5,y:0}).lift,1);
+});
+test('rest preserves every mesh vertex and deformations pin the image border and lower neck',()=>{
+ const active={...idle,pullX:-.12,pullY:.05,lift:1,turn:.1};
+ for(let y=0;y<=1;y+=.1)for(let x=0;x<=1;x+=.1){const p=deformPoint(x,y,idle,g);assert.ok(Math.abs(p.x-x)<1e-12&&Math.abs(p.y-y)<1e-12);}
+ for(const [x,y] of [[0,.5],[1,.5],[.5,0],[.5,1],[.3,1],[.7,1]])assert.deepEqual(deformPoint(x,y,active,g),{x,y});
+});
+test('a cheek pull follows its direction locally and preserves the other cheek',()=>{
+ const state={...idle,pullX:-.1},left=deformPoint(.3,.62,state,g),right=deformPoint(.7,.62,state,g);
+ assert.ok(left.x>.27&&left.x<.28);assert.ok(Math.abs(right.x-.7)<1e-12);assert.equal(left.y,.62);
+ for(const [x,y] of [[.5,.56],[.5,.75],[.36,.4],[.64,.4]])assert.deepEqual(deformPoint(x,y,state,g),{x,y});
+});
+test('chin lifting projects front features upward and a little closer without modifying input geometry',()=>{
+ const before=JSON.stringify(g),point=deformPoint(.5,.56,{...idle,lift:.8},g);
+ assert.ok(point.y<.54);assert.equal(JSON.stringify(g),before);
+});
+test('gaze changes sign across the face and stays bounded far outside the canvas',()=>{
+ assert.ok(gazeTarget({x:.1,y:.4}).x<0);assert.ok(gazeTarget({x:.9,y:.4}).x>0);assert.deepEqual(gazeTarget({x:100,y:-100}),{x:1,y:-1});
+});
+test('revised cheek release settles without the previous large rubber rebound',()=>{
+ const spring=new engine.Spring(260,30);spring.target=-.028;for(let i=0;i<100;i++)spring.step(1/120);assert.ok(Math.abs(spring.value)>.027);
+ spring.target=0;let largestRebound=0;for(let i=0;i<480;i++){spring.step(1/120);largestRebound=Math.max(largestRebound,spring.value);}
+ assert.ok(largestRebound<.0002);assert.equal(spring.value,0);assert.equal(spring.active,false);
+});
+test('gesture targets and iris/eye contours follow a different source resolution and crop',()=>{
+ const points=Array.from({length:478},()=>({x:300,y:300}));points[152]={x:300,y:450};points[1]={x:300,y:330};
+ for(let side=0;side<2;side++){points[468+side*5]={x:250+side*100,y:250};for(let i=0;i<4;i++)points[469+side*5+i]={x:250+side*100+(i%2?8:-8),y:250};}
+ const face={points,anchors:[[250,250],[350,250],[300,370]],bounds:{x:200,y:200,width:200,height:250}};
+ const first=gestureGeometry(face,{x:100,y:100,width:500,height:500}),second=gestureGeometry(face,{x:100,y:100,width:1000,height:1000});
+ assert.equal(first.chin.y,.7);assert.equal(first.eyes[0].points.length,16);assert.equal(second.chin.y,first.chin.y/2);assert.equal(second.gap,first.gap/2);
+});
