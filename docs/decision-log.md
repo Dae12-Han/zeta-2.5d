@@ -87,6 +87,3 @@
 - 남은 한계와 다시 검토할 조건:
 - 관련 코드·문서·커밋:
 ```
-
-기록 방식은 [zeta-hud의 결정 기록](https://github.com/SwimmingRiver/zeta-hud/blob/main/docs/decision-log.md)을 참고했습니다.
-위 내용의 근거는 Zeta Scene의 개발 대화·코드·검증 기록이며 다른 프로젝트의 결정을 옮긴 것이 아닙니다.
