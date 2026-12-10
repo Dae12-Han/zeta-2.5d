@@ -42,7 +42,7 @@ npm run build
 npm run demo
 ```
 
-로컬 데모는 `http://127.0.0.1:8799/extension/novel-demo.html?sample=prepared&narration=smile`입니다.
+로컬 데모는 `http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&narration=smile`입니다.
 `narration=eyes|bow|other|negated|conditional`로 각 사례를 확인합니다.
 실제 프로필 검증용 이미지는 배포하지 않고 준비한 프로젝트 외형을 사용합니다.
 

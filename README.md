@@ -56,6 +56,25 @@
 
 ## 로컬 구현 구조
 
+```text
+src/
+  touch/        반응 엔진·제스처·렌더링과 인접 테스트
+  character/    얼굴 검출·기하·사진 배치·표정 정렬
+  scene/        대사 읽기·지문 반응·장면 HTML/CSS
+  zeta/         실제 제타 DOM·입력·통신
+  app/          패널·content script·background 조립
+extension/      Chrome Manifest
+assets/         캐릭터·배경 이미지와 출처
+vendor/mediapipe/  준비 스크립트로 받는 실행 자산, Git 제외
+demos/          가짜 대화창·예시 답변
+scripts/        자산 준비·테스트 실행·빌드·경로 검사
+docs/           설치·설계·검증 문서
+.agents/skills/ 개발 스킬
+```
+
+테스트는 대상 코드 옆의 `*.test.mjs`·`*.test.cjs`로 둡니다. `npm test`가 해당 파일만 수집합니다.
+
+
 | 구성 | 책임 |
 | --- | --- |
 | Chrome Manifest V3·content scripts | 현재 제타 방의 표시된 대화와 입력창을 연결합니다. |
@@ -114,6 +133,7 @@ cd zeta-scene
 npm run assets
 npm run assets:verify
 npm run build
+npm run check:build
 ```
 
 별도로 `npm install`을 실행할 필요는 없습니다.
@@ -121,7 +141,7 @@ npm run build
 `assets:verify`는 준비된 파일의 크기·해시를 다시 확인합니다.
 빌드가 끝나면 **`dist/extension/manifest.json`**이 생성됩니다.
 
-코드를 검증하려면 같은 폴더에서 `npm test`를 실행합니다.
+코드를 검증하려면 같은 폴더에서 `npm test`를 실행합니다. `check:build`는 Manifest·모듈·HTML·템플릿·이미지 경로가 빌드 안의 실제 파일로 이어지는지 확인합니다.
 
 ### 3. Chrome에 확장 설치
 
@@ -146,7 +166,7 @@ npm run build
 
 다른 캐릭터의 미소·눈 감기를 표현하려면 같은 캐릭터의 기본 표정과 눈 감은 미소 이미지 두 장을 준비합니다.
 준비한 은발 외형은 체험용이며 현재 대화 캐릭터의 외형을 자동 생성한 결과가 아닙니다.
-자세한 권한·이미지 설정은 [설치와 사용](extension/README.md)을 따릅니다.
+자세한 권한·이미지 설정은 [설치와 사용](docs/INSTALLATION.md)을 따릅니다.
 
 ### 5. 로컬 데모 실행 — 선택 사항
 
@@ -159,7 +179,7 @@ npm run demo
 
 서버가 실행된 터미널을 유지한 채 다음 주소를 엽니다.
 
-[준비된 캐릭터와 미소 지문 데모](http://127.0.0.1:8799/extension/novel-demo.html?sample=prepared&narration=smile)
+[준비된 캐릭터와 미소 지문 데모](http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&narration=smile)
 
 `대답하기 → 대사 입력 → 제타에 전송`으로 고정 예시 답변과 표정 연결을 체험합니다.
 이 화면은 **로컬 가짜 대화창**이며 실제 제타로 메시지를 보내지 않습니다.

@@ -3,7 +3,7 @@
 제타 웹 크롬 확장의 설계를 조사할 때 사용하는 참고 자료다. 작업 대상과 실제 파일이 일치하는 경우에만 적용한다.
 다른 프로젝트를 다룰 때는 그 프로젝트의 소스와 규칙을 조사한다.
 
-조사 기준: 2026-12-10 로컬 개발본. 원격에는 문서와 스킬을 먼저 올리는 단계이므로 아래 소스가 모두 있다고 가정하지 않는다.
+조사 기준: 2026-12-10 기능별 구조로 정리한 개발본. 아래 소스 위치를 탐색의 출발점으로 사용한다.
 작업을 시작할 때 실제 파일·설정과 최신 검증 기록을 다시 확인한다. 소스나 기록이 없다면 미확인으로 적고, 스킬의 설명을 실행 증거로 대신하지 않는다.
 
 ## 작업 위치와 규칙
@@ -15,20 +15,20 @@
 
 ## 소스 탐색 순서
 
-아래 경로는 로컬 구현에서 확인한 탐색 후보이며, 소스가 공개되기 전까지 Markdown 링크로 만들지 않는다.
+아래 경로는 저장소 루트 기준이다. 실제 파일과 현재 작업의 소비 경로를 다시 확인한다.
 
 | 영역 | 경로 후보 | 확인할 내용 |
 | --- | --- | --- |
 | 제품 설명 | `README.md` | 기획 의도·기능·이미지 요구·검증 범위 |
 | 개발·검증 문서 | `docs/DEVELOPMENT_DRAFT.md`, `docs/DEMO_VALIDATION_PLAN.md`, `docs/EXPLICIT_NARRATION_VALIDATION.md` | 현재 설계와 과거 스냅샷, 실제 제타 미검증 항목 |
-| 장면 UI | `extension/panel.mjs`, `panel.html`, `novel.mjs`, `reading.mjs` | 조립·읽기 위치·타이핑·페이지 분할·작성창 |
-| 지문 처리 | `extension/story.js`, `narration.mjs` | DOM의 지문·화자·행 주체, 명시적 동작 판정과 중복 연출 상태 |
-| 표정과 터치 | `extension/expression-touch.mjs`, `expression-pack.mjs`, `engine.js`, `renderer.js` | 표정 자산·검출 좌표·자동 pose·직접 터치 우선권 |
-| 원본 사진 제스처 | `single-image-check/interaction-profiles.mjs`, `gesture-math.mjs`, `palm-lean.mjs`, `gestures.mjs`, `gesture-renderer.mjs` | 부위 판정·상태·변형 한도·표시·행동 콜백 |
-| 얼굴 검출 | `face-auto.mjs`, `face-geometry.mjs`, `auto-check/dependencies.json` | MediaPipe 연동과 환경 독립 기하, 번들 모델·WASM 출처 |
-| 제타 연동 | `extension/link.mjs`, `content.js`, `composer.js` | 활성 방·프레임·입력 준비・전송・충돌・중복 요청 |
-| 패키징 | `extension/manifest.json`, `build.mjs` | 권한·CSP·명시적 복사 목록·빌드 출력 경로 |
-| 로컬 모의 환경 | `extension/novel-demo.html`, `novel-demo.mjs`, `fixture.html`, `test-transport.mjs` | 작성한 예시 답변과 실제 제타 전송의 구분 |
+| 장면 UI | `src/app/panel.mjs`, `src/scene/panel.html`, `src/scene/novel.mjs`, `src/scene/reading.mjs` | 조립·읽기 위치·타이핑·페이지 분할·작성창 |
+| 지문 처리 | `src/zeta/story.js`, `src/scene/narration.mjs` | DOM의 지문·화자·행 주체, 명시적 동작 판정과 중복 연출 상태 |
+| 표정과 터치 | `src/touch/expression-touch.mjs`, `src/character/expression-pack.mjs`, `src/touch/engine.js`, `src/touch/renderer.js` | 표정 자산·검출 좌표·자동 pose·직접 터치 우선권 |
+| 원본 사진 제스처 | `src/touch/interaction-profiles.mjs`, `src/touch/gesture-math.mjs`, `src/touch/palm-lean.mjs`, `src/touch/gestures.mjs`, `src/touch/gesture-renderer.mjs` | 부위 판정·상태·변형 한도·표시·행동 콜백 |
+| 얼굴 검출 | `src/character/face-auto.mjs`, `src/character/face-geometry.mjs`, `vendor/mediapipe/dependencies.json` | MediaPipe 연동과 환경 독립 기하, 번들 모델·WASM 출처 |
+| 제타 연동 | `src/zeta/link.mjs`, `src/app/content.js`, `src/zeta/composer.js` | 활성 방·프레임·입력 준비・전송・충돌・중복 요청 |
+| 패키징 | `extension/manifest.json`, `scripts/build.mjs` | 권한·CSP·명시적 복사 목록·빌드 출력 경로 |
+| 로컬 모의 환경 | `demos/novel-demo.html`, `demos/novel-demo.mjs`, `demos/fixture.html`, `demos/test-transport.mjs` | 작성한 예시 답변과 실제 제타 전송의 구분 |
 
 HTML/CSS/JavaScript와 ES modules, 일부 브라우저 global/CommonJS 호환 코드, Canvas/WebGL을 사용한다.
 자동 테스트는 Node 내장 `node:test`와 `assert`를 쓴다. npm·TypeScript·서버 프레임워크·CI 설정이 있다고 가정하지 않는다.
@@ -50,10 +50,10 @@ HTML/CSS/JavaScript와 ES modules, 일부 브라우저 global/CommonJS 호환 �
 
 ```sh
 # 정책·입력·표시 경계와 기존 엔진의 회귀 검사
-node --test extension/*.test.mjs engine.test.cjs face-geometry.test.mjs single-image-check/gesture-math.test.mjs single-image-check/interaction-profiles.test.mjs single-image-check/palm-lean.test.mjs single-image-check/warp.test.mjs
+npm test
 
 # 패키징을 검증할 때: 기존 build.mjs와 출력 경로 계약을 먼저 확인
-node extension/build.mjs /tmp/zeta-scene-extension-check
+node scripts/build.mjs /tmp/zeta-scene-extension-check
 ```
 
 검사 수·속도·용량은 실행 시점의 코드와 산출물로 측정한다. 과거 PASS를 현재 실행 결과로 인용하지 않는다.

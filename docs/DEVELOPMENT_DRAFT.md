@@ -24,15 +24,15 @@ AI 도구는 기획 후보 조사, 코드·테스트 초안, 설계 검토와 �
 
 | 책임 | 코드 |
 | --- | --- |
-| 얼굴 검출·좌표 계산 | `face-auto.mjs`, `face-geometry.mjs` |
-| 표정·스프링 엔진 | `engine.js`, `renderer.js` |
-| 제스처 판정·UI | `single-image-check/`의 math·profiles·palm-lean·gestures·renderer |
-| 실제 제타 DOM·입력 | `extension/story.js`, `composer.js`, `content.js`, `link.mjs` |
-| 읽기 상태·장면 UI | `extension/reading.mjs`, `novel.mjs`, `panel.mjs`, `scene.css` |
-| 사진 배치 | `extension/portrait-layout.mjs`, `image-metrics.mjs`, `portrait-view.mjs` |
-| 지문 판정·중복 정책 | `extension/narration.mjs`의 parser와 session |
-| 자동 pose와 직접 터치 | `extension/expression-touch.mjs` |
-| 패키징 | `scripts/prepare-assets.mjs`, `extension/build.mjs` |
+| 얼굴 검출·좌표 계산 | `src/character/face-auto.mjs`, `src/character/face-geometry.mjs` |
+| 표정·스프링 엔진 | `src/touch/engine.js`, `src/touch/renderer.js` |
+| 제스처 판정·UI | `src/touch/`의 math·profiles·palm-lean·gestures·renderer |
+| 실제 제타 DOM·입력 | `src/zeta/story.js`, `src/zeta/composer.js`, `src/app/content.js`, `src/zeta/link.mjs` |
+| 읽기 상태·장면 UI | `src/scene/reading.mjs`, `src/scene/novel.mjs`, `src/app/panel.mjs`, `src/scene/scene.css` |
+| 사진 배치 | `src/character/portrait-layout.mjs`, `src/character/image-metrics.mjs`, `src/character/portrait-view.mjs` |
+| 지문 판정·중복 정책 | `src/scene/narration.mjs`의 parser와 session |
+| 자동 pose와 직접 터치 | `src/touch/expression-touch.mjs` |
+| 패키징 | `scripts/prepare-assets.mjs`, `scripts/build.mjs` |
 
 지문·수학 정책은 DOM 없이 테스트하고, 환경 의존성은 표시·외부 연동 경계에 둡니다.
 기존 JavaScript 구조를 유지하며 새 DI 프레임워크나 분류 모델 런타임을 추가하지 않았습니다.
@@ -53,5 +53,5 @@ AI 도구는 기획 후보 조사, 코드·테스트 초안, 설계 검토와 �
 호칭·복잡한 절의 동작 판정에는 미검출·오판 가능성이 남습니다.
 실제 제타의 새 답변부터 자동 표정까지의 왕복 재검증과 다른 표정 파일 적용 흐름을 확인해야 합니다.
 
-설치와 명령은 [확장 설명서](../extension/README.md), 현재 증거는 [검증 결과](EXPLICIT_NARRATION_VALIDATION.md),
+설치와 명령은 [확장 설명서](../docs/INSTALLATION.md), 현재 증거는 [검증 결과](EXPLICIT_NARRATION_VALIDATION.md),
 완료 기준은 [남은 검증](DEMO_VALIDATION_PLAN.md)을 따릅니다.

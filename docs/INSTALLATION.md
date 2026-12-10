@@ -43,11 +43,11 @@ npm run build
 
 저장소 루트에서 `npm run demo`를 실행하고 아래 경로를 엽니다. 개발용 정적 서버에는 Python 3을 사용합니다.
 
-`http://127.0.0.1:8799/extension/novel-demo.html?sample=prepared&narration=smile`
+`http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&narration=smile`
 
 `narration`은 `eyes`, `bow`, `other`, `negated`, `conditional`도 지원합니다.
 답변은 직접 작성한 고정 예시이며 실제 제타 전송·AI 응답 검증을 대신하지 않습니다.
-`single-image-check/index.html`은 패널이 재사용하는 UI 템플릿입니다.
+`src/touch/gesture-view.html`은 패널이 재사용하는 UI 템플릿입니다.
 
 ## 권한과 데이터
 
