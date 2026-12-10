@@ -25,6 +25,12 @@ test('unknown attribution, dialogue and unfinished streaming text do not produce
 test('negation, hypotheticals, reported/past descriptions and acting remain unchanged',()=>{
  for(const text of ['함유찬은 웃지 않았다.','함유찬은 눈을 감지 않고 서 있었다.','함유찬은 고개를 숙이려다가 멈췄다.','함유찬이 웃었다면 좋을 텐데.','어제 함유찬은 웃었다.','함유찬이 웃었다는 이야기를 들었다.','함유찬은 웃는 척하며 눈을 감았다.','함유찬은 미소를 지으려고 했다.','함유찬이 웃었다?'])assert.deepEqual(kinds(text),[],text);
 });
+test('a clearly described lingering smile is supported without accepting quotes, negation or another person',()=>{
+ const options={target:'하루',participants:['봄']};
+ assert.deepEqual(kinds('하루의 입가에 부드러운 미소가 걸려 있었다.',options),['smile']);
+ assert.deepEqual(kinds('입가에 미소가 걸려 있다.',{...options,actor:'하루'}),['smile']);
+ for(const text of ['봄의 입가에 미소가 걸려 있었다.','하루의 입가에 미소가 걸려 있지 않았다.','하루의 입가에 미소가 걸려 있었다면 좋았을 텐데.','하루의 입가에 미소가 걸려 있었다는 이야기를 들었다.','“하루의 입가에 미소가 걸려 있었다.”','입가에 미소가 걸려 있었다.','하루의 입가에 미소가 걸려 있었다'])assert.deepEqual(kinds(text,options),[],text);
+});
 const source={id:'s',messageId:'m',kind:'narration',actor:'함유찬',text:'그는 눈을 감았다. 고개를 숙였다.'};
 function harness(){
  const calls=[];let ready=true,clears=0;
