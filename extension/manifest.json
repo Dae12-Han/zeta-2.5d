@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "제타 터치 — 대화 연결",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "description": "제타 대화방을 장면으로 펼치고, 캐릭터에게 건넨 손길과 대사로 이야기를 이어갑니다.",
+  "permissions": ["sidePanel", "activeTab"],
+  "host_permissions": ["https://image.zeta-ai.io/*"],
+  "action": {"default_title": "제타 터치 열기"},
+  "background": {"service_worker": "extension/background.js"},
+  "side_panel": {"default_path": "extension/panel.html"},
+  "content_scripts": [{
+    "matches": ["https://zeta-ai.io/*/rooms/*", "https://frame.pingpong.ai/v1/*", "https://frame.pingpong.ai/v2/*"],
+    "js": ["extension/overlay.js", "extension/story.js", "extension/composer.js", "extension/content.js"],
+    "all_frames": true,
+    "run_at": "document_idle"
+  }],
+  "web_accessible_resources": [{"resources":["extension/panel.html"],"matches":["https://zeta-ai.io/*"]}],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https://image.zeta-ai.io; img-src 'self' blob: data:;"
+  }
+}

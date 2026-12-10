@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>제타 터치 · 장면 모드</title>
+<link rel="stylesheet" href="../single-image-check/gestures.css"><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="scene.css"></head>
+<body>
+<div class="scene-backdrop" aria-hidden="true"></div><div class="scene-grain" aria-hidden="true"></div>
+<header>
+ <div class="brand"><h1>zeta <i>touch</i></h1><span class="scene-edition">너와 나, 그 장면 속으로</span><button id="novel-mode" type="button" aria-pressed="false">장면 모드</button></div>
+ <p id="connection" role="status">제타 대화방에 연결하는 중…</p>
+ <button id="scene-settings" type="button" aria-expanded="false">장면 설정</button>
+</header>
+<section class="portrait-settings" aria-label="장면 설정">
+ <strong>장면에 함께할 캐릭터</strong><label class="character">캐릭터 <select id="character" aria-label="터치할 캐릭터"></select></label>
+ <label class="narration-option"><input id="narration-enabled" type="checkbox" checked> 지문에 맞춰 표정·동작 표현</label>
+ <p class="narration-note">명확한 지문만 표현해요. 웃음·눈 감기에는 준비한 표정 이미지가 필요해요.</p>
+ <label class="file">다른 사진으로 보기 <input id="photo" type="file" accept="image/*"></label>
+ <details class="expression-settings"><summary>준비한 캐릭터·표정으로 보기</summary>
+  <p>제타 이미지 생성 등으로 준비한 같은 캐릭터의 두 이미지를 적용해요. 대화 대상은 위에서 선택한 캐릭터예요.</p>
+  <label class="file">기본 표정 <input id="expression-base" type="file" accept="image/*"></label>
+  <label class="file">눈 감은 미소 <input id="expression-joy" type="file" accept="image/*"></label>
+  <button id="apply-expressions" type="button">준비한 이미지 적용</button>
+  <button id="use-silver" type="button">기존 은발 제작 이미지 적용</button>
+  <button id="use-profile" type="button">제타 프로필 사진으로 보기</button>
+ </details>
+ <p id="portrait-status" role="status"></p><button id="connect" type="button">현재 제타 대화방 연결</button>
+</section>
+<main id="touch-mount"></main>
+<section id="novel" hidden aria-label="장면 대사창">
+ <p class="touch-target" data-touch-target></p>
+ <p class="story-reaction" data-story-reaction role="status" hidden></p>
+ <article class="dialogue">
+  <div class="dialogue-top"><strong data-speaker></strong><small data-progress></small></div>
+  <p data-line tabindex="0" role="button"></p>
+  <button type="button" class="action-chip" data-action-chip hidden aria-label="준비한 행동 확인"></button>
+  <div class="dialogue-bottom"><nav aria-label="대사 이동"><button type="button" data-prev aria-label="이전 대사">‹</button><span data-read-cue></span><button type="button" data-next aria-label="다음 대사">›</button></nav>
+   <div class="scene-actions"><button type="button" id="scene-touch" aria-expanded="false">손길 건네기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
+  </div>
+ </article>
+ <div class="compose-sheet"><div class="compose-title"><span>이번에는, 당신이</span><button id="compose-close" type="button">읽기로 돌아가기</button></div>
+  <label class="novel-compose"><span class="sr-only">내 대사</span><textarea rows="3" placeholder="행동에 당신의 말을 더해 주세요."></textarea></label>
+  <p data-conflict hidden>원래 입력창도 수정됐어요. 내 문장을 먼저 복사해 주세요. <button type="button" data-refresh-draft>최신 입력으로 교체</button></p>
+ </div>
+</section>
+<footer><button id="send" type="button" disabled>제타에 전송 ↗</button><p id="delivery" role="status" aria-live="polite">보내기 전, 행동과 대사를 확인해 주세요.</p></footer>
+<div class="scene-help">원본 이미지 한 장으로 표현하는 작은 손길 · 답변은 제타에서 이어져요</div>
+<script src="../engine.js"></script><script src="../renderer.js"></script><script type="module" src="panel.mjs"></script></body></html>
