@@ -210,7 +210,7 @@ npm run build
 | 로컬 데모에서 8799 포트 사용 중 오류 | 이전에 실행한 데모 서버가 있는지 확인합니다. 이미 실행 중인 데모라면 위 주소로 접속합니다. |
 | 연결·전송 시간 초과 | 원래 제타 대화 기록과 입력창에서 결과를 먼저 확인합니다. 결과 확인 전에는 재전송하지 않습니다. |
 
-[개발 문서](docs/DEVELOPMENT_DRAFT.md) · [검증 결과](docs/EXPLICIT_NARRATION_VALIDATION.md) · [남은 검증](docs/DEMO_VALIDATION_PLAN.md)
+[개발 문서](docs/DEVELOPMENT_DRAFT.md) · [결정 기록](docs/decision-log.md) · [검증 결과](docs/EXPLICIT_NARRATION_VALIDATION.md) · [남은 검증](docs/DEMO_VALIDATION_PLAN.md)
 
 MediaPipe 실행 자산의 출처와 라이선스는 [외부 자산 안내](THIRD_PARTY_NOTICES.md)를 확인할 수 있습니다.
 
