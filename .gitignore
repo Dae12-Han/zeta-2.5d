@@ -8,6 +8,6 @@ __pycache__/
 .venv*/
 emotion-check*/
 narration-check/
-/auto-check/vision_bundle.mjs
-/auto-check/face_landmarker.task
-/auto-check/wasm/
+/vendor/mediapipe/vision_bundle.mjs
+/vendor/mediapipe/face_landmarker.task
+/vendor/mediapipe/wasm/

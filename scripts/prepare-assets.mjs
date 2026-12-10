@@ -9,7 +9,7 @@ const verifyOnly=process.argv.includes('--verify');
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 for(const asset of assets){
   const target=path.resolve(root,asset.path);
-  if(!target.startsWith(root)||!/^auto-check\//.test(asset.path))throw new Error('Invalid asset path');
+  if(!target.startsWith(root)||!/^vendor\/mediapipe\//.test(asset.path))throw new Error('Invalid asset path');
   const url=new URL(asset.url);
   if(url.protocol!=='https:'||!['cdn.jsdelivr.net','storage.googleapis.com'].includes(url.hostname))throw new Error('Invalid asset host');
   let existing;

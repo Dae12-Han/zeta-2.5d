@@ -24,11 +24,11 @@ const files=[
   "src/app/panel.mjs",
   "src/scene/panel.css",
   "src/scene/scene.css",
-  "extension/assets/evening-room.png",
+  "assets/backgrounds/evening-room.png",
   "src/touch/engine.js",
   "src/touch/renderer.js",
-  "images/base.webp",
-  "images/joy.webp",
+  "assets/characters/base.webp",
+  "assets/characters/joy.webp",
   "src/character/face-auto.mjs",
   "src/character/face-geometry.mjs",
   "src/touch/gesture-view.html",
@@ -38,22 +38,22 @@ const files=[
   "src/touch/gestures.css",
   "src/touch/interaction-profiles.mjs",
   "src/touch/palm-lean.mjs",
-  "auto-check/vision_bundle.mjs",
-  "auto-check/face_landmarker.task",
-  "auto-check/wasm/vision_wasm_internal.js",
-  "auto-check/wasm/vision_wasm_internal.wasm",
-  "auto-check/wasm/vision_wasm_nosimd_internal.js",
-  "auto-check/wasm/vision_wasm_nosimd_internal.wasm",
-  "auto-check/dependencies.json",
+  "vendor/mediapipe/vision_bundle.mjs",
+  "vendor/mediapipe/face_landmarker.task",
+  "vendor/mediapipe/wasm/vision_wasm_internal.js",
+  "vendor/mediapipe/wasm/vision_wasm_internal.wasm",
+  "vendor/mediapipe/wasm/vision_wasm_nosimd_internal.js",
+  "vendor/mediapipe/wasm/vision_wasm_nosimd_internal.wasm",
+  "vendor/mediapipe/dependencies.json",
   "LICENSES/MediaPipe-LICENSE.txt",
   "THIRD_PARTY_NOTICES.md",
   "scripts/runtime-assets.json",
-  "single-image-check/interaction-references.md",
+  "docs/INTERACTION_REFERENCES.md",
   "docs/EXPLICIT_NARRATION_VALIDATION.md"
 ];
 await mkdir(output,{recursive:true});
 for(const relative of files){await mkdir(path.dirname(path.join(output,relative)),{recursive:true});await copyFile(path.join(root,relative),path.join(output,relative));}
 await copyFile(path.join(root,'extension/manifest.json'),path.join(output,'manifest.json'));
-const usage=await readFile(path.join(root,"extension/README.md"),'utf8');
+const usage=await readFile(path.join(root,"docs/INSTALLATION.md"),'utf8');
 await writeFile(path.join(output,'README.md'),usage.replace(/\]\(\.\.\//g,']('));
 console.log('로컬 확장 폴더: '+output);

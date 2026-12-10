@@ -9,7 +9,7 @@
   "scripts": {
     "assets": "node scripts/prepare-assets.mjs",
     "assets:verify": "node scripts/prepare-assets.mjs --verify",
-    "build": "node extension/build.mjs dist/extension",
+    "build": "node scripts/build.mjs dist/extension",
     "test": "node scripts/test.mjs",
     "demo": "python3 -m http.server 8799 --bind 127.0.0.1",
     "check:build": "node scripts/check-build.mjs"

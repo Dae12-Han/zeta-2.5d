@@ -9,7 +9,7 @@ const checked=new Set();
 async function check(value,from='',{directory=false,development=false}={}){
   if(/^(?:https?:|data:|blob:|node:|#)/.test(value))return;
   const plain=value.split(/[?#]/)[0],file=path.resolve(output,from,plain);
-  if(development&&['extension/test-transport.mjs','demos/test-transport.mjs'].some(p=>file===path.join(output,p)))return;
+  if(development&&['demos/test-transport.mjs','demos/test-transport.mjs'].some(p=>file===path.join(output,p)))return;
   if(file!==output&&!file.startsWith(output+path.sep))throw new Error('Path escapes build: '+value);
   const info=await stat(file).catch(()=>null);
   if(!info||(!directory&&!info.isFile()))throw new Error('Missing build path: '+path.relative(output,file));

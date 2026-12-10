@@ -79,7 +79,7 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode #gesture-demo:not([data-ready=true]) [data-hotspot]{display:none}
 
 /* Reuse the prepared Zeta sprite and its registered expression, within the same scene. */
-.novel-mode[data-prepared=true][data-portrait=cutout] .scene-backdrop{background:url('../../extension/assets/evening-room.png') center/cover no-repeat}
+.novel-mode[data-prepared=true][data-portrait=cutout] .scene-backdrop{background:url('../../assets/backgrounds/evening-room.png') center/cover no-repeat}
 .novel-mode[data-prepared=true][data-portrait=cutout] .scene-backdrop:before{display:none}
 .novel-mode #gesture-demo .expression-canvas{position:absolute;inset:0;z-index:1}
 .novel-mode #gesture-demo[data-expression=true] .gr-stage>canvas:not(.expression-canvas){visibility:hidden}

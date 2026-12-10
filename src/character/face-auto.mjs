@@ -1,4 +1,4 @@
-import {FilesetResolver,FaceLandmarker} from '../../auto-check/vision_bundle.mjs';
+import {FilesetResolver,FaceLandmarker} from '../../vendor/mediapipe/vision_bundle.mjs';
 import {describeFace,automaticPack,manualPack,faceFromAnchors} from './face-geometry.mjs';
 export {automaticPack,manualPack,faceFromAnchors};
 
@@ -6,8 +6,8 @@ export class FaceAuto {
   constructor(){this.cache=new Map();this.model=null;}
   async detector(){
     if(!this.model)this.model=(async()=>{
-      const vision=await FilesetResolver.forVisionTasks(new URL('../../auto-check/wasm',import.meta.url).href);
-      return FaceLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:new URL('../../auto-check/face_landmarker.task',import.meta.url).href,delegate:'CPU'},runningMode:'IMAGE',numFaces:2,minFaceDetectionConfidence:.5,minFacePresenceConfidence:.5});
+      const vision=await FilesetResolver.forVisionTasks(new URL('../../vendor/mediapipe/wasm',import.meta.url).href);
+      return FaceLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:new URL('../../vendor/mediapipe/face_landmarker.task',import.meta.url).href,delegate:'CPU'},runningMode:'IMAGE',numFaces:2,minFaceDetectionConfidence:.5,minFacePresenceConfidence:.5});
     })().catch(e=>{this.model=null;throw e;});
     return this.model;
   }
