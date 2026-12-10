@@ -1,0 +1,93 @@
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.ZetaComposer=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
+ 'use strict';
+ function fail(code,message){const error=new Error(message);error.code=code;throw error;}
+ function mergeAction(draft,action,max=5000){
+  if(typeof draft!=='string'||typeof action!=='string'||!action.trim())fail('invalid_action','행동 문장이 비어 있어요.');
+  const text=draft.split(/\r?\n/).includes(action)?draft:action+(draft?'\n'+draft:'');
+  if(text.length>max)fail('too_long','제타 입력 길이를 넘어요. 기존 문장을 줄여 주세요.');
+  return text;
+ }
+ function contextKey(location){
+  if(location.origin==='https://frame.pingpong.ai'){
+   const hash=new URLSearchParams(location.hash.slice(1));
+   if(hash.get('host')!=='https://zeta-ai.io'||!hash.get('run'))return null;
+   return 'frame:'+hash.get('run');
+  }
+  if(location.origin==='https://zeta-ai.io'&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(location.pathname))return location.origin+location.pathname;
+  return null;
+ }
+ function imageURL(value){
+  try{const url=new URL(value);if(url.origin!=='https://image.zeta-ai.io'||!url.pathname.startsWith('/profile-image/'))return null;url.searchParams.set('w','768');return url.href;}catch{return null;}
+ }
+ class Composer{
+  constructor(doc,location,getContext=()=>contextKey(location)){this.doc=doc;this.getContext=getContext;this.pending=null;this.used=new Set();this.sending=false;}
+  elements(){
+   const input=this.doc.querySelector('textarea[name="message"][aria-label="내용 입력하기"]');
+   const box=input?.closest('[data-testid="composer-input-box"]');
+   const send=box?.querySelector('button[data-testid="chat-send-button"][aria-label="Send"]');
+   if(!input||!send||!input.isConnected||!input.getClientRects().length)fail('no_composer','제타 대화방의 입력창을 열어 주세요.');
+   return {input,send};
+  }
+  context(){
+   const key=this.getContext();if(!key)fail('wrong_page','제타 대화방에서만 연결할 수 있어요.');
+   const {input,send}=this.elements(),avatars=new Map();
+   for(const img of this.doc.querySelectorAll('[aria-label="Chat messages"] button img[alt]')){
+    const url=imageURL(img.getAttribute('src'));if(url)avatars.set(url,{name:img.getAttribute('alt'),url});
+   }
+   return {key,draft:input.value,maxLength:input.maxLength>0?input.maxLength:5000,editable:!input.disabled&&!input.readOnly,canSend:!input.disabled&&!send.disabled&&input.value.trim().length>0,avatars:[...avatars.values()],story:globalThis.ZetaStory?.readStory(this.doc)||[]};
+  }
+  check(key){if(!key||this.getContext()!==key)fail('room_changed','대화방이 바뀌었어요. 새 방에 다시 연결해 주세요.');return this.elements();}
+  write(input,text){
+   const view=this.doc.defaultView;
+   Object.getOwnPropertyDescriptor(view.HTMLTextAreaElement.prototype,'value').set.call(input,text);
+   input.dispatchEvent(new view.InputEvent('input',{bubbles:true,composed:true,inputType:'insertText',data:null}));
+  }
+  async settle(){
+   const view=this.doc.defaultView;
+   // Chrome can suspend rAF in the chat frame covered by our scene overlay.
+   // Give controlled inputs a turn to commit, with a bounded fallback. Callers
+   // still check the room, draft and button state before any native send.
+   await new Promise(resolve=>{
+    let frame,timer,done=false;
+    const finish=()=>{if(done)return;done=true;clearTimeout(timer);if(frame!==undefined)view.cancelAnimationFrame?.(frame);resolve();};
+    timer=setTimeout(finish,120);
+    frame=view.requestAnimationFrame(()=>{if(!done)frame=view.requestAnimationFrame(finish);});
+   });
+  }
+  async stage({key,text,expected,id}){
+   if(typeof id!=='string'||!id||id.length>128)fail('invalid_id','문장을 다시 준비해 주세요.');
+   const {input}=this.check(key);
+   if(input.disabled||input.readOnly||this.sending)fail('busy','제타 답변이 끝난 뒤 다시 시도해 주세요.');
+   if(typeof expected!=='string'||input.value!==expected)fail('draft_changed','원래 제타 입력창도 수정됐어요. 내 문장을 복사한 뒤 최신 입력을 불러와 주세요.');
+   if(typeof text!=='string'||!text.trim())fail('invalid_action','보낼 문장을 입력해 주세요.');
+   if(text.length>(input.maxLength>0?input.maxLength:5000))fail('too_long','제타 입력 길이를 넘어요. 문장을 줄여 주세요.');
+   this.write(input,text);await this.settle();this.check(key);
+   if(input.value!==text)fail('write_rejected','입력창이 변경을 반영하지 못했어요.');
+   this.pending={key,id};return this.context();
+  }
+  async prepare({key,action,id}){
+   if(typeof id!=='string'||!id||id.length>128)fail('invalid_id','문장을 다시 준비해 주세요.');
+   const {input}=this.check(key);if(input.disabled||input.readOnly)fail('busy','제타 답변이 끝난 뒤 다시 시도해 주세요.');
+   if(this.sending)fail('busy','전송 처리 중이에요.');
+   const text=mergeAction(input.value,action,input.maxLength>0?input.maxLength:5000);
+   this.write(input,text);await this.settle();this.check(key);
+   if(input.value!==text)fail('write_rejected','입력창이 변경을 반영하지 못했어요. 다시 확인해 주세요.');
+   this.pending={key,id};return this.context();
+  }
+  async send({key,text,id}){
+   const {input,send}=this.check(key);
+   if(this.doc.visibilityState==='hidden')fail('inactive_tab','제타 대화방 탭을 선택한 뒤 전송해 주세요.');
+   if(!id||!this.pending||this.pending.key!==key||this.pending.id!==id)fail('not_prepared','터치 동작으로 문장을 먼저 준비해 주세요.');
+   if(this.sending||this.used.has(id))fail('already_sent','이미 전송을 요청한 문장이에요. 대화창을 확인해 주세요.');
+   if(!text?.trim()||input.value!==text)fail('draft_changed','제타 입력창이 달라졌어요. 최신 문장을 확인한 뒤 다시 눌러 주세요.');
+   if(input.disabled||input.readOnly||send.disabled)fail('busy','지금은 전송할 수 없어요. 제타 답변이 끝날 때까지 기다려 주세요.');
+   this.sending=true;this.used.add(id);if(this.used.size>100)this.used.delete(this.used.values().next().value);
+   try{
+    send.click();await this.settle();this.check(key);
+    if(input.value===text)fail('send_unconfirmed','제타 입력창이 그대로예요. 대화창에서 전송 결과를 확인해 주세요. 자동 재전송하지 않아요.');
+    this.pending=null;return this.context();
+   }finally{this.sending=false;}
+  }
+ }
+ return {Composer,mergeAction,contextKey,imageURL};
+});
