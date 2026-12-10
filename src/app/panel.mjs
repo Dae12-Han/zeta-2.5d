@@ -7,6 +7,8 @@ import {PortraitView} from '../character/portrait-view.mjs';
 import {expressionPack} from '../character/expression-pack.mjs';
 import {ExpressionTouch} from '../touch/expression-touch.mjs';
 import {NarrationSession} from '../scene/narration.mjs';
+import {InteractionSession} from '../scene/interaction-session.mjs';
+import {InteractionView} from '../scene/interaction-view.mjs';
 const $=s=>document.querySelector(s),auto=new FaceAuto();
 let api=globalThis.chrome;
 const isFixture=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('fixture');
@@ -19,6 +21,7 @@ $('#touch-mount').append(root);root.querySelector('h2').textContent='손길로 �
 root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧붙여 주세요. 터치만으로 자동 전송하지 않아요.';
 const gestures=new GestureDemo(root,()=>{},{onAction:prepare});gestures.setLoading();gestures.draft.readOnly=true;
 let binding=null,pendingId=null,epoch=0,portraitEpoch=0,syncing=false,preparing=false,submitting=false,uncertain=null;
+let readingRevision='',latestReplyId='',interactionView=null;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
 const feedback=$('[data-story-reaction]');
@@ -28,7 +31,17 @@ const narration=new NarrationSession({present:cue=>{
  if(text){if(feedback.textContent!==text)feedback.textContent=text;feedback.hidden=false;}
  return applied;
 },clear:()=>{expression.clearNarration();feedback.hidden=true;}});
-const novel=new NovelView({onChange:()=>{if(binding)update(binding.context);},onSpeaker:()=>{},onRead:frame=>narration.read({...frame,active:frame.active&&$('#narration-enabled').checked,roomKey:identity(binding),target:$('#character').selectedOptions[0]?.textContent||'',participants:[...(binding?.context.avatars||[]).map(a=>a.name),...(binding?.context.story||[]).flatMap(b=>[b.actor,b.speaker])].filter(Boolean)})});
+const interaction=new InteractionSession({show:state=>interactionView?.render(state),prepare:action=>prepare({action,mode:'distance'})});
+const novel=new NovelView({onChange:()=>{if(binding)update(binding.context);},onSpeaker:()=>{},onRead:frame=>{
+ const target=$('#character').selectedOptions[0]?.textContent||'',story=binding?.context.story||[];
+ const participants=[...(binding?.context.avatars||[]).map(a=>a.name),...story.flatMap(b=>[b.actor,b.speaker])].filter(Boolean);
+ narration.read({...frame,active:frame.active&&$('#narration-enabled').checked,roomKey:identity(binding),target,participants});
+ interaction.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,enabled:$('#narration-enabled').checked,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
+}});
+interactionView=new InteractionView({root:$('#novel'),session:interaction,showDistance:value=>portrait.setDistance(value),onOpen:()=>{
+ gestures.cancel();expression.cancel();
+ for(const [id,key]of [['scene-touch','touchOpen'],['scene-settings','settingsOpen']]){document.body.dataset[key]='false';$('#'+id).setAttribute('aria-expanded','false');}
+}});
 const identity=b=>b?`${b.tabId}|${b.url}|${b.context.key}`:'';
 function say(message,error=false){$('#delivery').textContent=message;document.body.dataset.error=String(error);}
 function update(context){
@@ -37,6 +50,7 @@ function update(context){
  $('#send').disabled=uncertain!==null||preparing||submitting||(novel.active?(!context.editable||!novel.text.trim()):(!pendingId||!context.canSend));
 }
 async function loadPortrait(url,expressionURL=null){
+ interaction.reset();
  const own=++portraitEpoch;expression.clear();document.body.dataset.prepared='false';gestures.setLoading();$('#portrait-status').textContent='캐릭터 얼굴을 찾고 있어요…';
  try{
   const img=new Image();img.src=url;const joy=expressionURL?new Image():null;if(joy)joy.src=expressionURL;
@@ -95,15 +109,18 @@ async function sync(){
   if(!changed&&avatars.map(a=>a.url).join('|')!==[...$('#character').options].map(o=>o.value).join('|')){
    const selected=$('#character').value;$('#character').replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));$('#character').value=selected;
   }
+  readingRevision=JSON.stringify((next.context.story||[]).map(b=>[b.id,b.kind,b.actor,b.speaker,b.text]));
+  latestReplyId=[...(next.context.story||[])].reverse().find(b=>b.kind!=='user')?.messageId||'';
   novel.sync(next.context,changed);
   $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';update(next.context);
  }catch(error){
   if(binding){epoch++;portraitEpoch++;pendingId=null;binding=null;expression.clear();gestures.setLoading();gestures.draft.value='';}
-  novel.clear();$('#connection').textContent=error.message;$('#send').disabled=true;
+  interaction.reset();novel.clear();$('#connection').textContent=error.message;$('#send').disabled=true;
  }finally{syncing=false;}
 }
 async function prepare({action,mode}){
- if(!binding||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return;}
+ if(!binding||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
+ if(mode!=='distance')interaction.reset();
  const own=epoch,selected=binding,id=crypto.randomUUID();preparing=true;$('#send').disabled=true;
  try{
   const name=$('#character').selectedOptions[0]?.textContent;
@@ -115,10 +132,10 @@ async function prepare({action,mode}){
    request={type:'stage',text:draft,expected:novel.base,id};
   }
   const context=await link.bound(selected,request);
-  if(own!==epoch)return;pendingId=id;binding={...selected,context};gestures.draft.value=context.draft;
+  if(own!==epoch)return false;pendingId=id;binding={...selected,context};gestures.draft.value=context.draft;
   if(novel.active){novel.accept(context.draft);novel.prepared(targeted);}
-  novel.sync(context);say(novel.active?'행동을 준비했어요. 내 대사를 덧붙인 뒤 전송해 주세요.':'제타 입력창에 넣었어요. 대사를 덧붙인 뒤 전송해 주세요.');
- }catch(error){pendingId=null;say(error.message,true);}
+  novel.sync(context);say(novel.active?'행동을 준비했어요. 내 대사를 덧붙인 뒤 전송해 주세요.':'제타 입력창에 넣었어요. 대사를 덧붙인 뒤 전송해 주세요.');return true;
+ }catch(error){pendingId=null;say(error.message,true);return false;}
  finally{preparing=false;if(binding)update(binding.context);}
 }
 $('#send').addEventListener('click',async()=>{
@@ -135,7 +152,7 @@ $('#send').addEventListener('click',async()=>{
  finally{submitting=false;if(binding)update(binding.context);}
 });
 $('#connect').addEventListener('click',()=>void sync());
-$('#character').addEventListener('change',()=>{gestures.cancel();expression.clear();void choosePortrait();});
+$('#character').addEventListener('change',()=>{interaction.reset();gestures.cancel();expression.clear();void choosePortrait();});
 $('#narration-enabled').addEventListener('change',()=>{narration.reset();novel.render();});
 $('#use-profile').addEventListener('click',()=>void choosePortrait());
 $('#use-silver').addEventListener('click',()=>void loadPortrait('../../assets/characters/base.webp','../../assets/characters/joy.webp'));
