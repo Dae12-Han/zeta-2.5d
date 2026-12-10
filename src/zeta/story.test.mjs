@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import api from './story.js';
 import {Timeline} from '../scene/reading.mjs';
+import {NovelView} from '../scene/novel.mjs';
 const {runs,readStory}=api;
 const text=value=>({nodeType:3,textContent:value});
 const node=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});
@@ -10,6 +11,63 @@ test('mixed narration, speech, breaks and literal markup retain their original o
   {kind:'narration',text:'손을 잡는다.'},{kind:'speech',text:'괜찮아?\n<script>그대로</script>'},{kind:'narration',text:'웃는다.'}
  ]);
  assert.deepEqual(runs(node('BUTTON',text('메뉴'))),[]);
+});
+
+function fixtureMessage(key,lines,user=false,idless=false){
+ const img={getAttribute:name=>name==='alt'?(user?'나':'하루'):''};
+ const row={querySelector:()=>img};
+ const chat={...node('DIV',...lines.map(line=>node('P',text(line)))),closest:()=>user?{}:null,parentElement:row};
+ const message={id:idless?'':key,getAttribute:name=>name==='data-key'?key:null,querySelector:()=>null,querySelectorAll:()=>[chat]};
+ row.parentElement=message;return message;
+}
+
+test('virtualized message keys include the latest ID-less reply once, in chronological order',()=>{
+ const old=fixtureMessage('message-old',['오래된 답변']);
+ const sent=fixtureMessage('message-sent',['보낸 말'],true);
+ const latest=fixtureMessage('message-latest',['새 답변 지문','새 답변 대사'],false,true);
+ const keyed=[fixtureMessage('message-outside',['범위 밖의 과거']),old,sent,latest];
+ const doc={querySelector:()=>({querySelectorAll:selector=>selector.startsWith('[data-key')?keyed:[old,sent]})};
+ const story=readStory(doc);
+ assert.deepEqual(story.map(b=>b.text),['오래된 답변','보낸 말','새 답변 지문','새 답변 대사']);
+ assert.equal(story.at(-1).messageId,'message-latest');
+ assert.equal(new Set(story.map(b=>b.id)).size,story.length);
+});
+
+test('a shared virtual row preserves each speaker and leaves an unowned narration unattributed',()=>{
+ const makeRow=name=>{
+  const img=name?{getAttribute:key=>key==='alt'?name:''}:null;
+  const row={querySelector:selector=>selector===':scope > button img[alt]'?img:null};
+  const chat={...node('DIV',text(name?`${name}의 대사`:'방 안이 조용해졌다.')),closest:()=>null,parentElement:row};
+  return {row,chat};
+ };
+ const rows=[makeRow('하루'),makeRow('봄'),makeRow('')];
+ const wrapper={querySelector:selector=>selector.startsWith(':scope')?null:{getAttribute:()=> '하루'}};
+ const message={id:'',getAttribute:()=> 'message-shared',querySelector:()=>null,querySelectorAll:()=>rows.map(r=>r.chat)};
+ rows.forEach(({row})=>row.parentElement=wrapper);wrapper.parentElement=message;
+ const story=readStory({querySelector:()=>({querySelectorAll:()=>[message]})});
+ assert.deepEqual(story.map(b=>[b.kind,b.actor]),[['speech','하루'],['speech','봄'],['narration','']]);
+});
+
+test('a waiting scene follows a keyed reply with no ID, ignores the user row and retains its page during streaming',()=>{
+ const previousDocument=globalThis.document;globalThis.document={body:{dataset:{}}};
+ try{
+  const messages=[fixtureMessage('message-old',['이전 답변'])];
+  const doc={querySelector:()=>({querySelectorAll:selector=>{
+   if(selector.startsWith('[id'))return messages.filter(m=>m.id);
+   return messages.filter(m=>!m.getAttribute('data-key')?.startsWith('local-reply-')||selector.includes('local-reply-'));
+  }})};
+  const view=Object.assign(Object.create(NovelView.prototype),{timeline:new Timeline(),input:{},dirty:false,accept(){},renderConflict(){},render(){}});
+  const sync=()=>view.sync({story:readStory(doc),draft:'',editable:true,maxLength:5000});
+  sync();view.waitForReply();messages.push(fixtureMessage('message-user',['새 질문'],true));sync();
+  assert.ok(view.waiting);assert.equal(view.timeline.current.text,'이전 답변');
+  messages.push(fixtureMessage('local-reply-1',['새 답변','다음 대사'],false,true));sync();
+  assert.equal(view.timeline.current.text,'새 답변');assert.equal(view.waiting,null);
+  assert.equal(document.body.dataset.awaiting,'false');
+  view.timeline.step(1);messages[2]=fixtureMessage('local-reply-1',['새 답변','다음 대사 스트리밍'],false,true);sync();
+  assert.equal(view.timeline.current.text,'다음 대사 스트리밍');
+  messages[2]=fixtureMessage('message-persisted',['새 답변','다음 대사 완성'],false,true);sync();
+  assert.equal(view.timeline.current.messageId,'message-persisted');
+ }finally{if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;}
 });
 const beat=(id,messageId,text=id)=>({id,messageId,text});
 test('opening starts at the latest response, updates preserve the reading position',()=>{
@@ -31,9 +89,9 @@ test('DOM rows preserve separate speakers, narration and user messages, excludin
  const a=makeChat('하루',[node('P',node('EM',text('창가에 앉았다.')),text('안녕.'))]);
  const b=makeChat('봄',[node('P',text('나도 왔어.'))]);
  const c=makeChat('나',[text('반가워.')],true);
- const message={id:'message-one',querySelectorAll:()=>[a.chat,b.chat,c.chat]};
+ const message={id:'message-one',getAttribute:()=>null,querySelectorAll:()=>[a.chat,b.chat,c.chat]};
  for(const r of[a,b,c])r.row.parentElement=message;
- const doc={querySelector:()=>({querySelectorAll:()=>[message]})};
+ const doc={querySelector:()=>({querySelectorAll:selector=>selector.startsWith('[data-key')?[]:[message]})};
  const result=readStory(doc);assert.deepEqual(result.map(b=>[b.kind,b.speaker,b.text]),[['narration','','창가에 앉았다.'],['speech','하루','안녕.'],['speech','봄','나도 왔어.'],['user','나','반가워.']]);
  assert.equal(new Set(result.map(b=>b.id)).size,4);
  assert.deepEqual(result.map(b=>b.actor),['하루','하루','봄','']);
@@ -41,11 +99,12 @@ test('DOM rows preserve separate speakers, narration and user messages, excludin
 });
 test('DOM extraction bounds the amount of conversation returned',()=>{
  const paragraph=node('P',text('긴'.repeat(31000))),chat={...node('DIV',paragraph),children:[paragraph],closest:()=>null};
- const row={querySelector:()=>null},message={id:'message-long',querySelectorAll:()=>[chat]};chat.parentElement=row;row.parentElement=message;
- const result=readStory({querySelector:()=>({querySelectorAll:()=>[message]})});assert.equal(result.length,1);assert.equal(result[0].text.length,30000);
+ const row={querySelector:()=>null},message={id:'message-long',getAttribute:()=>null,querySelector:()=>null,querySelectorAll:()=>[chat]};chat.parentElement=row;row.parentElement=message;
+ const legacy=messages=>({querySelector:()=>({querySelectorAll:selector=>selector.startsWith('[data-key')?[]:messages})});
+ const result=readStory(legacy([message]));assert.equal(result.length,1);assert.equal(result[0].text.length,30000);
  const recentChat={...node('DIV',node('P',text('최신 답변'))),closest:()=>null};
- const recentRow={querySelector:()=>null},recent={id:'message-recent',querySelectorAll:()=>[recentChat]};recentChat.parentElement=recentRow;recentRow.parentElement=recent;
- const bounded=readStory({querySelector:()=>({querySelectorAll:()=>[message,recent]})});
+ const recentRow={querySelector:()=>null},recent={id:'message-recent',getAttribute:()=>null,querySelector:()=>null,querySelectorAll:()=>[recentChat]};recentChat.parentElement=recentRow;recentRow.parentElement=recent;
+ const bounded=readStory(legacy([message,recent]));
  assert.equal(bounded.at(-1).text,'최신 답변');assert.equal(bounded.reduce((sum,b)=>sum+b.text.length,0),30000);
 
 });
