@@ -1,19 +1,19 @@
-import {FaceAuto} from '../src/character/face-auto.mjs';
-import {GestureDemo} from '../src/touch/gestures.mjs';
-import {ZetaLink,targetedAction} from './link.mjs';
-import {NovelView} from './novel.mjs';
-import {imageMetrics,portraitTexture,backdropPreview} from '../src/character/image-metrics.mjs';
-import {PortraitView} from '../src/character/portrait-view.mjs';
-import {expressionPack} from '../src/character/expression-pack.mjs';
-import {ExpressionTouch} from '../src/touch/expression-touch.mjs';
-import {NarrationSession} from './narration.mjs';
+import {FaceAuto} from '../character/face-auto.mjs';
+import {GestureDemo} from '../touch/gestures.mjs';
+import {ZetaLink,targetedAction} from '../zeta/link.mjs';
+import {NovelView} from '../scene/novel.mjs';
+import {imageMetrics,portraitTexture,backdropPreview} from '../character/image-metrics.mjs';
+import {PortraitView} from '../character/portrait-view.mjs';
+import {expressionPack} from '../character/expression-pack.mjs';
+import {ExpressionTouch} from '../touch/expression-touch.mjs';
+import {NarrationSession} from '../scene/narration.mjs';
 const $=s=>document.querySelector(s),auto=new FaceAuto();
 let api=globalThis.chrome;
 const isFixture=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('fixture');
 if(isFixture){
- api=(await import('./test-transport.mjs')).testAPI();
+ api=(await import('../../extension/test-transport.mjs')).testAPI();
 }
-const link=new ZetaLink(api),template=await(await fetch('../src/touch/gesture-view.html')).text();
+const link=new ZetaLink(api),template=await(await fetch('../touch/gesture-view.html')).text();
 const root=new DOMParser().parseFromString(template,'text/html').querySelector('#gesture-demo');
 $('#touch-mount').append(root);root.querySelector('h2').textContent='손길로 대화하기';
 root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧붙여 주세요. 터치만으로 자동 전송하지 않아요.';
@@ -85,8 +85,8 @@ async function sync(){
    epoch++;portraitEpoch++;pendingId=null;uncertain=null;expression.clear();gestures.setLoading();binding=next;
    const avatars=next.context.avatars;$('#character').replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
    $('#character').selectedIndex=avatars.length-1;
-   if(isFixture&&['prepared','cutout'].includes(new URLSearchParams(location.search).get('sample')))void loadPortrait('../images/base.webp','../images/joy.webp');
-   else if(isFixture)void loadPortrait('../images/base.webp','../images/joy.webp');
+   if(isFixture&&['prepared','cutout'].includes(new URLSearchParams(location.search).get('sample')))void loadPortrait('../../images/base.webp','../../images/joy.webp');
+   else if(isFixture)void loadPortrait('../../images/base.webp','../../images/joy.webp');
    else if(avatars.length)void choosePortrait();
    else $('#portrait-status').textContent='채팅에서 사진을 찾지 못했어요. 위에서 캐릭터 사진을 직접 골라 주세요.';
    say('연결됐어요. 동작을 마치면 제타 입력창에 문장을 준비해요.');
@@ -138,7 +138,7 @@ $('#connect').addEventListener('click',()=>void sync());
 $('#character').addEventListener('change',()=>{gestures.cancel();expression.clear();void choosePortrait();});
 $('#narration-enabled').addEventListener('change',()=>{narration.reset();novel.render();});
 $('#use-profile').addEventListener('click',()=>void choosePortrait());
-$('#use-silver').addEventListener('click',()=>void loadPortrait('../images/base.webp','../images/joy.webp'));
+$('#use-silver').addEventListener('click',()=>void loadPortrait('../../images/base.webp','../../images/joy.webp'));
 $('#apply-expressions').addEventListener('click',async()=>{
  const files=[$('#expression-base').files[0],$('#expression-joy').files[0]];
  if(files.some(f=>!f)){ $('#portrait-status').textContent='기본 이미지와 눈 감은 미소 이미지를 모두 골라 주세요.';return;}

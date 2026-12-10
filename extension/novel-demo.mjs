@@ -26,7 +26,7 @@ else message(character,[
 let scene=null;
 function openScene(){
  if(scene)return;
- scene=ZetaSceneOverlay.mountSceneOverlay(document,{url:'./panel.html?fixture=1&novel=1&scene=1&sample='+encodeURIComponent(sample),onClose:()=>{scene=null;}});
+ scene=ZetaSceneOverlay.mountSceneOverlay(document,{url:'../src/scene/panel.html?fixture=1&novel=1&scene=1&sample='+encodeURIComponent(sample),onClose:()=>{scene=null;}});
  const params=new URLSearchParams(location.search),width=Number(params.get('width')),height=Number(params.get('height'));
  if(width>=320&&width<=2000&&height>=400&&height<=1800)Object.assign(scene.host.style,{width:width+'px',height:height+'px',right:'auto',bottom:'auto'});
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import api from './story.js';
-import {Timeline} from './reading.mjs';
+import {Timeline} from '../scene/reading.mjs';
 const {runs,readStory}=api;
 const text=value=>({nodeType:3,textContent:value});
 const node=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});

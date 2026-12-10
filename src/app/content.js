@@ -6,7 +6,7 @@
   function room(){return /^\/[^/]+\/rooms\/[^/]+\/?$/.test(location.pathname);}
   function open(){
    if(!room())return false;
-   if(!scene)scene=ZetaSceneOverlay.mountSceneOverlay(document,{url:chrome.runtime.getURL('extension/panel.html?novel=1&scene=1'),onClose:()=>{scene=null;}});
+   if(!scene)scene=ZetaSceneOverlay.mountSceneOverlay(document,{url:chrome.runtime.getURL('src/scene/panel.html?novel=1&scene=1'),onClose:()=>{scene=null;}});
    return true;
   }
   button.addEventListener('click',open);document.documentElement.append(button);
