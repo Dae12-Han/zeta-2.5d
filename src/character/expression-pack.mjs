@@ -1,4 +1,4 @@
-import {automaticPack} from '../face-geometry.mjs';
+import {automaticPack} from './face-geometry.mjs';
 import {squareMapping} from './portrait-layout.mjs';
 
 export function expressionPack(base,joy,baseSize,joySize){

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TickleTracker,flickCharge,modes} from './interaction-profiles.mjs';
 import {hitGesture,deformPoint} from './gesture-math.mjs';
-import engine from '../engine.js';
+import engine from './engine.js';
 const g={gap:.28,cheeks:[{x:.3,y:.62},{x:.7,y:.62}],chin:{x:.5,y:.86},tickle:{x:.5,y:.89},forehead:{x:.5,y:.27},nose:{x:.5,y:.52},face:{x:.2,y:.2,width:.6,height:.66}};
 test('stationary presses, jitter and a one-way stroke never qualify as tickling',()=>{
  const tracker=new TickleTracker({x:.5,y:.9},0);for(let i=1;i<20;i++)tracker.move({x:.5+(i%2)*.001,y:.9},i*30);assert.equal(tracker.level(600),0);assert.equal(tracker.earned,false);

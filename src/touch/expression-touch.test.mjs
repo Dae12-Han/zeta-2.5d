@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import engine from '../engine.js';
+import engine from './engine.js';
 import {ExpressionTouch} from './expression-touch.mjs';
 
 // Boundary harness: real reaction engine, no browser or pixel renderer.

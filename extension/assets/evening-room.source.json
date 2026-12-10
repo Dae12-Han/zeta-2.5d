@@ -1,5 +1,5 @@
 {
-  "asset": "evening-room.png",
+  "asset": "./evening-room.png",
   "method": "built-in image_gen tool",
   "generatedAt": "2026-12-08",
   "purpose": "확장에 번들하는 공통 장면 배경. 실행 중 생성 API 없음. 대화 장소 자동 추론 없음.",

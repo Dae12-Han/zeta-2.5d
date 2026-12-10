@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {affine,TouchReaction,hitHair}=require('./engine.js');
-const pack=require('./pack.json');
+const pack=require('../../pack.json');
 
 test('face registration maps the three real Zeta landmarks without changing base coordinates',()=>{
   const original=JSON.stringify(pack.anchors.base),m=affine(pack.anchors.joy,pack.anchors.base);

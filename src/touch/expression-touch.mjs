@@ -1,4 +1,4 @@
-import {touchPoint} from './expression-pack.mjs';
+import {touchPoint} from '../character/expression-pack.mjs';
 
 // Presentation adapter. The original domain engine and renderer are injected.
 export class ExpressionTouch{

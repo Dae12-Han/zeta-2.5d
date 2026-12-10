@@ -1,11 +1,11 @@
-import {FaceAuto} from '../face-auto.mjs';
-import {GestureDemo} from '../single-image-check/gestures.mjs';
+import {FaceAuto} from '../src/character/face-auto.mjs';
+import {GestureDemo} from '../src/touch/gestures.mjs';
 import {ZetaLink,targetedAction} from './link.mjs';
 import {NovelView} from './novel.mjs';
-import {imageMetrics,portraitTexture,backdropPreview} from './image-metrics.mjs';
-import {PortraitView} from './portrait-view.mjs';
-import {expressionPack} from './expression-pack.mjs';
-import {ExpressionTouch} from './expression-touch.mjs';
+import {imageMetrics,portraitTexture,backdropPreview} from '../src/character/image-metrics.mjs';
+import {PortraitView} from '../src/character/portrait-view.mjs';
+import {expressionPack} from '../src/character/expression-pack.mjs';
+import {ExpressionTouch} from '../src/touch/expression-touch.mjs';
 import {NarrationSession} from './narration.mjs';
 const $=s=>document.querySelector(s),auto=new FaceAuto();
 let api=globalThis.chrome;
@@ -13,7 +13,7 @@ const isFixture=location.hostname==='127.0.0.1'&&new URLSearchParams(location.se
 if(isFixture){
  api=(await import('./test-transport.mjs')).testAPI();
 }
-const link=new ZetaLink(api),template=await(await fetch('../single-image-check/index.html')).text();
+const link=new ZetaLink(api),template=await(await fetch('../src/touch/gesture-view.html')).text();
 const root=new DOMParser().parseFromString(template,'text/html').querySelector('#gesture-demo');
 $('#touch-mount').append(root);root.querySelector('h2').textContent='손길로 대화하기';
 root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧붙여 주세요. 터치만으로 자동 전송하지 않아요.';

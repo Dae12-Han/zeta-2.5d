@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gestureGeometry,hitGesture,dragTarget,gazeTarget,deformPoint} from './gesture-math.mjs';
-import engine from '../engine.js';
+import engine from './engine.js';
 const g={cheeks:[{x:.3,y:.62},{x:.7,y:.62}],chin:{x:.5,y:.88},nose:{x:.5,y:.56},gap:.28,face:{x:.23,y:.25,width:.54,height:.63}};
 const idle={pullX:0,pullY:0,lift:0,turn:0,gazeX:0,gazeY:0,cheek:g.cheeks[0]};
 test('cheek and chin modes select their own anatomy and reject forehead/eyes',()=>{

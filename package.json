@@ -3,12 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "description": "제타 웹 대화를 인터랙티브 비주얼 노벨로 펼치는 크롬 확장",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "assets": "node scripts/prepare-assets.mjs",
     "assets:verify": "node scripts/prepare-assets.mjs --verify",
     "build": "node extension/build.mjs dist/extension",
-    "test": "node --test extension/*.test.mjs engine.test.cjs face-geometry.test.mjs single-image-check/gesture-math.test.mjs single-image-check/interaction-profiles.test.mjs single-image-check/palm-lean.test.mjs single-image-check/warp.test.mjs",
-    "demo": "python3 -m http.server 8799 --bind 127.0.0.1"
+    "test": "node scripts/test.mjs",
+    "demo": "python3 -m http.server 8799 --bind 127.0.0.1",
+    "check:build": "node scripts/check-build.mjs"
   }
 }

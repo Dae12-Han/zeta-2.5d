@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {describeFace,automaticPack,manualPack,faceFromAnchors} from './face-geometry.mjs';
-import reaction from './engine.js';
+import reaction from '../touch/engine.js';
 
 function fixture(scale=1,ox=0,oy=0){
   const points=Array.from({length:478},(_,i)=>({x:ox+scale*(300+100*Math.cos(i/478*Math.PI*2)),y:oy+scale*(250+130*Math.sin(i/478*Math.PI*2))}));

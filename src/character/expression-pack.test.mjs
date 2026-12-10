@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {expressionPack,touchPoint} from './expression-pack.mjs';
 import {createRequire} from 'node:module';
-const engine=createRequire(import.meta.url)('../engine.js');
+const engine=createRequire(import.meta.url)('../touch/engine.js');
 const face={anchors:[[480,240],[560,240],[520,320]],bounds:{x:420,y:170,width:200,height:240},eyeCenters:[[480,240],[560,240]],eyeRadii:[[32,23],[32,23]],mouthRadius:[32,20]};
 test('prepared faces and hair share the uncropped square texture coordinates',()=>{
  const pack=expressionPack(face,face,[1152,2048],[1152,2048]);
