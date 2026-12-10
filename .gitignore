@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.zip
+*.onnx
+.venv*/
+emotion-check*/
+narration-check/
+/auto-check/vision_bundle.mjs
+/auto-check/face_landmarker.task
+/auto-check/wasm/
