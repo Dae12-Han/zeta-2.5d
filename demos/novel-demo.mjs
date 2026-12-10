@@ -6,8 +6,8 @@ const [character,image]=samples[sample]||samples.prepared;
 document.querySelector('.host-header span').textContent=character+' · 연결 체험용 화면';
 document.querySelector('textarea[name=message]').placeholder=character+'에게 말을 건네 보세요.';
 const messages=document.querySelector('#messages');let sequence=0;
-function message(name,blocks,user=false){
- const root=document.createElement('div');root.id=`message-demo-${++sequence}`;
+function message(name,blocks,user=false,{live=false}={}){
+ const root=document.createElement('div');root.dataset.key=live?`local-reply-${++sequence}`:`message-demo-${++sequence}`;
  const row=document.createElement('div'),avatar=document.createElement('button'),img=document.createElement('img');
  img.alt=name;img.src=image;avatar.append(img);row.append(avatar);
  const chat=document.createElement('div');chat.className=user?'chat bg-bubble-user':'chat';
@@ -42,7 +42,7 @@ document.querySelector('[aria-label="Send"]').addEventListener('click',()=>{
   ['narration','당신의 손길을 느끼고 잠시 말을 멈췄다. 입꼬리가 살짝 올라갔다. 눈을 천천히 감았다.'],
   ['speech','…고마워. 네가 옆에 있으니까 조금 나아졌어.'],
   ['narration','이 답변은 로컬 데모의 고정 예시입니다. 실제 확장에서는 제타에 도착한 답변을 표시합니다.']
- ]);
+ ],false,{live:true});
 });
 document.querySelector('#room').addEventListener('click',()=>{
  messages.replaceChildren();message(character,[['narration','다른 방으로 이동했어요. 이전 방의 대사와 준비 문장은 이어 보내지 않아요.']]);
