@@ -1,0 +1,3 @@
+interface:
+  display_name: "Scope Guard"
+  short_description: "요청 범위와 실제 diff를 대조해 무관한 변경과 검수 누락을 확인"
