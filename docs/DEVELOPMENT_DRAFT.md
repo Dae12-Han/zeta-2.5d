@@ -1,6 +1,6 @@
 # Zeta Scene 개발 문서
 
-기준: 2026-12-10. 현재 제타 대화를 장면으로 읽고, 손동작을 행동 문장으로 이어가는 Chrome 확장입니다.
+기준: 2026-12-11. 현재 제타 대화를 장면으로 읽고, 손동작을 행동 문장으로 이어가는 Chrome 확장입니다.
 답변·관계는 제타가 만들고 확장은 입력과 화면 연출을 담당합니다.
 
 선택한 방식과 대안, 판단 변경의 근거는 [개발 결정 기록](decision-log.md)에 정리합니다.
@@ -33,6 +33,7 @@ AI 도구는 기획 후보 조사, 코드·테스트 초안, 설계 검토와 �
 | 읽기 상태·장면 UI | `src/scene/reading.mjs`, `src/scene/novel.mjs`, `src/app/panel.mjs`, `src/scene/scene.css` |
 | 사진 배치 | `src/character/portrait-layout.mjs`, `src/character/image-metrics.mjs`, `src/character/portrait-view.mjs` |
 | 지문 판정·중복 정책 | `src/scene/narration.mjs`의 parser와 session |
+| 거리 정책·세션·조작 | `src/scene/interaction-cues.mjs`, `interaction-session.mjs`, `interaction-view.mjs` |
 | 자동 pose와 직접 터치 | `src/touch/expression-touch.mjs` |
 | 패키징 | `scripts/prepare-assets.mjs`, `scripts/build.mjs` |
 
@@ -85,3 +86,17 @@ Gemini Chrome에서 확장과 실제 제타 페이지를 다시 로드하고 준
 
 설치와 명령은 [확장 설명서](../docs/INSTALLATION.md), 현재 증거는 [검증 결과](EXPLICIT_NARRATION_VALIDATION.md),
 완료 기준은 [남은 검증](DEMO_VALIDATION_PLAN.md)을 따릅니다.
+
+
+## 거리로 답하기 — 2026-12-11
+
+공개 도입문에서 확인한 접근 동작을 바탕으로, 플레이어의 다가가기·물러서기를 원래 대화로 잇는 작은 버전을 만들었습니다.
+화면의 위·아래 드래그 또는 키보드·버튼으로 원본 이미지의 균일한 확대·축소를 미리 보고, 명시적 행동 준비 후 기존 전송 경로를 사용합니다.
+기본 배치의 최대 변환 범위는 0.88~1.12배이며 얼굴 주변을 기준점으로 삼습니다. 사진·접촉 좌표가 같은 stage 변환을 사용합니다.
+
+`distanceCue`는 대상·사용자 방향이 명확한 단일 접근 문장을 판정합니다. `InteractionSession`은 페이지·답변 revision·방·대상과 미리 보기/준비 상태를 관리합니다.
+DOM 어댑터는 입력·표시만 담당하고 행동 준비는 주입한 기존 prepare 함수를 사용합니다. 기존 composer·통신 계약·권한·분류 모델은 변경하지 않았습니다.
+자동 배치는 완독한 최신 응답의 현재 지문에만 유지하고 다음 페이지에서 초기화합니다. 설정을 꺼도 사용자의 명시적 거리 조작은 가능합니다.
+취소는 준비 전 초안을 바꾸지 않으며 확정 이후에는 기존 작성창에서 문장을 수정합니다. 이 동작은 관계·접촉 동의를 추론하지 않습니다.
+
+자동 테스트 97개와 실제 Chrome의 거리 지문·초기화·행동 준비·전송을 확인했습니다. [구체적인 관찰과 제한](DISTANCE_INTERACTION_VALIDATION.md)을 따릅니다.
