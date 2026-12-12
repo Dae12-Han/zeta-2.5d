@@ -1,4 +1,4 @@
-import {deformPoint} from './gesture-math.mjs';
+import {deformPoint,gestureMesh} from './gesture-math.mjs';
 export class GestureRenderer{
  constructor(canvas){
   this.canvas=canvas;const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:true,preserveDrawingBuffer:true});if(!gl)throw new Error('이 브라우저에서 얼굴 반응을 표시할 수 없어요.');this.gl=gl;
@@ -13,17 +13,20 @@ export class GestureRenderer{
     vec4 color=texture2D(u_image,uv);float shadow=exp(-pow((v_uv.x-u_chin.x)/u_chin.z,2.)*3.-pow((v_uv.y-u_chin.y-.055)/.045,2.)*2.);color.rgb*=1.-u_lift*shadow*.10;
     float blush=0.;for(int i=0;i<2;i++)blush+=exp(-dot((v_uv-u_cheeks[i])/vec2(.067,.042),(v_uv-u_cheeks[i])/vec2(.067,.042))*2.);color.rgb=mix(color.rgb,vec3(.94,.30,.42),min(.24,blush*u_blush*.24));gl_FragColor=color;
    }`));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));this.program=program;gl.useProgram(program);
-  const columns=80,rows=96,uv=[],indices=[];for(let y=0;y<=rows;y++)for(let x=0;x<=columns;x++)uv.push(x/columns,y/rows);
-  for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){const a=y*(columns+1)+x;indices.push(a,a+1,a+columns+1,a+1,a+columns+2,a+columns+1);}
-  this.uv=new Float32Array(uv);this.positions=new Float32Array(uv);this.positionBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.positionBuffer);gl.bufferData(gl.ARRAY_BUFFER,this.positions,gl.DYNAMIC_DRAW);
+  const {uv,indices}=gestureMesh();
+  this.uv=uv;this.positions=uv.slice();this.positionBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.positionBuffer);gl.bufferData(gl.ARRAY_BUFFER,this.positions,gl.DYNAMIC_DRAW);
   let location=gl.getAttribLocation(program,'a_position');gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,2,gl.FLOAT,false,0,0);
-  const uvBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,uvBuffer);gl.bufferData(gl.ARRAY_BUFFER,this.uv,gl.STATIC_DRAW);location=gl.getAttribLocation(program,'a_uv');gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,2,gl.FLOAT,false,0,0);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);this.count=indices.length;
+  this.uvBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.uvBuffer);gl.bufferData(gl.ARRAY_BUFFER,this.uv,gl.STATIC_DRAW);location=gl.getAttribLocation(program,'a_uv');gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,2,gl.FLOAT,false,0,0);
+  this.indexBuffer=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);this.count=indices.length;
   this.texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR);for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
   this.uniforms=Object.fromEntries(['u_iris[0]','u_eye0[0]','u_eye1[0]','u_gaze','u_chin','u_lift','u_cheeks[0]','u_blush'].map(n=>[n,gl.getUniformLocation(program,n)]));
  }
  setSource(source,geometry){
   this.geometry=geometry;const gl=this.gl;gl.useProgram(this.program);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+  const mesh=gestureMesh(geometry);this.uv=mesh.uv;this.positions=mesh.uv.slice();this.count=mesh.indices.length;
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.positionBuffer);gl.bufferData(gl.ARRAY_BUFFER,this.positions,gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.uvBuffer);gl.bufferData(gl.ARRAY_BUFFER,this.uv,gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
   gl.uniform4fv(this.uniforms['u_iris[0]'],new Float32Array(geometry.eyes.flatMap(e=>[e.center.x,e.center.y,e.radius,0])));
   geometry.eyes.forEach((e,i)=>gl.uniform2fv(this.uniforms[`u_eye${i}[0]`],new Float32Array(e.points.flatMap(p=>[p.x,p.y]))));gl.uniform3f(this.uniforms.u_chin,geometry.chin.x,geometry.chin.y,geometry.face.width*.6);
   gl.uniform2fv(this.uniforms['u_cheeks[0]'],new Float32Array(geometry.cheeks.flatMap(p=>[p.x,p.y])));
