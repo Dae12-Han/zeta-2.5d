@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gestureGeometry,hitGesture,dragTarget,gazeTarget,deformPoint} from './gesture-math.mjs';
+import {gestureGeometry,hitGesture,dragTarget,gazeTarget,deformPoint,gestureMesh} from './gesture-math.mjs';
 import engine from './engine.js';
 const g={cheeks:[{x:.3,y:.62},{x:.7,y:.62}],chin:{x:.5,y:.88},nose:{x:.5,y:.56},gap:.28,face:{x:.23,y:.25,width:.54,height:.63}};
 const idle={pullX:0,pullY:0,lift:0,turn:0,gazeX:0,gazeY:0,cheek:g.cheeks[0]};
@@ -19,8 +19,51 @@ test('rest preserves every mesh vertex and deformations pin the image border and
 });
 test('a cheek pull follows its direction locally and preserves the other cheek',()=>{
  const state={...idle,pullX:-.1},left=deformPoint(.3,.62,state,g),right=deformPoint(.7,.62,state,g);
- assert.ok(left.x>.27&&left.x<.28);assert.ok(Math.abs(right.x-.7)<1e-12);assert.equal(left.y,.62);
+ assert.ok(left.x<.3&&left.x>=.3-g.gap*.07);assert.ok(Math.abs(right.x-.7)<1e-12);assert.equal(left.y,.62);
  for(const [x,y] of [[.5,.56],[.5,.75],[.36,.4],[.64,.4]])assert.deepEqual(deformPoint(x,y,state,g),{x,y});
+});
+test('small faces keep maximum cheek displacement proportional to their eye spacing',()=>{
+ for(const gap of [.025,.0325,.06,.14,.28]){
+  const geometry={...g,gap},cheek=geometry.cheeks[0],state={...idle,cheek,pullX:-10,pullY:10};
+  const p=deformPoint(cheek.x,cheek.y,state,geometry);
+  assert.ok(Math.abs(p.x-cheek.x)<=gap*.07+1e-12,'horizontal displacement must follow face size');
+  assert.ok(Math.abs(p.y-cheek.y)<=gap*.04+1e-12,'vertical displacement must follow face size');
+ }
+});
+test('the grabbed cheek patch moves together instead of extruding a single central point',()=>{
+ for(const gap of [.025,.0325,.14,.28]){
+  const geometry={...g,gap},cheek=g.cheeks[0],state={...idle,cheek,pullX:-.028,pullY:.016};
+  const center=deformPoint(cheek.x,cheek.y,state,geometry);
+  for(const [dx,dy]of [[gap*.12,0],[-gap*.12,0],[0,gap*.08],[0,-gap*.08]]){
+   const p=deformPoint(cheek.x+dx,cheek.y+dy,state,geometry);
+   assert.ok(Math.abs((p.x-cheek.x-dx)-(center.x-cheek.x))<1e-12);
+   assert.ok(Math.abs((p.y-cheek.y-dy)-(center.y-cheek.y))<1e-12);
+  }
+ }
+});
+test('extreme cheek pulls preserve triangle orientation on the actual renderer mesh',()=>{
+ const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ for(const gap of [.025,.0325,.06,.14,.28])for(const [pullX,pullY]of [[-10,0],[10,0],[0,-10],[0,10],[-10,-10],[10,10]]){
+  const geometry={...g,gap},{uv,indices}=gestureMesh(geometry);
+  for(const cheek of geometry.cheeks){
+  const state={...idle,cheek,pullX,pullY},vertices=Array.from({length:uv.length/2},(_,i)=>({x:uv[i*2],y:uv[i*2+1]})),deformed=vertices.map(p=>{const d=deformPoint(p.x,p.y,state,geometry);return {x:Math.fround(d.x),y:Math.fround(d.y)};});
+  for(let i=0;i<indices.length;i+=3){
+   const [a,b,c]=indices.slice(i,i+3),original=cross(vertices[a],vertices[b],vertices[c]);
+   assert.ok(original>0&&cross(deformed[a],deformed[b],deformed[c])>original*.45,`folded or pinched mesh: gap=${gap}, pull=${pullX},${pullY}`);
+  }
+  }
+ }
+});
+test('small cheeks receive enough local mesh samples without increasing the whole image grid',()=>{
+ for(const gap of [.025,.0325,.06,.14,.28]){
+  const geometry={...g,gap},{uv,indices}=gestureMesh(geometry),xs=[...new Set(Array.from(uv).filter((_,i)=>i%2===0))],ys=[...new Set(Array.from(uv).filter((_,i)=>i%2===1))];
+  for(const cheek of geometry.cheeks){
+   assert.ok(xs.filter(x=>Math.abs(x-cheek.x)<=gap*.61).length>=12);
+   assert.ok(ys.filter(y=>Math.abs(y-cheek.y)<=gap*.53).length>=12);
+  }
+  assert.equal(xs[0],0);assert.equal(xs.at(-1),1);assert.equal(ys[0],0);assert.equal(ys.at(-1),1);
+  assert.ok(uv.length/2<15000);assert.ok(indices.every(i=>i<uv.length/2));
+ }
 });
 test('chin lifting projects front features upward and a little closer without modifying input geometry',()=>{
  const before=JSON.stringify(g),point=deformPoint(.5,.56,{...idle,lift:.8},g);

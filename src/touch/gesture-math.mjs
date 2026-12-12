@@ -29,9 +29,37 @@ export function dragTarget(mode,start,p){
  return {x:clamp((p.x-start.x)*.35,-.028,.028),y:clamp((p.y-start.y)*.35,-.016,.016)};
 }
 export function gazeTarget(p){return {x:clamp((p.x-.5)/.38,-1,1),y:clamp((p.y-.45)/.35,-1,1)};}
+export function gestureMesh(g){
+ const axis=(count,key,radius)=>{
+  const values=Array.from({length:count+1},(_,i)=>i/count);
+  if(radius>0)for(const cheek of g.cheeks)for(let i=-6;i<=6;i++)values.push(clamp(cheek[key]+radius*i/6,0,1));
+  const merged=[];
+  for(const v of values.sort((a,b)=>a-b)){
+   if(!merged.length||v-merged.at(-1)>1e-5)merged.push(v);
+   else if(v===1)merged[merged.length-1]=1;
+  }
+  return merged;
+ };
+ // Full-body portraits otherwise have only a few vertices across a cheek.
+ // Refine the affected axes, retaining the existing grid outside this area.
+ const xs=axis(80,'x',g?.gap*.60),ys=axis(96,'y',g?.gap*.52),uv=[],indices=[],stride=xs.length;
+ for(const y of ys)for(const x of xs)uv.push(x,y);
+ for(let y=0;y<ys.length-1;y++)for(let x=0;x<xs.length-1;x++){const a=y*stride+x;indices.push(a,a+1,a+stride,a+1,a+stride+1,a+stride);}
+ return {uv:new Float32Array(uv),indices:new Uint16Array(indices)};
+}
 export function deformPoint(x,y,s,g){
  let px=x,py=y;const bottom=1-smooth(g.chin.y+.015,g.chin.y+.14,y);
- if(s.cheek){const dx=(x-s.cheek.x)/(g.gap*.40),dy=(y-s.cheek.y)/(g.gap*.34),support=Math.max(0,1-dx*dx-dy*dy),weight=support*support*bottom;px+=clamp(s.pullX,-.028,.028)*weight;py+=clamp(s.pullY,-.016,.016)*weight;}
+ if(s.cheek&&g.gap>0&&(s.pullX||s.pullY)){
+  const dx=(x-s.cheek.x)/(g.gap*.60),dy=(y-s.cheek.y)/(g.gap*.52),radius=Math.hypot(dx,dy);
+  if(radius<1){
+   // Move a rounded patch together, then ease to the stationary skin. A fixed
+   // texture-space pull can exceed the entire cheek on a full-body portrait.
+   const limitX=Math.min(.028,g.gap*.07),limitY=Math.min(.016,g.gap*.04);
+   const nx=(s.pullX||0)/limitX,ny=(s.pullY||0)/limitY,length=Math.hypot(nx,ny);
+   const amount=Math.tanh(length)/(length||1),weight=(1-smooth(.35,1,radius))*bottom;
+   px+=nx*limitX*amount*weight;py+=ny*limitY*amount*weight;
+  }
+ }
  if(s.lift){
   const center=g.face.x+g.face.width/2,pivot=g.chin.y+.06;
   const head=1-smooth(g.chin.y-.01,g.chin.y+.13,y),angle=s.lift*.14;
