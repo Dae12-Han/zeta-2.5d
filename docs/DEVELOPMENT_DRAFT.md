@@ -33,6 +33,7 @@ AI 도구는 기획 후보 조사, 코드·테스트 초안, 설계 검토와 �
 | 읽기 상태·장면 UI | `src/scene/reading.mjs`, `src/scene/novel.mjs`, `src/app/panel.mjs`, `src/scene/scene.css` |
 | 사진 배치 | `src/character/portrait-layout.mjs`, `src/character/image-metrics.mjs`, `src/character/portrait-view.mjs` |
 | 지문 판정·중복 정책 | `src/scene/narration.mjs`의 parser와 session |
+| 시선 정책·세션·조작 | `src/scene/eye-contact-cues.mjs`, `eye-contact-session.mjs`, `eye-contact-view.mjs` |
 | 거리 정책·세션·조작 | `src/scene/interaction-cues.mjs`, `interaction-session.mjs`, `interaction-view.mjs` |
 | 자동 pose와 직접 터치 | `src/touch/expression-touch.mjs` |
 | 패키징 | `scripts/prepare-assets.mjs`, `scripts/build.mjs` |
@@ -100,3 +101,18 @@ DOM 어댑터는 입력·표시만 담당하고 행동 준비는 주입한 기�
 취소는 준비 전 초안을 바꾸지 않으며 확정 이후에는 기존 작성창에서 문장을 수정합니다. 이 동작은 관계·접촉 동의를 추론하지 않습니다.
 
 자동 테스트 97개와 실제 Chrome의 거리 지문·초기화·행동 준비·전송을 확인했습니다. [구체적인 관찰과 제한](DISTANCE_INTERACTION_VALIDATION.md)을 따릅니다.
+
+
+## 눈맞춤에 답하기 — 2026-12-11
+
+지원 눈맞춤 지문에서 플레이어가 옆을 봤다가 상대를 다시 마주 보는 데모를 추가했습니다.
+캐릭터의 눈·고개를 새로 생성하지 않고 원본 사진과 배경의 이동량을 다르게 적용합니다.
+사진 이동은 별도 CSS translate로 기존 거리 scale과 합성하고, 배경은 이동량만큼 여유를 두어 가장자리 빈 띠를 막습니다.
+
+판정·드래그·행동 선택은 순수 모듈, 피하기·복귀 이력과 확정은 세션, DOM과 포인터는 뷰로 분리했습니다.
+주체·사용자 눈·동작이 명확한 단일 지문을 완독했을 때만 참여 버튼을 표시하며, 미리 보기 중 폴링은 이력을 유지합니다.
+준비 전 취소와 문맥 변경은 시점·이력을 지웁니다. 사용자가 확정한 경우만 기존 stage 계약으로 행동을 초안 앞에 추가합니다.
+처음 정면에 있는 상태와 단순한 작은 흔들림으로 재눈맞춤 문장을 만들지 않습니다.
+
+전체 테스트 106개와 로컬 드래그·취소·기존 초안 보존·명시적 전송·고정 예시 답변 전환·좁은 화면을 확인했습니다.
+실제 제타 서버의 시선 지문·전송 검증은 이번 작업에서 수행하지 않았습니다. [관찰 결과](EYE_CONTACT_VALIDATION.md)를 따릅니다.
