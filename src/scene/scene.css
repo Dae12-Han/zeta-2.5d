@@ -6,7 +6,7 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode .scene-grain{display:block;position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at 35% 20%,#fff2c310,transparent 70%);box-shadow:inset 0 0 180px #15101d55}
 .novel-mode header{position:fixed;inset:0 0 auto;z-index:5;padding:22px 30px;background:linear-gradient(#15111d66,transparent);pointer-events:none}
 .novel-mode .brand{gap:16px;align-items:baseline;pointer-events:auto;width:max-content}
-.novel-mode h1{font:italic 27px/1 Georgia,serif;letter-spacing:-1.4px;margin:0;color:#fff9ef}
+.novel-mode h1{font:600 24px/1.3 "Apple SD Gothic Neo","Noto Sans KR",sans-serif;letter-spacing:-1px;margin:0;color:#fff9ef}
 .novel-mode h1 i{font-size:20px;font-weight:400;color:#e4caa4;letter-spacing:-.4px}
 .novel-mode .scene-edition{display:inline;font-size:10px;letter-spacing:.08em;color:#f3e8d1a0}
 .novel-mode #connection{font-size:10px;color:#f5ead4aa;margin:11px 0 0;max-width:65%}

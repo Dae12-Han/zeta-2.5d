@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "제타 터치 — 대화 연결",
+  "name": "너와, 다음 장면",
   "version": "0.1.0",
   "minimum_chrome_version": "116",
-  "description": "제타 대화방을 장면으로 펼치고, 캐릭터에게 건넨 손길과 대사로 이야기를 이어갑니다.",
+  "description": "제타에서 이어온 우리 이야기, 이번엔 조금 더 가까이. 캐릭터를 쓰다듬고, 내 말을 더해 다음 장면으로 이어가요.",
   "permissions": ["sidePanel", "activeTab"],
   "host_permissions": ["https://image.zeta-ai.io/*"],
-  "action": {"default_title": "제타 터치 열기"},
+  "action": {"default_title": "너와, 다음 장면 열기"},
   "background": {"service_worker": "src/app/background.js"},
   "side_panel": {"default_path": "src/scene/panel.html"},
   "content_scripts": [{
