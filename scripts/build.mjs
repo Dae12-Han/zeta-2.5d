@@ -20,6 +20,8 @@ const files=[
   "src/character/image-metrics.mjs",
   "src/character/portrait-view.mjs",
   "src/character/expression-pack.mjs",
+  "src/character/appearance-session.mjs",
+  "src/character/appearance-store.mjs",
   "src/touch/expression-touch.mjs",
   "src/zeta/story.js",
   "src/zeta/composer.js",

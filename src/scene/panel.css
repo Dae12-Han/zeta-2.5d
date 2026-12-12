@@ -2,3 +2,4 @@
 
 .brand{display:flex;gap:12px;align-items:center}.brand h1{flex:1}#scene-settings,.scene-backdrop,.scene-grain,.scene-edition,.scene-help{display:none}.portrait-settings>strong{display:none}.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 .narration-option{display:block;margin-top:14px;font-size:12px}.narration-note{font-size:11px;color:#bfb2c4}.story-reaction{font-size:11px;color:#e4c8a2}
+.appearance-settings{margin-top:16px;padding-top:12px;border-top:1px solid #fff2}.appearance-settings h2{font-size:14px;margin:0 0 8px}.appearance-settings p{font-size:11px;color:#c5b9cd;line-height:1.65}.appearance-settings .appearance-note{color:#a99caf}.appearance-settings button{font-size:12px;margin-top:8px}.appearance-settings #appearance-status{color:#e7cda8;min-height:1.65em}

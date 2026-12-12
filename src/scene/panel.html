@@ -13,15 +13,20 @@
  <strong>장면에 함께할 캐릭터</strong><label class="character">캐릭터 <select id="character" aria-label="터치할 캐릭터"></select></label>
  <label class="narration-option"><input id="narration-enabled" type="checkbox" checked> 지문에 맞춰 표정·동작 표현</label>
  <p class="narration-note">명확한 지문만 표현해요. 웃음·눈 감기에는 준비한 표정 이미지가 필요해요.</p>
- <label class="file">다른 사진으로 보기 <input id="photo" type="file" accept="image/*"></label>
- <details class="expression-settings"><summary>준비한 캐릭터·표정으로 보기</summary>
-  <p>제타 이미지 생성 등으로 준비한 같은 캐릭터의 두 이미지를 적용해요. 대화 대상은 위에서 선택한 캐릭터예요.</p>
-  <label class="file">기본 표정 <input id="expression-base" type="file" accept="image/*"></label>
-  <label class="file">눈 감은 미소 <input id="expression-joy" type="file" accept="image/*"></label>
-  <button id="apply-expressions" type="button">준비한 이미지 적용</button>
-  <button id="use-silver" type="button">기존 은발 제작 이미지 적용</button>
-  <button id="use-profile" type="button">제타 프로필 사진으로 보기</button>
- </details>
+ <section class="appearance-settings" aria-label="장면 이미지 등록">
+  <h2>내 캐릭터를 장면 속으로</h2>
+  <p>제타에서 만든 이미지를 기기에 저장한 뒤 넣어 주세요. 배경이 투명한 전신 이미지가 잘 어울려요.</p>
+  <button id="use-silver" type="button">제타에서 만든 전신 이미지로 체험</button>
+  <p class="appearance-note">기존 은발 캐릭터 외형을 사용해요. 대화 상대는 위에서 선택한 캐릭터로 유지돼요.</p>
+  <label class="file">1. 기본 이미지 (필수) <input id="expression-base" type="file" accept="image/png,image/jpeg,image/webp"></label>
+  <label class="file">2. 같은 캐릭터의 눈 감은 미소 (선택) <input id="expression-joy" type="file" accept="image/png,image/jpeg,image/webp"></label>
+  <p>한 장으로 터치부터 시작할 수 있어요. 표정도 넣으면 미소·눈 감기에 반응해요. 두 장은 얼굴 방향과 구도를 비슷하게 맞춰 주세요.</p>
+  <button id="apply-expressions" type="button">내 이미지 등록·사용</button>
+  <p>PNG·JPEG·WebP · 한 장당 10MB 이하. 이미지는 이 브라우저에만 저장하며 외부 서버에 보내지 않아요.</p>
+  <p>사용 중: <strong id="appearance-kind">제타 프로필 사진</strong></p>
+  <p id="appearance-status" role="status" aria-live="polite"></p>
+  <button id="use-profile" type="button">등록 지우고 프로필로 돌아가기</button>
+ </section>
  <p id="portrait-status" role="status"></p><button id="connect" type="button">현재 제타 대화방 연결</button>
 </section>
 <main id="touch-mount"></main>
