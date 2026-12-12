@@ -14,6 +14,11 @@ export class PortraitView{
   this.stage.dataset.distance=String(this.distance);
   document.body.style.setProperty('--scene-depth',String(this.distance));
  }
+ setLook(offset){
+  this.look=Math.max(-1,Math.min(1,offset));this.stage.style.translate=(-this.look*innerWidth*.48)+'px 0';
+  document.body.style.setProperty('--eye-turn',String(this.look));
+  document.body.style.setProperty('--eye-pan-cover',String(Math.abs(this.look)*.1));
+ }
  layout(){
   if(!this.metrics)return;
   const dialogue=document.querySelector('#novel').getBoundingClientRect();
@@ -24,6 +29,7 @@ export class PortraitView{
   const face=layout.face;
   this.stage.style.transformOrigin=face?(face.x-layout.x+face.width/2)+'px '+(face.y-layout.y+face.height*.6)+'px':'50% 35%';
   this.setDistance(this.distance||0);
+  this.setLook(this.look||0);
   Object.assign(this.frame.style,{left:r.x-layout.x+'px',top:r.y-layout.y+'px',width:r.width+'px',height:r.height+'px'});
   // Plain diagnostics are observable DOM attributes, not a separate layout path.
   this.stage.dataset.layout=JSON.stringify({mode:layout.mode,face:layout.face,image:layout.image,dialogueTop:dialogue.top});

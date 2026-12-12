@@ -13,6 +13,9 @@ const files=[
   "src/scene/interaction-cues.mjs",
   "src/scene/interaction-session.mjs",
   "src/scene/interaction-view.mjs",
+  "src/scene/eye-contact-cues.mjs",
+  "src/scene/eye-contact-session.mjs",
+  "src/scene/eye-contact-view.mjs",
   "src/character/portrait-layout.mjs",
   "src/character/image-metrics.mjs",
   "src/character/portrait-view.mjs",
@@ -52,6 +55,7 @@ const files=[
   "THIRD_PARTY_NOTICES.md",
   "scripts/runtime-assets.json",
   "docs/INTERACTION_REFERENCES.md",
+  "docs/EYE_CONTACT_VALIDATION.md",
   "docs/EXPLICIT_NARRATION_VALIDATION.md"
 ];
 await mkdir(output,{recursive:true});

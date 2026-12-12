@@ -16,7 +16,9 @@ function message(name,blocks,user=false,{live=false}={}){
 }
 const narrationCase=new URLSearchParams(location.search).get('narration');
 const narrationCases={smile:`${character}의 입꼬리가 아주 미세하게 올라갔다.`,eyes:'그는 눈을 천천히 감았다.',bow:'그는 고개를 살짝 숙였다.',other:'민지가 환하게 웃었다.',negated:'그는 웃지 않았다. 눈을 감지 않고 고개도 숙이지 않았다.',conditional:'그가 웃었다면 좋을 텐데.'};
-if(new URLSearchParams(location.search).get('interaction')==='distance')message(character,[['narration','그는 당신 쪽으로 한 발 다가왔다.'],['speech','…무슨 말을 하려던 거야?']]);
+const interactionCase=new URLSearchParams(location.search).get('interaction');
+if(interactionCase==='eye-contact')message(character,[['narration','그는 말없이 당신의 눈을 바라봤다.'],['speech','…무슨 생각 해?']]);
+else if(interactionCase==='distance')message(character,[['narration','그는 당신 쪽으로 한 발 다가왔다.'],['speech','…무슨 말을 하려던 거야?']]);
 else if(Object.hasOwn(narrationCases,narrationCase))message(character,[['narration',narrationCases[narrationCase]],['speech','…지금은, 너와 이야기하고 싶어.']]);
 else message(character,[
  ['narration','늦은 오후, 창가로 기울어진 햇살이 두 사람 사이에 내려앉았다.'],
@@ -39,7 +41,11 @@ document.querySelector('#long-line').addEventListener('click',()=>message(charac
 document.querySelector('[aria-label="Send"]').addEventListener('click',()=>{
  const plain=messages.lastElementChild,text=plain?.textContent||'';if(plain?.matches('[data-user-message]'))plain.remove();
  message('나',[['speech',text]],true);
- message(character,[
+ message(character,interactionCase==='eye-contact'?[
+  ['narration','그는 당신과 눈을 맞췄다.'],
+  ['speech','…하려던 말, 계속해.'],
+  ['narration','이 답변은 로컬 데모의 고정 예시입니다. 실제 확장에서는 제타에 도착한 답변을 표시합니다.']
+ ]:[
   ['narration','당신의 손길을 느끼고 잠시 말을 멈췄다. 입꼬리가 살짝 올라갔다. 눈을 천천히 감았다.'],
   ['speech','…고마워. 네가 옆에 있으니까 조금 나아졌어.'],
   ['narration','이 답변은 로컬 데모의 고정 예시입니다. 실제 확장에서는 제타에 도착한 답변을 표시합니다.']

@@ -25,6 +25,7 @@
  <p id="portrait-status" role="status"></p><button id="connect" type="button">현재 제타 대화방 연결</button>
 </section>
 <main id="touch-mount"></main>
+<div class="eye-surface" data-eye-surface hidden tabindex="0" role="slider" aria-label="장면에서 시선 돌리기" aria-orientation="horizontal" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0" aria-valuetext="정면"><p aria-hidden="true">장면을 옆으로 밀어 시선을 돌려 보세요<span>반대쪽으로 끌면 다시 마주 봅니다</span></p></div>
 <section id="novel" hidden aria-label="장면 대사창">
  <p class="touch-target" data-touch-target></p>
  <p class="story-reaction" data-story-reaction role="status" hidden></p>
@@ -33,7 +34,7 @@
   <p data-line tabindex="0" role="button"></p>
   <button type="button" class="action-chip" data-action-chip hidden aria-label="준비한 행동 확인"></button>
   <div class="dialogue-bottom"><nav aria-label="대사 이동"><button type="button" data-prev aria-label="이전 대사">‹</button><span data-read-cue></span><button type="button" data-next aria-label="다음 대사">›</button></nav>
-   <div class="scene-actions"><button type="button" data-distance-open aria-expanded="false" disabled>거리로 답하기</button><button type="button" id="scene-touch" aria-expanded="false">손길 건네기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
+   <div class="scene-actions"><button type="button" data-eye-open aria-expanded="false" hidden disabled>눈맞춤에 답하기</button><button type="button" data-distance-open aria-expanded="false" disabled>거리로 답하기</button><button type="button" id="scene-touch" aria-expanded="false">손길 건네기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
   </div>
  </article>
  <section class="distance-sheet" data-distance-sheet hidden aria-label="거리로 답하기">
@@ -42,6 +43,12 @@
   <div class="distance-pad" data-distance-pad role="slider" tabindex="0" aria-label="거리 조작" aria-orientation="vertical" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0" aria-valuetext="현재 거리"><span>가까이</span><i aria-hidden="true"></i><span>멀리</span></div>
   <div class="distance-choices"><button type="button" data-distance-near>한 발 다가가기</button><button type="button" data-distance-far>한 발 물러서기</button></div>
   <button type="button" data-distance-confirm disabled>행동 준비</button>
+ </section>
+ <section class="eye-sheet" data-eye-sheet hidden aria-label="눈맞춤에 답하기">
+  <div class="eye-heading"><span>말 대신, 시선으로</span><button type="button" data-eye-cancel>취소</button></div>
+  <ol class="eye-steps" aria-label="내가 한 행동"><li data-eye-step>눈맞춤</li><li data-eye-step>시선 피하기</li><li data-eye-step>다시 마주 보기</li></ol>
+  <p data-eye-note role="status"></p>
+  <div class="eye-actions"><button type="button" data-eye-away>시선 피하기</button><button type="button" data-eye-return>다시 눈맞춤</button><button type="button" data-eye-confirm disabled>행동 준비</button></div>
  </section>
  <div class="compose-sheet"><div class="compose-title"><span>이번에는, 당신이</span><button id="compose-close" type="button">읽기로 돌아가기</button></div>
   <label class="novel-compose"><span class="sr-only">내 대사</span><textarea rows="3" placeholder="행동에 당신의 말을 더해 주세요."></textarea></label>

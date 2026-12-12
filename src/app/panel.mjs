@@ -9,6 +9,8 @@ import {ExpressionTouch} from '../touch/expression-touch.mjs';
 import {NarrationSession} from '../scene/narration.mjs';
 import {InteractionSession} from '../scene/interaction-session.mjs';
 import {InteractionView} from '../scene/interaction-view.mjs';
+import {EyeContactSession} from '../scene/eye-contact-session.mjs';
+import {EyeContactView} from '../scene/eye-contact-view.mjs';
 const $=s=>document.querySelector(s),auto=new FaceAuto();
 let api=globalThis.chrome;
 const isFixture=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('fixture');
@@ -21,7 +23,7 @@ $('#touch-mount').append(root);root.querySelector('h2').textContent='손길로 �
 root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧붙여 주세요. 터치만으로 자동 전송하지 않아요.';
 const gestures=new GestureDemo(root,()=>{},{onAction:prepare});gestures.setLoading();gestures.draft.readOnly=true;
 let binding=null,pendingId=null,epoch=0,portraitEpoch=0,syncing=false,preparing=false,submitting=false,uncertain=null;
-let readingRevision='',latestReplyId='',interactionView=null;
+let readingRevision='',latestReplyId='',interactionView=null,eyeView=null;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
 const feedback=$('[data-story-reaction]');
@@ -32,14 +34,20 @@ const narration=new NarrationSession({present:cue=>{
  return applied;
 },clear:()=>{expression.clearNarration();feedback.hidden=true;}});
 const interaction=new InteractionSession({show:state=>interactionView?.render(state),prepare:action=>prepare({action,mode:'distance'})});
+const eyeContact=new EyeContactSession({show:state=>eyeView?.render(state),prepare:action=>prepare({action,mode:'eye-contact'})});
 const novel=new NovelView({onChange:()=>{if(binding)update(binding.context);},onSpeaker:()=>{},onRead:frame=>{
  const target=$('#character').selectedOptions[0]?.textContent||'',story=binding?.context.story||[];
  const participants=[...(binding?.context.avatars||[]).map(a=>a.name),...story.flatMap(b=>[b.actor,b.speaker])].filter(Boolean);
  narration.read({...frame,active:frame.active&&$('#narration-enabled').checked,roomKey:identity(binding),target,participants});
  interaction.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,enabled:$('#narration-enabled').checked,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
+ eyeContact.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
 }});
 interactionView=new InteractionView({root:$('#novel'),session:interaction,showDistance:value=>portrait.setDistance(value),onOpen:()=>{
- gestures.cancel();expression.cancel();
+ eyeContact.cancel();gestures.cancel();expression.cancel();
+ for(const [id,key]of [['scene-touch','touchOpen'],['scene-settings','settingsOpen']]){document.body.dataset[key]='false';$('#'+id).setAttribute('aria-expanded','false');}
+}});
+eyeView=new EyeContactView({root:$('#novel'),session:eyeContact,showLook:value=>portrait.setLook(value),onOpen:()=>{
+ interaction.cancel();gestures.cancel();expression.cancel();
  for(const [id,key]of [['scene-touch','touchOpen'],['scene-settings','settingsOpen']]){document.body.dataset[key]='false';$('#'+id).setAttribute('aria-expanded','false');}
 }});
 const identity=b=>b?`${b.tabId}|${b.url}|${b.context.key}`:'';
@@ -50,7 +58,7 @@ function update(context){
  $('#send').disabled=uncertain!==null||preparing||submitting||(novel.active?(!context.editable||!novel.text.trim()):(!pendingId||!context.canSend));
 }
 async function loadPortrait(url,expressionURL=null){
- interaction.reset();
+ interaction.reset();eyeContact.reset();
  const own=++portraitEpoch;expression.clear();document.body.dataset.prepared='false';gestures.setLoading();$('#portrait-status').textContent='캐릭터 얼굴을 찾고 있어요…';
  try{
   const img=new Image();img.src=url;const joy=expressionURL?new Image():null;if(joy)joy.src=expressionURL;
@@ -115,12 +123,13 @@ async function sync(){
   $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';update(next.context);
  }catch(error){
   if(binding){epoch++;portraitEpoch++;pendingId=null;binding=null;expression.clear();gestures.setLoading();gestures.draft.value='';}
-  interaction.reset();novel.clear();$('#connection').textContent=error.message;$('#send').disabled=true;
+  interaction.reset();eyeContact.reset();novel.clear();$('#connection').textContent=error.message;$('#send').disabled=true;
  }finally{syncing=false;}
 }
 async function prepare({action,mode}){
  if(!binding||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
  if(mode!=='distance')interaction.reset();
+ if(mode!=='eye-contact')eyeContact.reset();
  const own=epoch,selected=binding,id=crypto.randomUUID();preparing=true;$('#send').disabled=true;
  try{
   const name=$('#character').selectedOptions[0]?.textContent;
@@ -152,7 +161,7 @@ $('#send').addEventListener('click',async()=>{
  finally{submitting=false;if(binding)update(binding.context);}
 });
 $('#connect').addEventListener('click',()=>void sync());
-$('#character').addEventListener('change',()=>{interaction.reset();gestures.cancel();expression.clear();void choosePortrait();});
+$('#character').addEventListener('change',()=>{interaction.reset();eyeContact.reset();gestures.cancel();expression.clear();void choosePortrait();});
 $('#narration-enabled').addEventListener('change',()=>{narration.reset();novel.render();});
 $('#use-profile').addEventListener('click',()=>void choosePortrait());
 $('#use-silver').addEventListener('click',()=>void loadPortrait('../../assets/characters/base.webp','../../assets/characters/joy.webp'));
