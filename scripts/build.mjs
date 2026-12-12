@@ -58,7 +58,14 @@ const files=[
   "scripts/runtime-assets.json",
   "docs/INTERACTION_REFERENCES.md",
   "docs/EYE_CONTACT_VALIDATION.md",
-  "docs/EXPLICIT_NARRATION_VALIDATION.md"
+  "docs/EXPLICIT_NARRATION_VALIDATION.md",
+  "docs/INSTALLATION.md",
+  "docs/USER_GUIDE.md",
+  "docs/USER_GUIDE.html",
+  "docs/images/user-guide/scene.jpg",
+  "docs/images/user-guide/images.jpg",
+  "docs/images/user-guide/touch.jpg",
+  "docs/images/user-guide/compose.jpg"
 ];
 await mkdir(output,{recursive:true});
 for(const relative of files){await mkdir(path.dirname(path.join(output,relative)),{recursive:true});await copyFile(path.join(root,relative),path.join(output,relative));}
