@@ -25,7 +25,7 @@
 
 [우리 이야기, 장면으로 열어 보기 → 설치 안내](#설치-안내)
 
-[처음이라면 화면으로 같이 해봐요](docs/USER_GUIDE.md) · [숫자를 누르며 따라가기](docs/USER_GUIDE.html)
+[처음이라면 화면으로 같이 해봐요](docs/USER_GUIDE.md) · [숫자를 누르며 따라가기 · 웹 사용법](https://dae12-han.github.io/zeta-scene/)
 
 ## 이걸 왜 만들었냐면요
 
