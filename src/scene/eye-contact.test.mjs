@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {eyeContactCue,eyeContactAction,dragEyeContact} from './eye-contact-cues.mjs';
+import {EyeContactSession} from './eye-contact-session.mjs';
+const options={actor:'하루',target:'하루',players:['봄'],participants:['민지']};
+test('eye contact requires the selected actor and explicit player eyes or mutual gaze',()=>{
+ for(const text of ['그는 말없이 당신의 눈을 바라봤다.','하루는 봄의 눈을 지그시 응시했다.','그녀는 당신과 눈을 맞췄다.'])assert.ok(eyeContactCue({...options,text}),text);
+ assert.ok(eyeContactCue({target:'김하루',text:'하루는 당신과 눈을 맞췄다.'}));
+ assert.ok(eyeContactCue({target:'A+B',text:'A+B는 당신과 눈을 맞췄다.'}));
+});
+test('objects, other actors, ambiguous aliases, quotes and incomplete or mixed narration are excluded',()=>{
+ for(const text of ['그는 입장권을 바라봤다.','그는 민지의 눈을 바라봤다.','민지는 당신과 눈을 맞췄다.','그는 당신을 바라봤다.','그는 당신의 눈을 바라보려 했다.','그는 당신과 눈을 맞추지 않았다.','“그는 당신과 눈을 맞췄다.”','어제 그는 당신과 눈을 맞췄다.','그는 당신과 눈을 맞췄다','그는 당신과 눈을 맞췄다. 그리고 떠났다.'])assert.equal(eyeContactCue({...options,text}),null,text);
+ assert.equal(eyeContactCue({target:'김하루',participants:['이하루'],text:'하루는 당신과 눈을 맞췄다.'}),null);
+ assert.equal(eyeContactCue({target:'하루',text:'그는 당신과 눈을 맞췄다.'}),null);
+});
+test('drag regrabs preserve the current view, with reversible movement and bounded extremes',()=>{
+ assert.equal(dragEyeContact(0,0,320,1000),1);assert.equal(dragEyeContact(1,320,0,1000),0);
+ assert.equal(dragEyeContact(-1,0,0,0),-1);assert.equal(dragEyeContact(0,100,-200,0),-1);
+ assert.equal(eyeContactAction({offset:0,avoided:false}),'');assert.equal(eyeContactAction({offset:.3,avoided:true}),'');
+});
+const source={id:'gaze',messageId:'reply',kind:'narration',actor:'하루',text:'그는 말없이 당신의 눈을 바라봤다.'};
+const frame={...options,roomKey:'room',source,beat:source,visibleText:source.text,revision:'v1',latestId:'reply',ready:true,active:true};
+test('only completed current supported narration enables eye response',()=>{
+ for(const change of [{visibleText:'그는'},{latestId:'new'},{ready:false},{active:false},{beat:{...source,kind:'user'}},{source:{...source,text:'그는 입장권을 바라봤다.'}},{}]){
+  const s=new EyeContactSession();s.read(Object.keys(change).length?{...frame,...change}:{});assert.equal(s.open(),false);
+ }
+ const s=new EyeContactSession();s.read(frame);assert.equal(s.open(),true);assert.equal(s.open(),false);
+});
+test('looking away then returning remembers the performed sequence, not just final offset',async()=>{
+ const calls=[],s=new EyeContactSession({prepare:async action=>{calls.push(action);return true;}});s.read(frame);s.open();
+ assert.equal(await s.confirm(),false);s.move(.3);s.move(0);assert.equal(await s.confirm(),false);
+ s.move(1);s.read(frame);assert.equal(s.state.avoided,true);assert.equal(s.state.offset,1);
+ s.move(0);assert.equal(s.state.returned,true);assert.equal(await s.confirm(),true);
+ assert.deepEqual(calls,['*잠시 시선을 피했다가 다시 눈을 맞춘다.*']);assert.equal(s.state.phase,'idle');assert.equal(s.state.offset,0);
+});
+test('remaining turned away prepares only looking away, while cancellation never prepares',async()=>{
+ const calls=[],s=new EyeContactSession({prepare:async action=>{calls.push(action);return true;}});s.read(frame);s.open();s.move(-1);s.cancel();
+ assert.deepEqual(calls,[]);assert.equal(s.state.avoided,false);assert.equal(s.state.offset,0);
+ s.open();s.move(-1);s.move(0);s.move(1);assert.equal(await s.confirm(),true);assert.deepEqual(calls,['*슬쩍 시선을 피한다.*']);
+});
+test('page, target, room, reply revision and missing context discard old gaze history',()=>{
+ for(const change of [{roomKey:'other'},{target:'민지'},{revision:'v2'},{beat:{...source,id:'other'}},{active:false}]){
+  const s=new EyeContactSession();s.read(frame);s.open();s.move(1);s.read({...frame,...change});assert.equal(s.state.phase,'idle');assert.equal(s.state.offset,0);assert.equal(s.state.avoided,false);
+ }
+});
+test('explicit preparation is single flight and late success cannot affect a new context',async()=>{
+ let done;const calls=[],s=new EyeContactSession({prepare:action=>{calls.push(action);return new Promise(r=>done=r);}});s.read(frame);s.open();s.move(1);s.move(0);
+ const pending=s.confirm();assert.equal(await s.confirm(),false);assert.equal(s.cancel(),false);assert.equal(calls.length,1);
+ s.read({...frame,roomKey:'new'});done(true);assert.equal(await pending,false);assert.equal(s.state.phase,'idle');assert.equal(s.state.offset,0);
+});
+test('failed preparation is recoverable and does not reuse the previous movement',async()=>{
+ const s=new EyeContactSession({prepare:async()=>{throw Error('draft_changed');}});s.read(frame);s.open();s.move(1);
+ assert.equal(await s.confirm(),false);assert.equal(s.state.failed,true);assert.equal(s.state.phase,'preview');assert.equal(await s.confirm(),false);
+ s.move(1);assert.equal(s.state.failed,false);
+});

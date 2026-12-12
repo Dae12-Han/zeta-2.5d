@@ -1,0 +1,30 @@
+import {eyeContactCue,eyeContactAction} from './eye-contact-cues.mjs';
+const initial=()=>({available:false,phase:'idle',offset:0,avoided:false,returned:false,failed:false});
+export class EyeContactSession{
+ constructor({show=()=>{},prepare=async()=>false}={}){this.show=show;this.prepare=prepare;this.key='';this.state=initial();}
+ read({roomKey='',target='',beat,source,visibleText='',revision='',latestId='',ready=false,active=false,players=[],participants=[]}={}){
+  const complete=!!beat&&visibleText===beat.text&&(beat.sourceOffset||0)+Array.from(visibleText).length===Array.from(source?.text||'').length;
+  const available=!!(roomKey&&target&&ready&&active&&complete&&beat?.kind==='narration'&&source?.messageId===latestId&&eyeContactCue({text:source.text,actor:source.actor,target,players,participants}));
+  const key=JSON.stringify([roomKey,target,beat?.id,revision]);
+  if(key!==this.key||!available){this.key=key;this.state=initial();}
+  this.state.available=available;this.publish();
+ }
+ open(){if(!this.state.available||this.state.phase!=='idle')return false;this.state={...this.state,phase:'preview',offset:0,avoided:false,returned:false,failed:false};this.publish();return true;}
+ move(offset){
+  if(this.state.phase!=='preview'||!Number.isFinite(offset))return;
+  this.state.offset=Math.max(-1,Math.min(1,offset));this.state.failed=false;
+  if(Math.abs(this.state.offset)>=.55)this.state.avoided=true;
+  if(this.state.avoided&&Math.abs(this.state.offset)<=.15)this.state.returned=true;
+  this.publish();
+ }
+ cancel(){if(this.state.phase==='preparing')return false;this.state={...initial(),available:this.state.available};this.publish();return true;}
+ reset(){this.key='';this.state=initial();this.publish();}
+ async confirm(){
+  const action=eyeContactAction(this.state);if(this.state.phase!=='preview'||!action)return false;
+  const key=this.key;this.state.phase='preparing';this.publish();let ok=false;
+  try{ok=await this.prepare(action)===true;}catch{ok=false;}
+  if(key!==this.key||this.state.phase!=='preparing')return false;
+  this.state={...initial(),available:this.state.available,phase:ok?'idle':'preview',failed:!ok};this.publish();return ok;
+ }
+ publish(){this.show({...this.state,action:eyeContactAction(this.state)});}
+}
