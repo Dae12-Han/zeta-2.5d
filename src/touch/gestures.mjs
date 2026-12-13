@@ -17,14 +17,27 @@ export class GestureDemo{
   const wire=(element,transfer=false)=>{
    element.addEventListener('pointerdown',e=>{if(!this.ready||!e.isPrimary||e.button!==0)return;if(!this.begin(this.position(e),transfer)){this.status.textContent=modes[this.mode].hint;return;}e.preventDefault();this.pointer=e.pointerId;this.capture=element;element.setPointerCapture(e.pointerId);});
    element.addEventListener('pointermove',e=>{if(!this.ready)return;if(this.pointer===e.pointerId)this.move(this.position(e));else if(element===this.canvas&&this.mode==='gaze'&&this.pointer===null)this.follow(this.position(e));});
-   element.addEventListener('pointerup',e=>{if(this.pointer===e.pointerId){this.finish(false);if(element.hasPointerCapture(e.pointerId))element.releasePointerCapture(e.pointerId);}});
-   element.addEventListener('pointercancel',e=>{if(this.pointer===e.pointerId)this.finish(true);});element.addEventListener('lostpointercapture',e=>{if(this.pointer===e.pointerId)this.finish(true);});
+   element.addEventListener('pointerup',e=>this.endPointer(e,element));
+   element.addEventListener('pointercancel',e=>{if(this.pointer===e.pointerId)this.finish(true);});element.addEventListener('lostpointercapture',e=>this.losePointer(e,element));
   };
   wire(this.canvas);wire(this.kissToken,true);
   this.canvas.addEventListener('pointerleave',()=>{if(!this.drag&&this.mode==='gaze')this.leaveGaze();});
   window.addEventListener('blur',()=>this.cancel());document.addEventListener('visibilitychange',()=>{if(document.hidden)this.cancel();});this.setMode(this.mode);
  }
  position(e){const r=this.canvas.getBoundingClientRect();return {x:clamp((e.clientX-r.x)/r.width,-1,2),y:clamp((e.clientY-r.y)/r.height,-1,2)};}
+ endPointer(event,element){
+  if(this.pointer!==event.pointerId)return;
+  // A fast drag may reach pointerup before any intermediate pointermove is delivered.
+  this.move(this.position(event));this.finish(false);
+  if(element.hasPointerCapture(event.pointerId))element.releasePointerCapture(event.pointerId);
+ }
+ losePointer(event,element){
+  if(this.pointer!==event.pointerId)return;
+  // Chrome can release capture just before pointerup. A released pointer still
+  // completes its gesture; capture stolen while held remains a cancellation.
+  if(event.buttons===0)this.endPointer(event,element);
+  else this.finish(true);
+ }
  setDisabled(disabled){this.root.querySelectorAll('[data-gesture-replay],[data-gesture-action],[data-kiss-token]').forEach(b=>b.disabled=disabled);}
  setLoading(){this.cancel();this.ready=false;this.root.dataset.ready='loading';this.setDisabled(true);this.status.textContent='얼굴의 조작 위치를 찾고 있어요.';}
  setSource(source,face,box,id){
