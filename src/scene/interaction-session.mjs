@@ -1,4 +1,4 @@
-import {distanceCue,distancePreview,distanceActions} from './interaction-cues.mjs';
+import {distanceCue,distancePreview,distanceAction,classifyDistanceOffset} from './interaction-cues.mjs';
 
 export class InteractionSession{
  constructor({show=()=>{},prepare=async()=>false}={}){this.show=show;this.prepare=prepare;this.key='';this.state={available:false,phase:'idle',baseline:0,offset:0};}
@@ -17,12 +17,13 @@ export class InteractionSession{
  cancel(){if(this.state.phase==='preparing')return false;this.state.phase='idle';this.state.offset=0;this.publish();return true;}
  reset(){this.key='';this.state={available:false,phase:'idle',baseline:0,offset:0};this.publish();}
  async confirm(){
-  if(this.state.phase!=='preview'||Math.abs(this.state.offset)<.5)return false;
-  const key=this.key,action=distanceActions[this.state.offset>0?'near':'far'];
+  const action=distanceAction(this.state.offset);
+  if(this.state.phase!=='preview'||!action)return false;
+  const key=this.key;
   this.state.phase='preparing';this.publish();let ok=false;
   try{ok=await this.prepare(action)===true;}catch{ok=false;}
   if(key!==this.key||this.state.phase!=='preparing')return false;
   this.state.phase=ok?'idle':'preview';this.state.offset=0;this.state.failed=!ok;this.publish();return ok;
  }
- publish(){this.show({...this.state,...distancePreview(this.state.baseline,this.state.offset)});}
+ publish(){this.show({...this.state,...distancePreview(this.state.baseline,this.state.offset),choice:classifyDistanceOffset(this.state.offset),action:distanceAction(this.state.offset)});}
 }

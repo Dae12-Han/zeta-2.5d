@@ -26,9 +26,9 @@ export class InteractionView{
  render(state){
   const open=state.phase!=='idle';if(!open)this.release();
   this.sheet.hidden=!open;this.launch.disabled=!state.available;this.launch.setAttribute('aria-expanded',String(open));
-  this.confirm.disabled=state.phase!=='preview'||Math.abs(state.offset)<.5;this.cancel.disabled=state.phase==='preparing';
+  this.confirm.disabled=state.phase!=='preview'||!state.action;this.cancel.disabled=state.phase==='preparing';
   this.pad.setAttribute('aria-valuenow',state.offset.toFixed(2));
-  const choice=state.offset>=.5?'한 발 다가가기':state.offset<=-.5?'한 발 물러서기':'현재 거리';
+  const choice=state.choice==='near'?'한 발 다가가기':state.choice==='far'?'한 발 물러서기':'현재 거리';
   this.pad.setAttribute('aria-valuetext',choice);this.pad.style.setProperty('--distance-offset',state.offset);
   this.note.textContent=state.phase==='preparing'?'행동을 작성창에 준비하고 있어요…':state.failed?'행동을 준비하지 못했어요. 대답하기에서 기존 입력을 확인해 주세요.':choice==='현재 거리'?'위로 끌면 다가가고, 아래로 끌면 물러나요.':choice+' · 아직 작성창에 반영하지 않았어요.';
   this.root.dataset.distancePhase=state.phase;this.root.dataset.distanceLevel=state.level.toFixed(2);

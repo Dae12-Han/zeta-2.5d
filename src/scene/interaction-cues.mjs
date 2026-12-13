@@ -21,8 +21,15 @@ export function distanceCue({text='',actor='',target='',players=[],participants=
  return new RegExp(pattern,'u').test(body)?{kind:'approach',baseline:.45}:null;
 }
 export const distanceActions={near:'*한 발 다가가 거리를 좁힌다.*',far:'*한 발 물러나 거리를 둔다.*'};
+const DISTANCE_CONFIRM_OFFSET=.5;
+export function classifyDistanceOffset(offset){
+ return offset>=DISTANCE_CONFIRM_OFFSET?'near':offset<=-DISTANCE_CONFIRM_OFFSET?'far':'neutral';
+}
+export function distanceAction(offset){return distanceActions[classifyDistanceOffset(offset)]||'';}
+export function distanceTransform(level){
+ const bounded=Math.max(-1,Math.min(1,level));return {level:bounded,scale:1+bounded*.12};
+}
 export function distancePreview(baseline,offset){
- const level=Math.max(-1,Math.min(1,baseline+Math.max(-1,Math.min(1,offset))*.8));
- return {level,scale:1+level*.12};
+ return distanceTransform(baseline+Math.max(-1,Math.min(1,offset))*.8);
 }
 export function dragDistance(startY,currentY,height){return Math.max(-1,Math.min(1,(startY-currentY)/Math.max(48,height*.35)));}

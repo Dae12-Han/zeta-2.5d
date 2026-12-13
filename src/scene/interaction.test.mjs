@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {distanceCue,dragDistance,distancePreview,distanceActions} from './interaction-cues.mjs';
+import {distanceCue,dragDistance,distancePreview,distanceActions,classifyDistanceOffset} from './interaction-cues.mjs';
 import {InteractionSession} from './interaction-session.mjs';
+import {InteractionView} from './interaction-view.mjs';
+import {PortraitView} from '../character/portrait-view.mjs';
 const options={target:'하루',actor:'하루',players:['봄'],participants:['민지']};
 test('approach requires an attributed actor and an explicit player recipient',()=>{
  for(const text of ['그는 당신 쪽으로 한 발 다가왔다.','하루는 봄에게 천천히 다가왔다.','당신을 향해 조금 더 다가온다.'])assert.equal(distanceCue({...options,text})?.kind,'approach',text);
@@ -65,4 +67,30 @@ test('a late preparation result cannot reopen or move a new room',async()=>{
  let done;const s=new InteractionSession({prepare:()=>new Promise(resolve=>done=resolve)});s.read(frame);s.open();s.move(1);
  const pending=s.confirm();s.read({...frame,roomKey:'other'});done(true);
  assert.equal(await pending,false);assert.equal(s.state.phase,'idle');assert.equal(s.state.offset,0);
+});
+test('distance boundary classification, published choice and confirmation share the same policy',async()=>{
+ for(const sign of [-1,1])for(const [amount,allowed]of [[.499999,false],[.5,true],[.500001,true]]){
+  let shown;const calls=[],s=new InteractionSession({show:value=>{shown=value;},prepare:async action=>{calls.push(action);return true;}});
+  s.read(frame);s.open();s.move(sign*amount);
+  const choice=allowed?(sign>0?'near':'far'):'neutral';
+  assert.equal(classifyDistanceOffset(sign*amount),choice);assert.equal(shown.choice,choice);
+  assert.equal(shown.action,allowed?distanceActions[choice]:'');assert.equal(await s.confirm(),allowed);
+  assert.deepEqual(calls,allowed?[distanceActions[choice]]:[]);
+ }
+});
+test('distance view consumes published choice and action without repeating thresholds',()=>{
+ const node=()=>({dataset:{},style:{setProperty(){}},setAttribute(key,value){this[key]=value;}});
+ const view=Object.assign(Object.create(InteractionView.prototype),{sheet:node(),launch:node(),confirm:node(),cancel:node(),pad:node(),note:node(),root:node(),showDistance(){}});
+ for(const [choice,action,label]of [['near',distanceActions.near,'한 발 다가가기'],['far',distanceActions.far,'한 발 물러서기'],['neutral','','현재 거리']]){
+  view.render({phase:'preview',available:true,offset:0,level:0,choice,action});
+  assert.equal(view.pad['aria-valuetext'],label);assert.equal(view.confirm.disabled,!action);
+ }
+});
+test('portrait rendering uses the same bounded distance transform as the published preview',t=>{
+ const previous=globalThis.document;globalThis.document={body:{style:{setProperty(){}}}};t.after(()=>{globalThis.document=previous;});
+ const portrait=Object.assign(Object.create(PortraitView.prototype),{stage:{style:{},dataset:{}}});
+ for(const [input,level,scale]of [[-100,-1,.88],[-1,-1,.88],[0,0,1],[.45,.45,1.054],[1,1,1.12],[100,1,1.12]]){
+  portrait.setDistance(input);assert.equal(portrait.distance,level);assert.equal(portrait.stage.style.transform,'scale('+scale+')');
+  assert.equal(distancePreview(input,0).scale,scale);
+ }
 });

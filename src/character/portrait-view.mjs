@@ -1,4 +1,5 @@
 import {portraitLayout} from './portrait-layout.mjs';
+import {distanceTransform} from '../scene/interaction-cues.mjs';
 export class PortraitView{
  constructor(stage){
   this.stage=stage;this.fallback=document.createElement('img');this.fallback.className='portrait-fallback';this.fallback.alt='터치할 얼굴을 찾지 못한 원본 이미지';stage.append(this.fallback);this.frame=document.createElement('div');this.frame.className='portrait-frame';stage.append(this.frame);
@@ -10,7 +11,7 @@ export class PortraitView{
   document.querySelector('[data-touch-target]').textContent=metrics.prepared?`대화 상대 · ${name} · 준비한 외형`:`손길을 받을 캐릭터 · ${name}`;this.layout();
  }
  setDistance(level){
-  this.distance=Math.max(-1,Math.min(1,level));this.stage.style.transform='scale('+(1+this.distance*.12)+')';
+  const transform=distanceTransform(level);this.distance=transform.level;this.stage.style.transform='scale('+transform.scale+')';
   this.stage.dataset.distance=String(this.distance);
   document.body.style.setProperty('--scene-depth',String(this.distance));
  }
