@@ -20,7 +20,7 @@ docs/           설치·설계·검증 문서
 .agents/skills/ 개발 스킬
 ```
 
-테스트는 대상 코드 옆의 `*.test.mjs`·`*.test.cjs`로 둡니다. `npm test`가 해당 파일만 수집합니다.
+테스트는 대상 코드 옆의 `*.test.mjs`·`*.test.cjs`로 둡니다. `npm test`가 `src/`·`extension/`·`scripts/`의 테스트 파일을 수집합니다.
 
 
 | 구성 | 책임 |
@@ -31,6 +31,8 @@ docs/           설치·설계·검증 문서
 | Canvas·반응 엔진 | 손동작 판정, 표정 이미지 합성, 작은 움직임과 복귀를 처리합니다. |
 | 로컬 얼굴 분석 | MediaPipe Tasks Vision으로 얼굴 기준점을 검출합니다. |
 | 입력·전송 어댑터 | 원래 입력과의 충돌, 방 변경, 중복 전송을 검사합니다. |
+
+눈맞춤 위치는 `src/scene/eye-contact-cues.mjs`, 터치 동작 정보는 `src/touch/gesture-catalog.mjs`가 소유합니다. 기능 전환은 `SceneModeSession`이 취소 가능 여부를 판단하고 `SceneModeView`가 메뉴·ARIA·포커스를 표시하며, `src/app/scene-modes.mjs`에서 실제 세션과 뷰를 조립합니다. SDK 자산은 준비·무결성 검사·빌드가 같은 `scripts/runtime-assets.json` 목록을 사용합니다. [중앙화 검증 기록](CENTRALIZATION_VALIDATION.md)을 참고하세요.
 
 지문 판정과 재생 정책은 DOM·Chrome API에서 분리해 테스트할 수 있도록 구성했습니다. 텍스트 분류 모델은 추가하지 않았으며, 기존 얼굴 분석용 모델과 WASM은 확장에 번들합니다.
 
@@ -108,11 +110,11 @@ npm run build
 
 ## 검증 현황
 
-2026-12-13 개발본 기준입니다. 표의 결과는 각 기록의 환경·표본에 한정되며, 다른 캐릭터·기기까지 동일하게 동작한다는 보장은 아닙니다. 문서를 정리하면서 기능 검사를 새로 실행한 것은 아닙니다.
+자동 검사는 2026-12-14 중앙화 개발본 기준이며, 실제 제타 결과는 각 기록의 검증 시점을 따릅니다. 표의 결과는 각 기록의 환경·표본에 한정되며, 다른 캐릭터·기기까지 동일하게 동작한다는 보장은 아닙니다.
 
 | 범위 | 확인한 내용·근거 |
 | --- | --- |
-| 자동 검사 | 최신 이미지 보안 수정본의 전체 테스트 147개, 실행 자산 6개 무결성, 확장 빌드와 참조 경로 50개를 통과했습니다. [이미지·Actions 보안 검사](SECURITY_HARDENING.md) · [신규 시작 검사](FRESH_START_VALIDATION.md) |
+| 자동 검사 | 중앙화 수정본의 전체 테스트 164개, 실행 자산 6개 무결성, 확장 빌드와 참조 경로 54개를 통과했습니다. [중앙화 검사](CENTRALIZATION_VALIDATION.md) · [이미지·Actions 보안 검사](SECURITY_HARDENING.md) · [신규 시작 검사](FRESH_START_VALIDATION.md) |
 | 실제 제타 연결 | 장면 열기·터치·명시적 전송·새 서버 답변·장면 자동 전환·읽던 페이지 유지·원래 방 복귀를 확인했습니다. [실제 전환 검사](REPOSITORY_LAYOUT_VALIDATION.md#최신-답변-누락-수정과-실제-전환-재검증--2026-12-10) |
 | 준비 표정 연출 | 실제 서버 답변의 미소·눈 감기와 조작 없는 중립 복귀, 같은 페이지의 중복 재생 방지를 확인했습니다. 연출 검증 요청으로 얻은 제한된 답변입니다. [표정 검사](EXPLICIT_NARRATION_VALIDATION.md) |
 | 이미지·재시작 | 실제 파일 선택창에서 기본·미소 이미지 등록, 장면 재열기 복원과 별도 신규 설치 흐름을 확인했습니다. [이미지 검사](SCENE_IMAGES_VALIDATION.md) · [신규 시작 검사](FRESH_START_VALIDATION.md) |
