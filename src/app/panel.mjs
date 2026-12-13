@@ -12,6 +12,7 @@ import {createAppearanceStore} from '../character/appearance-store.mjs';
 import {loadSafeImage,downloadImage} from '../character/image-loader.mjs';
 import {mountSceneModes} from './scene-modes.mjs';
 import {mergeAction} from '../zeta/draft-policy.mjs';
+import {mountAppearanceBackup} from './appearance-backup.mjs';
 const $=s=>document.querySelector(s),auto=new FaceAuto();
 let api=globalThis.chrome;
 const isFixture=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('fixture');
@@ -27,7 +28,9 @@ let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,sync
 let readingRevision='',latestReplyId='',sceneModes=null,interaction=null,eyeContact=null;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
-const appearance=new AppearanceSession({store:createAppearanceStore(),present:presentAppearance,report:message=>{$('#appearance-status').textContent=message;}});
+const appearanceStore=createAppearanceStore();
+const appearance=new AppearanceSession({store:appearanceStore,present:presentAppearance,report:message=>{$('#appearance-status').textContent=message;}});
+mountAppearanceBackup({store:appearanceStore,refresh:()=>restoreAppearance()});
 const feedback=$('[data-story-reaction]');
 const narration=new NarrationSession({present:cue=>{
  const applied=expression.playNarration(cue);

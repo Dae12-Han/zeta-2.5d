@@ -18,5 +18,21 @@ export function createAppearanceStore(indexedDB=globalThis.indexedDB){
    transaction.onabort=transaction.onerror=()=>reject(transaction.error||request.error);
   });
  }
- return {get:key=>run('readonly',s=>s.get(key)),put:(key,value)=>run('readwrite',s=>s.put(value,key)),delete:key=>run('readwrite',s=>s.delete(key))};
+ async function entries(){
+  const db=await open();
+  return new Promise((resolve,reject)=>{
+   const transaction=db.transaction('portraits','readonly'),store=transaction.objectStore('portraits'),keys=store.getAllKeys(),values=store.getAll();
+   transaction.oncomplete=()=>resolve(keys.result.map((key,i)=>({key,value:values.result[i]})));
+   transaction.onabort=transaction.onerror=()=>reject(transaction.error||keys.error||values.error);
+  });
+ }
+ async function putMany(entries){
+  const db=await open();
+  return new Promise((resolve,reject)=>{
+   const transaction=db.transaction('portraits','readwrite'),store=transaction.objectStore('portraits');
+   transaction.oncomplete=()=>resolve();transaction.onabort=transaction.onerror=()=>reject(transaction.error);
+   try{for(const {key,value} of entries)store.put(value,key);}catch(error){transaction.abort();reject(error);}
+  });
+ }
+ return {get:key=>run('readonly',s=>s.get(key)),put:(key,value)=>run('readwrite',s=>s.put(value,key)),delete:key=>run('readwrite',s=>s.delete(key)),entries,putMany};
 }

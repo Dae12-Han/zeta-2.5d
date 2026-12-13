@@ -26,6 +26,12 @@
   <p>사용 중: <strong id="appearance-kind">제타 프로필 사진</strong></p>
   <p id="appearance-status" role="status" aria-live="polite"></p>
   <button id="use-profile" type="button">등록 지우고 프로필로 돌아가기</button>
+  <h2>저장한 외형 옮기기</h2>
+  <p>업데이트 전에 외형을 백업할 수 있어요. 이전 설치에서 옮길 때는 백업 파일을 가져와 주세요. 같은 캐릭터의 등록은 백업 내용으로 바뀌어요.</p>
+  <button id="export-appearances" type="button">외형 백업 다운로드</button>
+  <label class="file">외형 백업 파일 <input id="appearance-backup-file" type="file" accept="application/json,.json"></label>
+  <button id="import-appearances" type="button">백업 외형 가져오기</button>
+  <p id="appearance-transfer-status" role="status" aria-live="polite"></p>
  </section>
  <p id="portrait-status" role="status"></p><button id="connect" type="button">현재 제타 대화방 연결</button>
 </section>

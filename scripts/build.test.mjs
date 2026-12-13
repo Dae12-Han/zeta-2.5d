@@ -41,3 +41,11 @@ test('asset manifest cannot make the builder copy paths outside its vendor direc
   assert.throws(()=>f.run('build.mjs'),/Invalid runtime asset path/);
  }
 });
+test('normal builds retain one identity across folders; explicit legacy build changes only the key',async t=>{
+ const f=await fixture(t),run=(output,...flags)=>execFileSync(process.execPath,[path.join(f.dir,'scripts/build.mjs'),output,...flags],{cwd:f.dir,encoding:'utf8',stdio:'pipe'});
+ run('first');run('second');run('legacy','--legacy-id');
+ const manifest=async folder=>JSON.parse(await readFile(path.join(f.dir,folder,'manifest.json'),'utf8'));
+ const first=await manifest('first'),second=await manifest('second'),legacy=await manifest('legacy');
+ assert.ok(first.key);assert.deepEqual(first,second);const expected={...first};delete expected.key;assert.deepEqual(legacy,expected);
+ for(const folder of ['first','second','legacy'])for(const file of ['src/app/appearance-backup.mjs','src/character/appearance-backup.mjs'])assert.equal((await stat(path.join(f.dir,folder,file))).isFile(),true);
+});
