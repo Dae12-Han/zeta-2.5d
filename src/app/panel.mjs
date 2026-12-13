@@ -11,6 +11,7 @@ import {AppearanceSession,appearanceKey} from '../character/appearance-session.m
 import {createAppearanceStore} from '../character/appearance-store.mjs';
 import {loadSafeImage,downloadImage} from '../character/image-loader.mjs';
 import {mountSceneModes} from './scene-modes.mjs';
+import {mergeAction} from '../zeta/draft-policy.mjs';
 const $=s=>document.querySelector(s),auto=new FaceAuto();
 let api=globalThis.chrome;
 const isFixture=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('fixture');
@@ -143,8 +144,7 @@ async function prepare({action,mode}){
   const targeted=targetedAction(action,mode,name);
   let request={type:'prepare',action:targeted,id};
   if(novel.active){
-   const draft=novel.text.split(/\r?\n/).includes(targeted)?novel.text:targeted+(novel.text?'\n'+novel.text:'');
-   if(draft.length>selected.context.maxLength)throw new Error('제타 입력 길이를 넘어요. 문장을 줄여 주세요.');
+   const draft=mergeAction(novel.text,targeted,selected.context.maxLength);
    request={type:'stage',text:draft,expected:novel.base,id};
   }
   const context=await link.bound(selected,request);

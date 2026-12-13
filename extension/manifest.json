@@ -11,7 +11,7 @@
   "side_panel": {"default_path": "src/scene/panel.html"},
   "content_scripts": [{
     "matches": ["https://zeta-ai.io/*/rooms/*", "https://frame.pingpong.ai/v1/*", "https://frame.pingpong.ai/v2/*"],
-    "js": ["src/scene/overlay.js", "src/zeta/story.js", "src/zeta/composer.js", "src/app/content.js"],
+    "js": ["src/scene/overlay.js", "src/zeta/story.js", "src/zeta/draft-policy.js", "src/zeta/composer.js", "src/app/content.js"],
     "all_frames": true,
     "run_at": "document_idle"
   }],
