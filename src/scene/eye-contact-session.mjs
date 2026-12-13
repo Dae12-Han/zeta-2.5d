@@ -1,4 +1,4 @@
-import {eyeContactCue,eyeContactAction} from './eye-contact-cues.mjs';
+import {eyeContactCue,eyeContactAction,classifyEyeOffset} from './eye-contact-cues.mjs';
 const initial=()=>({available:false,phase:'idle',offset:0,avoided:false,returned:false,failed:false});
 export class EyeContactSession{
  constructor({show=()=>{},prepare=async()=>false}={}){this.show=show;this.prepare=prepare;this.key='';this.state=initial();}
@@ -13,8 +13,9 @@ export class EyeContactSession{
  move(offset){
   if(this.state.phase!=='preview'||!Number.isFinite(offset))return;
   this.state.offset=Math.max(-1,Math.min(1,offset));this.state.failed=false;
-  if(Math.abs(this.state.offset)>=.55)this.state.avoided=true;
-  if(this.state.avoided&&Math.abs(this.state.offset)<=.15)this.state.returned=true;
+  const position=classifyEyeOffset(this.state.offset);
+  if(position==='away')this.state.avoided=true;
+  if(this.state.avoided&&position==='center')this.state.returned=true;
   this.publish();
  }
  cancel(){if(this.state.phase==='preparing')return false;this.state={...initial(),available:this.state.available};this.publish();return true;}
@@ -26,5 +27,5 @@ export class EyeContactSession{
   if(key!==this.key||this.state.phase!=='preparing')return false;
   this.state={...initial(),available:this.state.available,phase:ok?'idle':'preview',failed:!ok};this.publish();return ok;
  }
- publish(){this.show({...this.state,action:eyeContactAction(this.state)});}
+ publish(){this.show({...this.state,position:classifyEyeOffset(this.state.offset),action:eyeContactAction(this.state)});}
 }

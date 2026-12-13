@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {eyeContactCue,eyeContactAction,dragEyeContact} from './eye-contact-cues.mjs';
+import {eyeContactCue,eyeContactAction,dragEyeContact,classifyEyeOffset} from './eye-contact-cues.mjs';
 import {EyeContactSession} from './eye-contact-session.mjs';
+import {EyeContactView} from './eye-contact-view.mjs';
 const options={actor:'하루',target:'하루',players:['봄'],participants:['민지']};
 test('eye contact requires the selected actor and explicit player eyes or mutual gaze',()=>{
  for(const text of ['그는 말없이 당신의 눈을 바라봤다.','하루는 봄의 눈을 지그시 응시했다.','그녀는 당신과 눈을 맞췄다.'])assert.ok(eyeContactCue({...options,text}),text);
@@ -52,4 +53,22 @@ test('failed preparation is recoverable and does not reuse the previous movement
  const s=new EyeContactSession({prepare:async()=>{throw Error('draft_changed');}});s.read(frame);s.open();s.move(1);
  assert.equal(await s.confirm(),false);assert.equal(s.state.failed,true);assert.equal(s.state.phase,'preview');assert.equal(await s.confirm(),false);
  s.move(1);assert.equal(s.state.failed,false);
+});
+test('eye boundaries keep history, action and published position consistent on both sides',()=>{
+ for(const sign of [-1,1])for(const [value,position]of [[.149999,'center'],[.15,'center'],[.150001,'turning'],[.549999,'turning'],[.55,'away'],[.550001,'away']]){
+  let shown;const s=new EyeContactSession({show:state=>{shown=state;}});s.read(frame);s.open();s.move(sign*value);
+  assert.equal(classifyEyeOffset(sign*value),position);assert.equal(shown.position,position);
+  assert.equal(s.state.avoided,position==='away');assert.equal(shown.action,position==='away'?'*슬쩍 시선을 피한다.*':'');
+  s.move(sign);s.move(sign*value);assert.equal(s.state.returned,position==='center');
+  assert.equal(shown.action,position==='center'?'*잠시 시선을 피했다가 다시 눈을 맞춘다.*':position==='away'?'*슬쩍 시선을 피한다.*':'');
+ }
+});
+test('eye view displays the published classification without recomputing policy',t=>{
+ const previous=globalThis.document;globalThis.document={body:{dataset:{}}};t.after(()=>{globalThis.document=previous;});
+ const element=()=>({dataset:{},setAttribute(name,value){this[name]=value;}});
+ const view=Object.assign(Object.create(EyeContactView.prototype),{surface:element(),sheet:{...element(),querySelectorAll:()=>[]},launch:element(),confirm:element(),cancel:element(),note:element(),root:element(),showLook:()=>{}});
+ for(const [position,label]of [['away','시선을 피한 상태'],['center','다시 정면'],['turning','시선을 돌리는 중']]){
+  view.render({phase:'preview',available:true,offset:0,position,action:'',avoided:false,returned:false});
+  assert.equal(view.surface['aria-valuetext'],label);
+ }
 });

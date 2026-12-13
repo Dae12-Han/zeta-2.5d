@@ -14,8 +14,13 @@ export function eyeContactCue({text='',actor='',target='',players=[],participant
  const meeting=recipient+'(?:과|와)\\s+눈을\\s+맞(?:췄다|추었다|춘다)';
  return new RegExp('^'+manner+'(?:'+eyes+'|'+meeting+')[.!。！]$','u').test(body)?{kind:'eye-contact'}:null;
 }
+export function classifyEyeOffset(offset){
+ const amount=Math.abs(offset);
+ return amount>=.55?'away':amount<=.15?'center':'turning';
+}
 export function eyeContactAction({offset=0,avoided=false}={}){
- if(Math.abs(offset)>=.55)return '*슬쩍 시선을 피한다.*';
- return avoided&&Math.abs(offset)<=.15?'*잠시 시선을 피했다가 다시 눈을 맞춘다.*':'';
+ const position=classifyEyeOffset(offset);
+ if(position==='away')return '*슬쩍 시선을 피한다.*';
+ return avoided&&position==='center'?'*잠시 시선을 피했다가 다시 눈을 맞춘다.*':'';
 }
 export function dragEyeContact(origin,startX,currentX,width){return Math.max(-1,Math.min(1,origin+(currentX-startX)/Math.max(80,width*.32)));}

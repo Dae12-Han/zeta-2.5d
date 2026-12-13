@@ -33,8 +33,7 @@ export class EyeContactView{
   this.surface.hidden=this.sheet.hidden=!open;this.launch.hidden=!state.available;this.launch.disabled=!state.available||state.phase==='preparing';this.launch.setAttribute('aria-expanded',String(open));
   this.confirm.disabled=state.phase!=='preview'||!state.action;this.cancel.disabled=state.phase==='preparing';
   for(const button of this.sheet.querySelectorAll('[data-eye-away],[data-eye-return]'))button.disabled=state.phase!=='preview';
-  const away=Math.abs(state.offset)>=.55;
-  this.surface.setAttribute('aria-valuenow',state.offset.toFixed(2));this.surface.setAttribute('aria-valuetext',away?'시선을 피한 상태':Math.abs(state.offset)<=.15?'다시 정면':'시선을 돌리는 중');
+  this.surface.setAttribute('aria-valuenow',state.offset.toFixed(2));this.surface.setAttribute('aria-valuetext',state.position==='away'?'시선을 피한 상태':state.position==='center'?'다시 정면':'시선을 돌리는 중');
   this.note.textContent=state.phase==='preparing'?'행동을 작성창에 준비하고 있어요…':state.failed?'준비하지 못했어요. 대답하기에서 기존 입력을 확인한 뒤 다시 조작해 주세요.':state.action?state.action.slice(1,-1)+' · 아직 전송하지 않았어요.':state.avoided?'가운데로 돌아오면 다시 눈을 맞출 수 있어요.':'장면을 좌우로 밀어 보세요. 시선을 피한 뒤 다시 마주볼 수 있어요.';
   for(const [index,node]of [...this.sheet.querySelectorAll('[data-eye-step]')].entries())node.dataset.done=String(index===0||index===1&&state.avoided||index===2&&state.returned);
   this.root.dataset.eyePhase=state.phase;this.root.dataset.eyeOffset=state.offset.toFixed(2);this.root.dataset.eyeReturned=String(state.returned);
