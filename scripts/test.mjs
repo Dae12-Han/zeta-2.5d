@@ -14,7 +14,7 @@ async function collect(directory){
     else if(/\.test\.(?:mjs|cjs|js)$/.test(entry.name))files.push(target);
   }
 }
-for(const directory of ['src','extension'])await collect(path.join(root,directory));
+for(const directory of ['src','extension','scripts'])await collect(path.join(root,directory));
 if(!files.length)throw new Error('No product tests found');
 const result=spawnSync(process.execPath,['--test',...files.sort()],{stdio:'inherit'});
 if(result.error)throw result.error;

@@ -49,12 +49,6 @@ const files=[
   "src/touch/interaction-profiles.mjs",
   "src/touch/gesture-catalog.mjs",
   "src/touch/palm-lean.mjs",
-  "vendor/mediapipe/vision_bundle.mjs",
-  "vendor/mediapipe/face_landmarker.task",
-  "vendor/mediapipe/wasm/vision_wasm_internal.js",
-  "vendor/mediapipe/wasm/vision_wasm_internal.wasm",
-  "vendor/mediapipe/wasm/vision_wasm_nosimd_internal.js",
-  "vendor/mediapipe/wasm/vision_wasm_nosimd_internal.wasm",
   "vendor/mediapipe/dependencies.json",
   "LICENSES/MediaPipe-LICENSE.txt",
   "THIRD_PARTY_NOTICES.md",
@@ -70,6 +64,12 @@ const files=[
   "docs/images/user-guide/touch.jpg",
   "docs/images/user-guide/compose.jpg"
 ];
+const {assets}=JSON.parse(await readFile(new URL('./runtime-assets.json',import.meta.url),'utf8'));
+for(const asset of assets){
+ const relative=asset.path,target=typeof relative==='string'?path.resolve(root,relative):'';
+ if(!relative?.startsWith('vendor/mediapipe/')||!target.startsWith(path.join(root,'vendor/mediapipe')+path.sep))throw new Error('Invalid runtime asset path');
+ files.push(relative);
+}
 await mkdir(output,{recursive:true});
 for(const relative of files){await mkdir(path.dirname(path.join(output,relative)),{recursive:true});await copyFile(path.join(root,relative),path.join(output,relative));}
 await copyFile(path.join(root,'extension/manifest.json'),path.join(output,'manifest.json'));
