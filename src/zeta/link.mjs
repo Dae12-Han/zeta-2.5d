@@ -1,6 +1,7 @@
+import {gestureCatalog} from '../touch/gesture-catalog.mjs';
 export function isZetaRoom(value){try{const url=new URL(value);return url.origin==='https://zeta-ai.io'&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(url.pathname);}catch{return false;}}
 export function targetedAction(action,mode,name){
- const part={pet:'머리',lean:'볼',tickle:'턱',flick:'이마',kiss:'볼',boop:'코끝',cheek:'볼',chin:'턱',gaze:'눈앞'}[mode];
+ const part=gestureCatalog[mode]?.targetPart;
  const target=String(name||'').replace(/[\r\n*]/g,'').slice(0,60);
  return part&&target?action.replace(part,target+'의 '+part):action;
 }

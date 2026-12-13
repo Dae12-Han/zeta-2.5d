@@ -47,6 +47,7 @@ const files=[
   "src/touch/gesture-renderer.mjs",
   "src/touch/gestures.css",
   "src/touch/interaction-profiles.mjs",
+  "src/touch/gesture-catalog.mjs",
   "src/touch/palm-lean.mjs",
   "vendor/mediapipe/vision_bundle.mjs",
   "vendor/mediapipe/face_landmarker.task",

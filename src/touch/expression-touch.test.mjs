@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import engine from './engine.js';
 import {ExpressionTouch} from './expression-touch.mjs';
+import {gestureCatalog} from './gesture-catalog.mjs';
 
 // Boundary harness: real reaction engine, no browser or pixel renderer.
 class Element extends EventTarget{
@@ -17,11 +18,11 @@ function harness(t,expressions=true){
  doc.createElement=()=>new Element();root.querySelector=s=>s==='.gr-modes'?menu:status;
  Object.assign(globalThis,{document:doc,window:new Element(),requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{},matchMedia:()=>({matches:false})});
  t.after(()=>{for(const [key,descriptor]of old)if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];});
- let actions=0;const frames=[];
+ let actions=0;const frames=[],prepared=[];
  class Renderer{rebuild(){} draw(p){frames.push({eyes:p.eyes.value,smile:p.smile.value,bow:p.press.value});}}
- const view=new ExpressionTouch({root,stage:new Element(),Reaction:engine.TouchReaction,Renderer,hitHair:engine.hitHair,onAction:()=>actions++});
+ const view=new ExpressionTouch({root,stage:new Element(),Reaction:engine.TouchReaction,Renderer,hitHair:engine.hitHair,onAction:value=>{actions++;prepared.push(value);}});
  view.setSource({}, {}, {hairHit:{x:.5,y:.2,rx:.2,ry:.1},touchView:{x:0,y:0,width:1,height:1},view:{x:0,y:0,width:1,height:1}},{expressions});
- return {view,frames,actions:()=>actions};
+ return {view,frames,prepared,actions:()=>actions};
 }
 const cue=kind=>({kind,sourceId:'source',evidence:'검증 지문'});
 test('automatic poses combine, settle back and never prepare or send an action',t=>{
@@ -48,4 +49,12 @@ test('one-photo mode rejects invented expressions but can present and cancel a s
  assert.equal(view.playNarration(cue('eyes-closed')),false);assert.equal(view.playNarration(cue('smile')),false);
  assert.equal(view.playNarration(cue('bow')),true);assert.equal(view.pose.press.target,.016);
  view.clearNarration();assert.equal(view.pose.press.target,0);assert.equal(actions(),0);
+});
+test('petting menu and earned action consume the catalog, while one-photo mode hides its controls',t=>{
+ const {view,prepared}=harness(t);assert.equal(view.button.textContent,gestureCatalog.pet.label);
+ assert.equal(view.button.hidden,false);assert.equal(view.status.textContent,gestureCatalog.pet.hint);
+ view.reaction.end=()=>true;view.finish(false);
+ assert.deepEqual(prepared,[{mode:'pet',action:'*말없이 머리를 살살 쓰다듬는다.*'}]);
+ view.setSource({},{},view.pack,{expressions:false});
+ assert.equal(view.button.hidden,true);assert.equal(view.replayButton.hidden,true);assert.equal(view.active,false);
 });

@@ -1,4 +1,6 @@
 import {touchPoint} from '../character/expression-pack.mjs';
+import {gestureCatalog,gestureAvailable} from './gesture-catalog.mjs';
+const pet=gestureCatalog.pet;
 
 // Presentation adapter. The original domain engine and renderer are injected.
 export class ExpressionTouch{
@@ -11,7 +13,7 @@ export class ExpressionTouch{
   this.guide=document.createElement('span');this.guide.className='expression-guide';this.guide.textContent='머리를 천천히 쓰다듬어 보세요';
   stage.append(this.canvas,this.hand,this.guide);this.status=root.querySelector('[data-gesture-status]');
   const menu=root.querySelector('.gr-modes');this.button=document.createElement('button');this.button.type='button';
-  this.button.textContent='머리 쓰다듬기';this.button.dataset.expressionMode='pet';this.button.hidden=true;menu.prepend(this.button);
+  this.button.textContent=pet.label;this.button.dataset.expressionMode='pet';this.button.hidden=true;menu.prepend(this.button);
   this.replayButton=document.createElement('button');this.replayButton.type='button';this.replayButton.textContent='쓰다듬기 재생';this.replayButton.className='expression-replay';this.replayButton.hidden=true;menu.append(this.replayButton);
   this.button.addEventListener('click',()=>this.activate());this.replayButton.addEventListener('click',()=>this.replay());
   menu.addEventListener('click',event=>{if(event.target.closest('[data-gesture-mode]'))this.deactivate();});
@@ -35,18 +37,19 @@ export class ExpressionTouch{
   this.cancel();this.pack=pack;
   if(this.renderer){Object.assign(this.renderer,{base,joy,pack});this.renderer.rebuild();}
   else this.renderer=new this.Renderer(this.canvas,base,joy,pack);
-  this.ready=true;this.expressions=expressions;this.button.hidden=!expressions;this.replayButton.hidden=!expressions;
-  this.guide.hidden=!expressions;this.canvas.setAttribute('aria-label',expressions?'준비된 캐릭터의 표정과 터치 반응':'캐릭터의 지문 동작');
+  const canPet=gestureAvailable('pet',{expressions});
+  this.ready=true;this.expressions=expressions;this.button.hidden=!canPet;this.replayButton.hidden=!canPet;
+  this.guide.hidden=!canPet;this.canvas.setAttribute('aria-label',expressions?'준비된 캐릭터의 표정과 터치 반응':'캐릭터의 지문 동작');
   for(const key of ['lastNarration','narrationPeakEyes','narrationPeakSmile','narrationPeakBow'])delete this.canvas.dataset[key];
   this.canvas.dataset.hair=JSON.stringify(pack.hairHit);
   Object.assign(this.guide.style,{left:pack.hairHit.x*100+'%',top:pack.hairHit.y*100+'%',width:pack.hairHit.rx*200+'%',height:pack.hairHit.ry*200+'%'});
-  if(expressions)this.activate();else this.deactivate();
+  if(canPet)this.activate();else this.deactivate();
  }
  clear(){this.deactivate();this.ready=false;this.button.hidden=true;this.replayButton.hidden=true;}
  activate(){
   if(!this.ready)return;this.onActivate?.();this.cancel();this.active=true;this.canvas.hidden=false;this.root.dataset.expression='true';
   this.button.setAttribute('aria-pressed','true');this.root.querySelectorAll('[data-gesture-mode]').forEach(b=>b.setAttribute('aria-pressed','false'));
-  this.status.textContent='머리를 누른 채 천천히 쓸어 주세요. 눈을 감고, 더 쓰다듬으면 미소 지어요.';this.wake();
+  this.status.textContent=pet.hint;this.wake();
  }
  deactivate(){this.cancel();this.active=false;this.canvas.hidden=true;this.root.dataset.expression='false';this.button.setAttribute('aria-pressed','false');}
  contact(p){this.hand.hidden=false;this.hand.style.left=p.x*100+'%';this.hand.style.top=p.y*100+'%';}
@@ -54,7 +57,7 @@ export class ExpressionTouch{
   const pointer=this.pointer;this.pointer=null;this.hand.hidden=true;
   const earned=this.reaction.end(performance.now(),cancelled);
   if(pointer!==null&&this.canvas.hasPointerCapture(pointer))this.canvas.releasePointerCapture(pointer);
-  if(earned)this.onAction({mode:'pet',action:'*말없이 머리를 살살 쓰다듬는다.*'});
+  if(earned)this.onAction({mode:'pet',action:pet.action});
   this.wake();
  }
  cancel(reason='reset'){
