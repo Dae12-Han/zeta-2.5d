@@ -22,6 +22,8 @@ const files=[
   "src/character/expression-pack.mjs",
   "src/character/appearance-session.mjs",
   "src/character/appearance-store.mjs",
+  "src/character/image-safety.mjs",
+  "src/character/image-loader.mjs",
   "src/touch/expression-touch.mjs",
   "src/zeta/story.js",
   "src/zeta/composer.js",

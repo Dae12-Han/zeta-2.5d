@@ -1,4 +1,5 @@
 // Appearance resources are opaque to the use case; browser persistence/presentation are injected.
+import {IMAGE_LIMITS} from './image-safety.mjs';
 export function appearanceKey(character){
  return character?.url&&character?.name?JSON.stringify([character.url,character.name]):null;
 }
@@ -7,7 +8,7 @@ export function validateAppearance(value){
  if(value?.kind!=='files'||!value.base)throw new Error('기본 이미지를 먼저 골라 주세요.');
  for(const file of [value.base,value.joy].filter(Boolean)){
   if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw new Error('PNG·JPEG·WebP 이미지를 골라 주세요.');
-  if(!(file.size>0&&file.size<=10*1024*1024))throw new Error('이미지는 한 장당 10MB 이하로 골라 주세요.');
+  if(!(file.size>0&&file.size<=IMAGE_LIMITS.bytes))throw new Error('이미지는 한 장당 10MB 이하로 골라 주세요.');
  }
 }
 export class AppearanceSession{

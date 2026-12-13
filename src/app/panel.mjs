@@ -13,6 +13,7 @@ import {EyeContactSession} from '../scene/eye-contact-session.mjs';
 import {EyeContactView} from '../scene/eye-contact-view.mjs';
 import {AppearanceSession,appearanceKey} from '../character/appearance-session.mjs';
 import {createAppearanceStore} from '../character/appearance-store.mjs';
+import {loadSafeImage,downloadImage} from '../character/image-loader.mjs';
 const $=s=>document.querySelector(s),auto=new FaceAuto();
 let api=globalThis.chrome;
 const isFixture=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('fixture');
@@ -64,9 +65,8 @@ async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>t
  interaction.reset();eyeContact.reset();
  const own=++portraitEpoch;expression.clear();document.body.dataset.prepared='false';gestures.setLoading();$('#portrait-status').textContent='캐릭터 얼굴을 찾고 있어요…';
  try{
-  const img=new Image();img.src=url;const joy=expressionURL?new Image():null;if(joy)joy.src=expressionURL;
-  await Promise.all([img.decode(),joy?.decode()]);if(own!==portraitEpoch||!current())return false;
-  if([img,joy].filter(Boolean).some(image=>image.naturalWidth*image.naturalHeight>16_000_000))throw new Error('이미지는 1,600만 픽셀 이하로 골라 주세요.');
+  const [img,joy]=await Promise.all([loadSafeImage(url),expressionURL?loadSafeImage(expressionURL):null]);
+  if(own!==portraitEpoch||!current())return false;
   const metrics=imageMetrics(img),{canvas,box}=portraitTexture(img),name=$('#character').selectedOptions[0]?.textContent||'직접 고른 이미지';
   portrait.set(metrics,backdropPreview(img),name);portrait.fallback.src=canvas.toDataURL();
   let face;
@@ -99,9 +99,8 @@ async function choosePortrait(current=()=>true){
  const own=++portraitEpoch;gestures.setLoading();$('#portrait-status').textContent='선택한 캐릭터 사진을 불러오는 중…';
  try{
   const url=new URL(value);if(url.origin!=='https://image.zeta-ai.io')throw new Error('지원하는 제타 이미지가 아니에요.');
-  const response=await fetch(url.href,{credentials:'omit'});if(!response.ok)throw new Error('이미지 응답 오류');
-  const blobURL=URL.createObjectURL(await response.blob());if(own!==portraitEpoch||!current()){URL.revokeObjectURL(blobURL);return false;}
-  try{return await loadPortrait(blobURL,null,{current});}finally{URL.revokeObjectURL(blobURL);}
+  const bytes=await downloadImage(url.href);if(own!==portraitEpoch||!current())return false;
+  return loadPortrait(new Blob([bytes]),null,{current});
  }catch(error){if(own===portraitEpoch&&current())$('#portrait-status').textContent='사진을 직접 골라 주세요. '+error.message;return false;}
 }
 async function presentAppearance(value,current){
@@ -109,8 +108,7 @@ async function presentAppearance(value,current){
  $('#appearance-kind').textContent=value?.kind==='sample'?'제타에서 제작한 은발 체험 외형':value?.kind==='files'?'내가 등록한 장면 이미지':isFixture?'로컬 데모 기본 외형':'제타 프로필 사진';
  if(!value&&!isFixture)return choosePortrait(current);
  if(!value||value.kind==='sample')return loadPortrait('../../assets/characters/base.webp','../../assets/characters/joy.webp',{prepared:true,current});
- const urls=[value.base,value.joy].map(file=>file?URL.createObjectURL(file):null);
- try{return await loadPortrait(...urls,{prepared:true,current});}finally{urls.filter(Boolean).forEach(url=>URL.revokeObjectURL(url));}
+ return loadPortrait(value.base,value.joy||null,{prepared:true,current});
 }
 function restoreAppearance(){
  $('#expression-base').value='';$('#expression-joy').value='';
