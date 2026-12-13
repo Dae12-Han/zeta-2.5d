@@ -1,6 +1,6 @@
 # 너와, 다음 장면 · 만나러 가는 방법
 
-처음이라 조금 낯설다면, [화면으로 같이 해봐요](../docs/USER_GUIDE.md). [숫자를 누르며 따라가는 웹 안내](https://dae12-han.github.io/zeta-scene/)도 준비했어요.
+처음이라 조금 낯설다면, [화면으로 같이 해봐요](../docs/USER_GUIDE.md). [숫자를 누르며 따라가는 웹 안내](https://dae12-han.github.io/zeta-miyeonsi/)도 준비했어요.
 
 개발 환경은 Node.js 20 이상입니다. 별도 npm 패키지 설치 없이 저장소 루트에서 실행합니다.
 

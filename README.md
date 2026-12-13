@@ -36,8 +36,8 @@ Chrome 116 이상, Node.js 20 이상과 npm, Git이 필요해요. 별도 `npm in
 ### 1. 소스 받기·빌드하기
 
 ```sh
-git clone https://github.com/Dae12-Han/zeta-scene.git
-cd zeta-scene
+git clone https://github.com/Dae12-Han/zeta-miyeonsi.git
+cd zeta-miyeonsi
 npm run assets
 npm run assets:verify
 npm run build
@@ -50,7 +50,7 @@ npm run check:build
 
 1. 제타를 사용할 Chrome 프로필에서 `chrome://extensions`를 열어요.
 2. **개발자 모드 → 압축해제된 확장 프로그램을 로드합니다**를 눌러요.
-3. 방금 만든 **`zeta-scene/dist/extension` 폴더**를 선택해요.
+3. 방금 만든 **`zeta-miyeonsi/dist/extension` 폴더**를 선택해요.
 4. 확장 목록에 **너와, 다음 장면**이 나타나는지 확인해요.
 
 ### 3. 제타에서 만나기

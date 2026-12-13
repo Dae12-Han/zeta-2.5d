@@ -82,7 +82,7 @@ pointerdown → gotpointercapture
 
 **이후 기준.** 메서드 한 개의 결과뿐 아니라 이벤트 순서와 상태 해제까지 검사한다. 기존 행동 칩이 남아 있다는 사실을 반복 성공으로 세지 않고, 매회 메뉴가 다시 닫히는 새 완료 흐름을 확인한다. 관찰 코드 제거 후의 실행을 최종 결과로 삼는다.
 
-근거: [실패 이벤트·10회 실제 재검증](FRESH_START_VALIDATION.md#캡처-종료-순서에-따른-간헐적-누락-수정), [입력 코드와 이벤트 배선 검사](../src/touch/gesture-pointer.test.mjs), [수정 커밋](https://github.com/Dae12-Han/zeta-scene/commit/da5f98add74beb0557b01d20a6154236a7bc05ac).
+근거: [실패 이벤트·10회 실제 재검증](FRESH_START_VALIDATION.md#캡처-종료-순서에-따른-간헐적-누락-수정), [입력 코드와 이벤트 배선 검사](../src/touch/gesture-pointer.test.mjs), [수정 커밋](https://github.com/Dae12-Han/zeta-miyeonsi/commit/da5f98add74beb0557b01d20a6154236a7bc05ac).
 
 ## 5. 데모의 준비 이미지는 실제 사용 흐름에 연결되지 않았다
 

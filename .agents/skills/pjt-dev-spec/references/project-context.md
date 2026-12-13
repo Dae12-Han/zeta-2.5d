@@ -1,4 +1,4 @@
-# Zeta Scene 코드 조사 지도
+# Zeta Miyeonsi 코드 조사 지도
 
 제타 웹 크롬 확장의 설계를 조사할 때 사용하는 참고 자료다. 작업 대상과 실제 파일이 일치하는 경우에만 적용한다.
 다른 프로젝트를 다룰 때는 그 프로젝트의 소스와 규칙을 조사한다.
@@ -53,7 +53,7 @@ HTML/CSS/JavaScript와 ES modules, 일부 브라우저 global/CommonJS 호환 �
 npm test
 
 # 패키징을 검증할 때: 기존 build.mjs와 출력 경로 계약을 먼저 확인
-node scripts/build.mjs /tmp/zeta-scene-extension-check
+node scripts/build.mjs /tmp/zeta-miyeonsi-extension-check
 ```
 
 검사 수·속도·용량은 실행 시점의 코드와 산출물로 측정한다. 과거 PASS를 현재 실행 결과로 인용하지 않는다.

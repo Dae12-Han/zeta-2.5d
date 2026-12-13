@@ -101,7 +101,7 @@ npm run build
 
 | 증상 | 확인할 내용 |
 | --- | --- |
-| `package.json`을 찾지 못함 | 터미널의 현재 폴더가 `zeta-scene`인지 확인합니다. |
+| `package.json`을 찾지 못함 | 터미널의 현재 폴더가 `zeta-miyeonsi`인지 확인합니다. |
 | 확장을 로드할 때 manifest 오류 | `npm run build`를 마친 뒤 `dist/extension`을 선택했는지 확인합니다. |
 | 모델·WASM을 불러오지 못함 | `npm run assets`, `npm run assets:verify`, `npm run build` 순서로 실행합니다. |
 | 제타에 장면 버튼이 없음 | 설치한 Chrome 프로필과 같은지 확인하고, 실제 대화방에서 새로고침합니다. |

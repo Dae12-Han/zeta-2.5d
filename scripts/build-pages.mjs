@@ -19,8 +19,8 @@ for(const name of images){
  await copyFile(path.join(root,'docs',relative),path.join(output,relative));
 }
 
-// Resolve links from a project Pages URL too: /zeta-scene/, rather than only a domain root.
-const base=new URL('https://example.invalid/zeta-scene/');
+// Resolve links from a project Pages URL too: /zeta-miyeonsi/, rather than only a domain root.
+const base=new URL('https://example.invalid/zeta-miyeonsi/');
 const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]));
 for(const match of html.matchAll(/\b(?:src|href)="([^"]+)"/g)){
  const target=new URL(match[1],base);
