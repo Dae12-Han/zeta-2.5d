@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {targetedAction} from '../zeta/link.mjs';
+import {appearanceKey} from '../character/appearance-session.mjs';
+
+// Execute the actual panel adapter and selection handler with a deferred transport.
+// The native draft deliberately changes before the reply arrives, like stage().
+const source=readFileSync(new URL('./panel.mjs',import.meta.url),'utf8');
+function section(start,end) {
+  const begin=source.indexOf(start),finish=source.indexOf(end,begin);
+  assert.ok(begin>=0&&finish>begin);
+  return source.slice(begin,finish);
+}
+function harness(active=true) {
+  let resolve,reject,nativeDraft='내 대사';
+  const calls=[],accepted=[],prepared=[],messages=[];
+  const nodes={
+    '#character':{selectedOptions:[{value:'image-a',textContent:'하루'}]},
+    '#send':{},'#expression-base':{value:'file'},'#expression-joy':{value:'file'}
+  };
+  const env={
+    epoch:0,characterRevision:0,preparing:false,submitting:false,pendingId:null,
+    binding:{tabId:1,url:'room',context:{key:'room',draft:'내 대사',maxLength:5000}},
+    interaction:{reset(){}},eyeContact:{reset(){}},sceneModes:{reset(){}},expression:{clear(){}},
+    appearance:{bind:async()=>true},appearanceKey,targetedAction,
+    gestures:{draft:{value:'내 대사'}},
+    novel:{active,text:'내 대사',base:'내 대사',accept:text=>accepted.push(text),prepared:text=>prepared.push(text),sync(){}},
+    crypto:{randomUUID:()=> 'request-id'},say:message=>messages.push(message),update(){},
+    $:selector=>nodes[selector],
+    link:{bound(binding,request) {
+      calls.push(request);
+      nativeDraft=request.text??request.action+'\n'+nativeDraft;
+      return new Promise((yes,no)=>{resolve=yes;reject=no;});
+    }}
+  };
+  nodes['#character'].addEventListener=(type,handler)=>{env.characterChange=handler;};
+  vm.createContext(env);
+  vm.runInContext(section('function restoreAppearance(','\nasync function sync('),env);
+  vm.runInContext(section('async function prepare(','\n$(\'#send\').addEventListener'),env);
+  vm.runInContext(source.split('\n').find(line=>line.startsWith("$('#character').addEventListener('change',")),env);
+  return {
+    env,calls,accepted,prepared,messages,nativeDraft:()=>nativeDraft,
+    start:()=>env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'}),
+    select(name) {nodes['#character'].selectedOptions=[{value:'image-'+name,textContent:name}];env.characterChange();},
+    finish:()=>resolve({key:'room',draft:nativeDraft,maxLength:5000}),fail:()=>reject(new Error('이전 캐릭터 요청 오류'))
+  };
+}
+test('unchanged selection still prepares in both panel modes without automatically sending',async()=>{
+  for(const active of [true,false]) {
+    const f=harness(active),pending=f.start();f.finish();assert.equal(await pending,true);
+    assert.equal(f.calls.length,1);assert.equal(f.calls[0].type,active?'stage':'prepare');
+    assert.equal(f.nativeDraft(),'*하루의 볼을 살짝 당긴다.*\n내 대사');
+    assert.equal(f.env.pendingId,'request-id');assert.equal(f.prepared.length,active?1:0);
+  }
+});
+test('character changes reject late preparation, including an A to B to A selection round trip',async()=>{
+  for(const changes of [['봄'],['봄','하루']]) {
+    const f=harness(),pending=f.start();for(const name of changes)f.select(name);
+    f.finish();assert.equal(await pending,false);
+    assert.deepEqual(f.accepted,[]);assert.deepEqual(f.prepared,[]);assert.equal(f.env.pendingId,null);
+    assert.equal(f.calls.length,1);assert.equal(f.nativeDraft(),'*하루의 볼을 살짝 당긴다.*\n내 대사');
+    assert.match(f.messages.at(-1),/캐릭터.*바뀌/);
+  }
+});
+test('automatic appearance rebinding also invalidates the old selection request',async()=>{
+  const f=harness(),pending=f.start();f.env.restoreAppearance();f.finish();
+  assert.equal(await pending,false);assert.deepEqual(f.prepared,[]);assert.equal(f.env.pendingId,null);
+});
+test('late failure after selection change asks to inspect the native draft instead of reporting an old-character error',async()=>{
+  const f=harness(),pending=f.start();f.select('봄');f.fail();assert.equal(await pending,false);
+  assert.match(f.messages.at(-1),/캐릭터.*바뀌/);assert.doesNotMatch(f.messages.at(-1),/이전 캐릭터 요청 오류/);
+  assert.equal(f.nativeDraft(),'*하루의 볼을 살짝 당긴다.*\n내 대사');
+});
+test('late success or failure in a different room cannot clear that room pending request',async()=>{
+  for(const fail of [false,true]) {
+    const f=harness(),pending=f.start();f.env.epoch++;f.env.pendingId='new-room-request';
+    if(fail)f.fail();else f.finish();
+    assert.equal(await pending,false);assert.equal(f.env.pendingId,'new-room-request');assert.deepEqual(f.messages,[]);
+  }
+});
