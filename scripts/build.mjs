@@ -7,6 +7,7 @@ if(output===path.resolve(root)||root.startsWith(output.endsWith(path.sep)?output
 if(output===path.resolve(root,'dist/extension'))await rm(output,{recursive:true,force:true});
 const files=[
   "src/app/background.js",
+  "src/app/scene-modes.mjs",
   "src/scene/overlay.js",
   "src/scene/reading.mjs",
   "src/scene/narration.mjs",
@@ -16,6 +17,8 @@ const files=[
   "src/scene/eye-contact-cues.mjs",
   "src/scene/eye-contact-session.mjs",
   "src/scene/eye-contact-view.mjs",
+  "src/scene/scene-mode-session.mjs",
+  "src/scene/scene-mode-view.mjs",
   "src/character/portrait-layout.mjs",
   "src/character/image-metrics.mjs",
   "src/character/portrait-view.mjs",

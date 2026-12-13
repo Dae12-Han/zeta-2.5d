@@ -1,8 +1,9 @@
 import {Timeline,TextReveal,paginateBeats} from './reading.mjs';
 export class NovelView {
- constructor({onChange,onSpeaker,onRead=()=>{}}) {
+ constructor({onChange,onSpeaker,onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
   this.base='';this.dirty=false;this.onChange=onChange;this.onSpeaker=onSpeaker;this.onRead=onRead;this.story=[];
+  this.onMode=onMode;this.onPrepared=onPrepared;
   this.root=document.querySelector('#novel');this.input=this.root.querySelector('textarea');
   this.line=this.root.querySelector('[data-line]');this.raf=0;this.pageSize=innerWidth<650?84:170;
   this.chip=this.root.querySelector('[data-action-chip]');this.chip.addEventListener('click',()=>this.compose(true));
@@ -17,24 +18,12 @@ export class NovelView {
   this.line.addEventListener('click',()=>this.advance());
   this.line.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();this.advance();}});
   this.root.querySelector('[data-refresh-draft]').addEventListener('click',()=>{this.accept(this.latest);onChange();});
-  document.querySelector('#compose-open').addEventListener('click',()=>this.compose(true));
-  document.querySelector('#compose-close').addEventListener('click',()=>this.compose(false));
-  for(const [id,key] of [['scene-touch','touchOpen'],['scene-settings','settingsOpen']]) {
-   document.querySelector('#'+id).addEventListener('click',event=>{
-    const open=document.body.dataset[key]!=='true';document.body.dataset[key]=String(open);
-    event.currentTarget.setAttribute('aria-expanded',String(open));
-   });
-  }
  }
  get active(){return document.body.classList.contains('novel-mode');}
  get text(){return this.input.value;}
- compose(open){
-  document.body.dataset.composing=String(open);
-  document.querySelector('#compose-open').setAttribute('aria-expanded',String(open));
-  if(open){document.body.dataset.touchOpen='false';document.querySelector('#scene-touch').setAttribute('aria-expanded','false');this.input.focus();}
- }
+ compose(open){return this.onMode?.(open?'compose':'reading')!==false;}
  accept(text=''){this.base=text;this.input.value=text;this.dirty=false;if(!text)this.chip.hidden=true;this.renderConflict();}
- prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;document.body.dataset.touchOpen='false';document.querySelector('#scene-touch').setAttribute('aria-expanded','false');}
+ prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
  sync(context,reset=false){
   this.story=context.story||[];
   if(reset){this.timeline.reset();this.chip.hidden=true;this.accept(context.draft);this.lastSpeaker='';this.waiting=null;this.compose(false);}

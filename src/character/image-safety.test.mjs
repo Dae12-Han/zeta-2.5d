@@ -120,7 +120,7 @@ test('the actual panel portrait adapter rejects oversized uploads before enterin
  const start=source.indexOf('async function loadPortrait('),end=source.indexOf('\nasync function choosePortrait(',start);
  assert.ok(start>=0&&end>start);
  const f=decoder({width:8192,height:8192}),nodes=new Map();
- const environment={interaction:{reset(){}},eyeContact:{reset(){}},portraitEpoch:0,expression:{clear(){}},
+ const environment={sceneModes:{reset(options){assert.equal(options.keepSheets,true);}},portraitEpoch:0,expression:{clear(){}},
   document:{body:{dataset:{}}},root:{dataset:{}},gestures:{setLoading(){}},Image:f.ImageClass,
   $:name=>{if(!nodes.has(name))nodes.set(name,{textContent:''});return nodes.get(name);},
   loadSafeImage:source=>loadSafeImage(source,f)};

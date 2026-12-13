@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mountSceneModes} from './scene-modes.mjs';
+import {NovelView} from '../scene/novel.mjs';
+
+class Element extends EventTarget{
+ constructor(){super();this.dataset={};this.style={setProperty(){}};this.attrs={};this.hidden=false;this.value='';this.capture=null;}
+ setAttribute(key,value){this.attrs[key]=value;}
+ focus(){document.focused=this;}
+ getBoundingClientRect(){return {width:300,height:300};}
+ setPointerCapture(id){this.capture=id;}hasPointerCapture(id){return this.capture===id;}
+ releasePointerCapture(){this.capture=null;}
+ querySelectorAll(){return [];}
+}
+function harness(t,prepare=async()=>true){
+ const previous=new Map(['document','window','innerWidth'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+ const elements=new Map(),get=selector=>{if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);};
+ const root=get('#novel');root.querySelector=get;root.querySelectorAll=selector=>selector==='[data-eye-step]'?[get('step1'),get('step2'),get('step3')]:[get('[data-eye-away]'),get('[data-eye-return]')];
+ get('[data-eye-sheet]').querySelectorAll=root.querySelectorAll;
+ const doc=Object.assign(new EventTarget(),{querySelector:get,body:{dataset:{},classList:{contains:()=>true}}});
+ Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280});
+ t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
+ let mounted,touchCancelled=0,expressionCancelled=0;
+ const novel=new NovelView({onChange:()=>{},onSpeaker:()=>{},onMode:mode=>mounted.session.enter(mode),onPrepared:()=>mounted.session.complete('touch')});
+ const portrait={distance:0,look:0,setDistance(value){this.distance=value;},setLook(value){this.look=value;}};
+ mounted=mountSceneModes({root,novel,portrait,prepare,gestures:{cancel(){touchCancelled++;}},expression:{cancel(){expressionCancelled++;}}});
+ const source={id:'beat',messageId:'reply',kind:'narration',actor:'하루',text:'그는 당신과 눈을 맞췄다.'};
+ const read=(change={})=>{const frame={roomKey:'room',target:'하루',beat:source,source,visibleText:source.text,revision:'v1',latestId:'reply',ready:true,active:true,...change};mounted.interaction.read(frame);mounted.eyeContact.read(frame);};
+ read();
+ const emit=(selector,type='click',props={})=>{const event=new Event(type,{cancelable:true});Object.assign(event,props);get(selector).dispatchEvent(event);return event;};
+ return {...mounted,novel,doc,get,emit,read,portrait,cancelled:()=>[touchCancelled,expressionCancelled]};
+}
+test('real scene assembly switches eye, distance, touch, settings and compose with matching ARIA and focus',t=>{
+ const f=harness(t);
+ f.emit('[data-eye-open]');f.eyeContact.move(1);assert.equal(f.portrait.look,1);
+ f.emit('[data-distance-open]');assert.equal(f.eyeContact.state.phase,'idle');assert.equal(f.portrait.look,0);assert.equal(f.interaction.state.phase,'preview');
+ f.interaction.move(1);f.emit('#scene-touch');assert.equal(f.interaction.state.phase,'idle');assert.equal(f.portrait.distance,0);
+ assert.equal(f.doc.body.dataset.touchOpen,'true');assert.equal(f.get('#scene-touch').attrs['aria-expanded'],'true');
+ f.emit('#scene-settings');assert.equal(f.doc.body.dataset.touchOpen,'false');assert.equal(f.doc.body.dataset.settingsOpen,'true');
+ f.emit('#compose-open');assert.equal(f.doc.body.dataset.settingsOpen,'false');assert.equal(f.doc.body.dataset.composing,'true');assert.equal(f.doc.focused,f.novel.input);
+ f.emit('#compose-close');assert.equal(f.session.mode,'reading');assert.equal(f.doc.body.dataset.composing,'false');
+ f.emit('#scene-touch');f.emit('#scene-touch');assert.equal(f.doc.body.dataset.touchOpen,'false');
+});
+test('novel action chip and successful send use the same transition owner without discarding text',t=>{
+ const f=harness(t);f.novel.input.value='내가 쓴 대사';f.emit('#scene-touch');
+ f.novel.prepared('*볼을 받쳐 준다.*');assert.equal(f.doc.body.dataset.touchOpen,'false');assert.equal(f.novel.chip.hidden,false);
+ f.emit('[data-action-chip]');assert.equal(f.session.mode,'compose');assert.equal(f.doc.focused,f.novel.input);
+ f.novel.sent();assert.equal(f.doc.body.dataset.composing,'false');assert.equal(f.novel.input.value,'내가 쓴 대사');
+});
+test('preparing either preview rejects all UI switches and touch input before cancelling or changing focus',async t=>{
+ for(const name of ['interaction','eyeContact'])await t.test(name,async t=>{
+  let resolve;const f=harness(t,()=>new Promise(done=>{resolve=done;}));
+  f.emit(name==='interaction'?'[data-distance-open]':'[data-eye-open]');f[name].move(1);
+  const pending=f[name].confirm(),before=f.cancelled(),focused=f.doc.focused,mode=f.session.mode;
+  for(const selector of ['#scene-touch','#scene-settings','#compose-open','[data-distance-open]','[data-eye-open]'])f.emit(selector);
+  const input=f.emit('#touch-mount','pointerdown');assert.equal(input.defaultPrevented,true);
+  assert.equal(f[name].state.phase,'preparing');assert.equal(f.session.mode,mode);assert.equal(f.doc.focused,focused);assert.deepEqual(f.cancelled(),before);
+  resolve(true);assert.equal(await pending,true);assert.equal(f[name].state.phase,'idle');assert.equal(f.session.mode,'reading');
+ });
+});
+test('preview cancellation on blur, hidden document and touch never prepares an action or closes a draft',t=>{
+ const actions=[],f=harness(t,value=>{actions.push(value);return true;});
+ for(const reason of ['blur','hidden','touch']){
+  f.emit('[data-eye-open]');f.eyeContact.move(1);
+  if(reason==='blur')window.dispatchEvent(new Event('blur'));
+  if(reason==='hidden'){f.doc.hidden=true;f.doc.dispatchEvent(new Event('visibilitychange'));f.doc.hidden=false;}
+  if(reason==='touch')f.emit('#touch-mount','pointerdown');
+  assert.equal(f.eyeContact.state.phase,'idle');assert.equal(f.portrait.look,0);assert.equal(f.session.mode,'reading');
+ }
+ f.emit('#compose-open');f.novel.input.value='보존할 대사';window.dispatchEvent(new Event('blur'));
+ assert.equal(f.doc.body.dataset.composing,'true');assert.equal(f.novel.input.value,'보존할 대사');assert.deepEqual(actions,[]);
+});
+test('pointer cancellation retains each preview semantics: distance recenters, eye closes',t=>{
+ const f=harness(t);
+ for(const [launch,surface,session]of [['[data-distance-open]','[data-distance-pad]','interaction'],['[data-eye-open]','[data-eye-surface]','eyeContact']]){
+  f.emit(launch);f.emit(surface,'pointerdown',{button:0,pointerId:7,clientX:0,clientY:0});f[session].move(1);f.emit(surface,'pointercancel',{pointerId:7});
+  assert.equal(f[session].state.offset,0);assert.equal(f.get(surface).capture,null);
+  assert.equal(f[session].state.phase,session==='interaction'?'preview':'idle');
+ }
+});
+test('forced context reset invalidates pending preparation while appearance reset keeps its settings sheet',async t=>{
+ let resolve;const f=harness(t,()=>new Promise(done=>{resolve=done;}));
+ f.emit('[data-eye-open]');f.eyeContact.move(1);const pending=f.eyeContact.confirm();
+ f.session.reset();resolve(true);assert.equal(await pending,false);assert.equal(f.session.mode,'reading');assert.equal(f.eyeContact.state.available,false);
+ f.read({roomKey:'another'});f.emit('[data-eye-open]');assert.equal(f.eyeContact.state.phase,'preview');
+ f.emit('#scene-settings');f.session.reset({keepSheets:true});assert.equal(f.doc.body.dataset.settingsOpen,'true');
+ f.session.reset();assert.equal(f.doc.body.dataset.settingsOpen,'false');assert.equal(f.portrait.look,0);
+});
+test('failed preparation remains recoverable, cancellation is explicit and unavailable launch has no side effects',async t=>{
+ const f=harness(t,async()=>false);f.emit('[data-distance-open]');f.interaction.move(1);
+ assert.equal(await f.interaction.confirm(),false);assert.equal(f.session.mode,'distance');assert.equal(f.interaction.state.failed,true);
+ f.emit('[data-distance-cancel]');assert.equal(f.session.mode,'reading');
+ f.read({active:false});f.emit('#scene-settings');const before=f.cancelled();f.emit('[data-eye-open]');f.emit('[data-distance-open]');
+ assert.equal(f.doc.body.dataset.settingsOpen,'true');assert.deepEqual(f.cancelled(),before);
+});

@@ -4,7 +4,7 @@ export class EyeContactView{
   Object.assign(this,{root,session,showLook,pointer:null});
   this.launch=document.querySelector('[data-eye-open]');this.surface=document.querySelector('[data-eye-surface]');this.sheet=root.querySelector('[data-eye-sheet]');
   this.note=root.querySelector('[data-eye-note]');this.confirm=root.querySelector('[data-eye-confirm]');this.cancel=root.querySelector('[data-eye-cancel]');
-  this.launch.addEventListener('click',()=>{if(session.state.phase==='idle'&&session.state.available){onOpen();if(session.open())this.surface.focus();}});
+  this.launch.addEventListener('click',()=>{if(session.state.phase==='idle'&&session.state.available&&onOpen()!==false&&session.open())this.surface.focus();});
   this.cancel.addEventListener('click',()=>{if(session.cancel())this.launch.focus();});
   this.confirm.addEventListener('click',async()=>{if(await session.confirm())document.querySelector('#compose-open').focus();});
   root.querySelector('[data-eye-away]').addEventListener('click',()=>session.move(1));
@@ -23,9 +23,6 @@ export class EyeContactView{
   this.surface.addEventListener('pointermove',event=>{if(this.pointer?.id===event.pointerId)session.move(dragEyeContact(this.pointer.origin,this.pointer.x,event.clientX,this.pointer.width));});
   this.surface.addEventListener('pointerup',event=>{if(this.pointer?.id===event.pointerId)this.release();});
   for(const type of ['pointercancel','lostpointercapture'])this.surface.addEventListener(type,event=>{if(this.pointer?.id===event.pointerId){this.release();session.cancel();}});
-  window.addEventListener('blur',()=>session.cancel());
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)session.cancel();});
-  for(const selector of ['#compose-open','#scene-touch','#scene-settings','[data-distance-open]'])document.querySelector(selector).addEventListener('click',()=>session.cancel());
  }
  release(){const pointer=this.pointer;this.pointer=null;if(pointer&&this.surface.hasPointerCapture(pointer.id))this.surface.releasePointerCapture(pointer.id);}
  render(state){

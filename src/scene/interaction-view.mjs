@@ -4,7 +4,7 @@ export class InteractionView{
   Object.assign(this,{root,session,showDistance,onOpen,pointer:null});
   this.launch=document.querySelector('[data-distance-open]');this.sheet=root.querySelector('[data-distance-sheet]');this.pad=root.querySelector('[data-distance-pad]');
   this.note=root.querySelector('[data-distance-note]');this.confirm=root.querySelector('[data-distance-confirm]');this.cancel=root.querySelector('[data-distance-cancel]');
-  this.launch.addEventListener('click',()=>{onOpen();if(session.open())this.pad.focus();});
+  this.launch.addEventListener('click',()=>{if(session.state.available&&session.state.phase!=='preparing'&&onOpen()!==false&&session.open())this.pad.focus();});
   this.cancel.addEventListener('click',()=>{if(session.cancel())this.launch.focus();});
   this.confirm.addEventListener('click',async()=>{if(await session.confirm())document.querySelector('#compose-open').focus();});
   for(const [selector,offset]of [['[data-distance-near]',1],['[data-distance-far]',-1]])root.querySelector(selector).addEventListener('click',()=>session.move(offset));
@@ -21,10 +21,6 @@ export class InteractionView{
   this.pad.addEventListener('pointermove',event=>{if(this.pointer?.id===event.pointerId)session.move(dragDistance(this.pointer.y,event.clientY,this.pointer.height));});
   this.pad.addEventListener('pointerup',event=>{if(this.pointer?.id===event.pointerId)this.release();});
   for(const type of ['pointercancel','lostpointercapture'])this.pad.addEventListener(type,event=>{if(this.pointer?.id===event.pointerId){this.release();session.move(0);}});
-  window.addEventListener('blur',()=>session.cancel());
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)session.cancel();});
-  for(const id of ['compose-open','scene-touch','scene-settings'])document.querySelector('#'+id).addEventListener('click',()=>session.cancel());
-  document.querySelector('#touch-mount').addEventListener('pointerdown',()=>session.cancel(),{capture:true});
  }
  release(){const pointer=this.pointer;this.pointer=null;if(pointer&&this.pad.hasPointerCapture(pointer.id))this.pad.releasePointerCapture(pointer.id);}
  render(state){
