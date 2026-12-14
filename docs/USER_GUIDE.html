@@ -33,7 +33,7 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:95vw;
 <body>
 <header class="top"><div class="wrap">
  <a class="brand" href="#intro">너와, 다음 장면 <span>/ 사용 안내</span></a>
- <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#images">이미지 준비</a><a href="#download">제타 다운로드</a><a href="#register">이미지 등록</a><a href="#touch">행동 고르기</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
+ <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#images">이미지 준비</a><a href="#download">제타 다운로드</a><a href="#register">이미지 등록</a><a href="#touch">스킨십</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
 </div></header>
 <main class="wrap">
 <div id="intro" class="intro">
@@ -195,10 +195,10 @@ npm run build</code></pre>
  <figcaption><span><strong>파일 선택 → 등록·사용 → 저장 완료</strong> 순서예요. 확장 예시 파일을 사용한 화면입니다.</span><button class="capture-zoom" type="button" data-zoom="register-image" aria-label="확장 설정의 파일 선택, 선택한 이미지 등록·사용 버튼, 캐릭터 저장 완료 안내 확대">크게 보기 ↗</button></figcaption>
 </figure>
  </div>
- <p class="guide-next"><a href="#touch">다음 · 행동 고르기 ↓</a></p>
+ <p class="guide-next"><a href="#touch">다음 · 스킨십 메뉴 열기 ↓</a></p>
 </section>
 
-<section id="touch" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">07</span><div><h2>괜히 볼을 살짝 당겨 보고 싶을 때</h2><p><strong>행동 고르기 → 볼 살짝 당기기</strong>를 선택하세요.</p></div></div>
+<section id="touch" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">07</span><div><h2>괜히 볼을 살짝 당겨 보고 싶을 때</h2><p><strong>스킨십 → 볼 살짝 당기기</strong>를 선택하세요.</p></div></div>
 <div class="split narrow"><div class="copy"><ol><li>양쪽 볼에 표시된 <strong>흰 원 위에서 마우스를 누르세요.</strong></li><li>누른 채 옆으로 <strong>조금 끌었다가 손을 놓으세요.</strong></li><li>얼굴이 돌아오고, 대화에 이어갈 <strong>행동 문장이 준비됩니다.</strong></li></ol><ul class="legend" data-legend="touch"></ul><p class="notice"><strong>터치만으로는 보내지 않아요.</strong> 행동은 초안으로 준비됩니다. 전송은 다음 단계에서 직접 합니다.</p><p class="hint">짧게 클릭만 하면 행동이 준비되지 않을 수 있어요. 트랙패드도 누른 채 드래그하세요. 두 손가락 스크롤과는 달라요.</p><p class="hint">다른 동작은 같은 메뉴에서 고르세요. 머리는 천천히 쓸고, 간지럽히기는 턱 아래에서 짧게 좌우로 움직입니다. 표시되는 안내와 조작 위치를 먼저 확인해 주세요.</p></div>
 <figure data-figure="touch"><div class="shot"><button class="zoom" data-zoom="touch" aria-label="볼 조작 화면 확대">원본 확대 ↗</button><svg viewBox="900 175 1300 1260" role="group" aria-label="볼 조작 위치와 당기기 방향"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#efd1a5" stroke-width="1.5"/></marker></defs><image href="images/user-guide/touch.jpg" width="2346" height="1984"/><rect class="highlight" x="1513" y="1156" width="320" height="78" rx="14"/><path class="gesture-arrow" d="M1080 505 L980 505" marker-end="url(#arrow)"/><g data-marks="touch"></g></svg></div><figcaption data-caption="touch" aria-live="polite"></figcaption></figure></div></section>
 
@@ -215,7 +215,7 @@ npm run build</code></pre>
 <script>
 const groups={
  touch:[
-  [1,1870,1195,'동작 선택','행동 고르기 메뉴에서 볼 살짝 당기기를 선택해 주세요.'],
+  [1,1870,1195,'동작 선택','스킨십 메뉴에서 볼 살짝 당기기를 선택해 주세요.'],
   [2,965,445,'누른 채 끌었다 놓기','볼의 흰 원 위에서 누른 채 옆으로 조금 끌고 손을 놓으세요. 얼굴이 돌아오고 행동이 준비됩니다.']
  ],
  compose:[
