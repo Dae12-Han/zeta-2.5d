@@ -56,6 +56,12 @@ Infrastructure인 `appearance-store.mjs`에 전체 항목 읽기·일괄 쓰기�
 
 공식 근거: [저장소 예외](https://developer.chrome.com/docs/extensions/develop/concepts/storage-and-cookies), [고정 ID](https://developer.chrome.com/docs/extensions/reference/manifest/key). 확인일 2026-12-14.
 
+### 보완 구현·검증 완료
+
+0.1.1에 고정 공개 키, 기존 ID용 legacy 빌드, 외형 백업·가져오기를 구현했다. 자동 검사 183개와 두 출력의 빌드 경로·파일 일치를 통과했다. 실제 제타에서는 기존 ID의 백업을 고정 ID로 가져온 뒤 두 캐릭터의 선택과 별도 이미지 파일을 확인했다. 같은 위치 재로드와 다른 폴더를 직접 로드한 업데이트·재로드 후에도 두 캐릭터의 전신 외형이 복원됐고, 이미지가 든 실제 백업 왕복에서도 Blob 크기·SHA256이 일치했다.
+
+백업·이미지 파일 입력은 DevTools로 채우고 실제 등록·가져오기 버튼을 사용했다. 업데이트 폴더는 Chrome과 macOS의 기본 폴더 선택창으로 직접 확정했다. 기존 초안·대화 보존과 후속 전송 0회를 확인하고 원래 캐릭터의 전신 장면으로 복귀했다. 세부 절차와 검사 한계는 [완료 기록](../SCENE_IMAGES_VALIDATION.md#appearance-update-2026-12-14)을 따른다.
+
 ## 최초 구현 후 확인
 
 구현·자동 검사·로컬 준비 이미지 선택/재열기 복원에 이어 2026-12-13 실제 제타 내 파일 등록·장면 재열기 복원·큰 볼 당김 후 중립 복귀를 확인했다. Gemini 프로필에서 준비한 전신 기본·미소 파일을 직접 선택했으며 메시지는 전송하지 않았다. 상세 환경과 남은 범위는 [검증 기록](../SCENE_IMAGES_VALIDATION.md)을 따른다. 설치 문서의 [내 장면 이미지 넣기](../INSTALLATION.md#내-장면-이미지-넣기)에 사용자 흐름과 저장·삭제 방법을 반영했다.
