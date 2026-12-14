@@ -4,7 +4,11 @@ import path from 'node:path';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const output=path.join(root,'dist/pages');
-const images=['scene','images','touch','compose'];
+const images=[
+ 'scene','images','touch','compose',
+ 'chrome-developer','chrome-load','zeta-room-launch','scene-settings',
+ 'zeta-create-plot','zeta-image-menu','zeta-image-generator','zeta-image-download','register-image'
+];
 const source=await readFile(path.join(root,'docs/USER_GUIDE.html'),'utf8');
 const localManual='<a href="USER_GUIDE.md">글로 읽는 사용법</a>';
 if(!source.includes(localManual))throw new Error('Update the hosted manual link mapping before publishing.');
@@ -30,4 +34,4 @@ for(const match of html.matchAll(/\b(?:src|href)="([^"]+)"/g)){
  const relative=decodeURIComponent(target.pathname.slice(base.pathname.length))||'index.html';
  if(!(await stat(path.join(output,relative))).isFile())throw new Error('Missing Pages asset: '+relative);
 }
-console.log('Pages ready: dist/pages (guide, 4 screenshots and .nojekyll; links verified)');
+console.log(`Pages ready: dist/pages (guide, ${images.length} screenshots and .nojekyll; links verified)`);

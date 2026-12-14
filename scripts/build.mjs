@@ -69,7 +69,16 @@ const files=[
   "docs/images/user-guide/scene.jpg",
   "docs/images/user-guide/images.jpg",
   "docs/images/user-guide/touch.jpg",
-  "docs/images/user-guide/compose.jpg"
+  "docs/images/user-guide/compose.jpg",
+  "docs/images/user-guide/chrome-developer.jpg",
+  "docs/images/user-guide/chrome-load.jpg",
+  "docs/images/user-guide/zeta-room-launch.jpg",
+  "docs/images/user-guide/scene-settings.jpg",
+  "docs/images/user-guide/zeta-create-plot.jpg",
+  "docs/images/user-guide/zeta-image-menu.jpg",
+  "docs/images/user-guide/zeta-image-generator.jpg",
+  "docs/images/user-guide/zeta-image-download.jpg",
+  "docs/images/user-guide/register-image.jpg"
 ];
 const {assets}=JSON.parse(await readFile(new URL('./runtime-assets.json',import.meta.url),'utf8'));
 for(const asset of assets){

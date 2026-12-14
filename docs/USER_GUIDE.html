@@ -18,6 +18,13 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:95vw;
 .image-tip{padding:20px 22px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .image-tip h3{margin:0;font-size:15px}.image-tip p,.image-tip pre{font-size:13px;color:var(--muted)}
 .guide-next{margin:24px 0 0;font-size:14px;font-weight:650}
+.capture-stack{display:grid;gap:14px;min-width:0}
+.guide-capture{width:100%;max-width:470px}
+.guide-capture.compact{max-width:360px}
+.guide-capture img{display:block;width:100%;height:auto}
+.guide-capture figcaption{padding:12px 16px;min-height:0;display:flex;align-items:baseline;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
+.guide-capture .capture-zoom{padding:0;border:0;background:transparent;color:var(--gold);text-decoration:underline;text-underline-offset:3px;font-size:inherit;flex:none}
+.capture-focus{position:absolute;border:2px solid #f8d899;border-radius:6px;pointer-events:none}
 @media(max-width:760px){html{scroll-padding-top:112px}.wrap{width:calc(100% - 32px)}.top .wrap{gap:12px;flex-wrap:wrap;padding:11px 0}nav{margin-left:0;width:100%;gap:20px;font-size:12px}.intro{padding:40px 0 30px}.split,.split.narrow{grid-template-columns:1fr;gap:20px}.step-head h2{font-size:23px}.step-head{gap:12px}.step-num{width:32px;height:32px}.feature-grid{grid-template-columns:1fr}section.step{padding:30px 0 36px}.legend{grid-template-columns:1fr 1fr}.legend button{font-size:12px;padding:10px}.image-panel{width:min(100%,480px);margin:auto}.lead{font-size:15px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}@media print{.top,.zoom,dialog{display:none!important}body{background:#fff;color:#15121a}.wrap{width:100%}.intro{padding:12px 0}h1{font-size:30px}.lead,.copy p,.copy li,.hint,figcaption{color:#333!important}section.step{break-inside:avoid}.split{gap:20px}figure{max-width:80%;margin:auto}a{color:#4c385b}}
 </style>
@@ -25,18 +32,18 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:95vw;
 <body>
 <header class="top"><div class="wrap">
  <a class="brand" href="#intro">너와, 다음 장면 <span>/ 사용 안내</span></a>
- <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#images">이미지 만들기</a><a href="#register">이미지 등록</a><a href="#touch">손길 건네기</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
+ <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#images">이미지 만들기</a><a href="#download">다운로드</a><a href="#register">이미지 등록</a><a href="#touch">손길 건네기</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
 </div></header>
 <main class="wrap">
 <div id="intro" class="intro">
  <h1>제타에서 만든 이미지로<br><em>내 장면을 시작해요.</em></h1>
- <p class="lead">Chrome에 확장을 설치하고, 제타에서 만든 이미지를 대화 상대의 외형으로 등록해요. 처음 설치하는 분도 이 페이지에서 순서대로 따라갈 수 있어요.</p>
- <div class="route"><a class="primary" href="#install">처음부터 따라가기 ↓</a><a href="#images">장면이 열려 있다면 이미지 만들기 ↓</a></div>
+ <p class="lead">확장 설치 → 제타 대화방에서 장면 열기 → 제타에서 이미지 생성·다운로드 → 원래 장면에서 캐릭터에 등록</p>
+ <div class="route"><a class="primary" href="#install">처음부터 따라가기 ↓</a><a href="#start">확장이 설치돼 있다면 장면 열기 ↓</a></div>
 </div>
 
 <section id="install" class="step" aria-labelledby="install-title">
  <div class="step-head"><span class="step-num" aria-hidden="true">01</span><div><h2 id="install-title">Chrome에 확장 설치하기</h2><p>컴퓨터에서 제타를 사용할 Chrome 프로필을 열어 주세요.</p></div></div>
- <div class="copy beginner-steps">
+ <div class="split"><div class="copy beginner-steps">
   <ol>
    <li><a href="https://github.com/Dae12-Han/zeta-miyeonsi/archive/refs/heads/master.zip">최신 소스 ZIP</a>을 받아 압축을 풀고, <a href="https://nodejs.org/ko/download">Node.js</a> 20 이상을 설치해 주세요. 이미 빌드된 <code>dist/extension</code> 폴더가 있다면 3번부터 시작해도 돼요.</li>
    <li>터미널에서 압축을 푼 폴더를 열고 아래 명령을 순서대로 실행해 주세요. 빌드가 끝나면 <code>dist/extension</code> 폴더가 생겨요.
@@ -50,67 +57,137 @@ npm run build</code></pre>
   <details><summary>확장을 이미 설치했고 업데이트만 필요한 경우</summary>
    <p>기존 소스 폴더를 업데이트했다면 <code>npm run build</code>를 실행한 뒤 <code>chrome://extensions</code>에서 확장을 새로고침해 주세요. 새 ZIP을 다른 폴더에 풀었다면 그곳에서 빌드한 <code>dist/extension</code>을 위와 같이 로드해 주세요. 제타 대화방도 새로고침해 주세요.</p>
   </details>
-  <p class="guide-next"><a href="#start">다음 · 제타 대화방에서 장면 열기 ↓</a></p>
  </div>
+ <div class="capture-stack">
+<figure class="guide-capture compact">
+ <img src="images/user-guide/chrome-developer.jpg" alt="Chrome 확장 관리 화면의 개발자 모드 켜짐" width="310" height="85" loading="lazy">
+ <figcaption><span>확장 관리 화면 오른쪽 위에서 <strong>개발자 모드</strong>를 켜요.</span><button class="capture-zoom" type="button" data-zoom="chrome-developer" aria-label="Chrome 확장 관리 화면의 개발자 모드 켜짐 확대">크게 보기 ↗</button></figcaption>
+</figure>
+<figure class="guide-capture compact">
+ <img src="images/user-guide/chrome-load.jpg" alt="Chrome의 압축해제된 확장 프로그램 로드 버튼" width="420" height="101" loading="lazy">
+ <figcaption><span>왼쪽 위 <strong>압축해제된 확장 프로그램 로드</strong>를 눌러요.</span><button class="capture-zoom" type="button" data-zoom="chrome-load" aria-label="Chrome의 압축해제된 확장 프로그램 로드 버튼 확대">크게 보기 ↗</button></figcaption>
+</figure>
+ </div></div>
+ <p class="guide-next"><a href="#start">다음 · 제타 대화방에서 장면 열기 ↓</a></p>
 </section>
 
 <section id="start" class="step">
-<div class="step-head"><span class="step-num" aria-hidden="true">02</span><div><h2>제타 대화방에서 장면 열기</h2></div></div>
-<div class="split narrow"><div class="copy">
- <ol>
-  <li>확장을 설치한 Chrome 프로필에서 <a href="https://zeta-ai.io/ko">제타 웹</a>에 로그인해 주세요.</li>
-  <li>이미지를 쓰고 싶은 캐릭터의 <strong>대화방</strong>을 열어 주세요.</li>
-  <li>왼쪽 아래 <strong>✧ 터치 장면</strong>을 누르고 오른쪽 위 <strong>장면 설정</strong>을 열어 주세요. <strong>등록할 캐릭터</strong> 이름을 확인하고, 방에 여러 캐릭터가 있으면 목록에서 원하는 대상을 선택해 주세요.</li>
- </ol>
- <p>장면 버튼이 안 보이면 제타 대화방을 새로고침해 보세요. 화면의 숫자를 누르면 각 버튼의 설명을 볼 수 있어요.</p>
- <ul class="legend" data-legend="overview"></ul>
- <p class="guide-next"><a href="#images">다음 · 제타에서 이미지 만들기 ↓</a></p>
-</div>
-<figure data-figure="overview"><div class="shot"><button class="zoom" data-zoom="scene" aria-label="장면 전체 화면 확대">원본 확대 ↗</button><svg viewBox="0 0 2346 1984" role="group" aria-label="실제 장면 화면과 주요 버튼 안내"><image href="images/user-guide/scene.jpg" width="2346" height="1984"/><g data-marks="overview"></g></svg></div><figcaption data-caption="overview" aria-live="polite"></figcaption></figure></div></section>
-
-<section id="images" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">03</span><div><h2>제타에서 캐릭터 이미지 만들기</h2><p>장면 탭을 열어 둔 채 새 탭에서 이미지를 만들고 저장해요.</p></div></div>
+ <div class="step-head"><span class="step-num" aria-hidden="true">02</span><div><h2>제타 대화방에서 장면 열기</h2></div></div>
  <div class="split">
   <div class="copy">
    <ol>
-    <li>장면 설정의 <strong>제타 이미지 제작 열기</strong>를 눌러 주세요. 제타 제작 화면이 새 탭으로 열려요.</li>
-    <li>처음이라면 <strong>플롯 제작</strong>을 누르고, 작성 중인 플롯이 있다면 <strong>미발행</strong> 목록에서 열어 주세요. 제작 유의사항이 나오면 내용을 확인한 뒤, 편집 화면의 <strong>캐릭터 이미지 → 이미지 생성하기</strong>를 눌러 주세요.</li>
-    <li><strong>이미지 프롬프트</strong>에 원하는 헤어스타일, 옷, 자세를 적고 그림체를 고르세요. 제타 화면에서 비용과 생성할 장수를 확인한 뒤 <strong>생성하기</strong>를 눌러 주세요.</li>
-    <li>마음에 드는 결과를 연 다음 <strong>다운로드(↓)</strong>를 눌러 주세요. 플롯을 발행하기 전에 이미지 파일을 받을 수 있어요.</li>
+    <li>확장을 설치한 Chrome 프로필에서 <a href="https://zeta-ai.io/ko">제타 웹</a>에 로그인하고, 이미지를 쓰고 싶은 캐릭터의 <strong>대화방</strong>을 열어 주세요.</li>
+    <li>왼쪽 아래 <strong>✧ 터치 장면</strong>을 눌러 주세요. 버튼이 안 보이면 제타 대화방을 새로고침해 보세요.</li>
+    <li>장면 오른쪽 위 <strong>장면 설정</strong>을 열어 주세요. <strong>등록할 캐릭터</strong>의 이름을 확인하고, 방에 여러 캐릭터가 있으면 목록에서 원하는 대상을 선택해 주세요.</li>
    </ol>
-   <p class="guide-next"><a href="#register">다음 · 만든 이미지를 캐릭터에 등록하기 ↓</a></p>
   </div>
-  <aside class="image-tip" aria-label="이미지 생성과 다운로드 팁">
-   <h3>전신 구도를 요청하는 예시</h3>
-   <pre><code>one character, full body, head to toe, facing forward, face clearly visible, simple background</code></pre>
-   <p>원하는 머리·옷·표정을 덧붙이고, 다운로드하기 전에 얼굴과 발끝이 모두 보이는 결과인지 확인해 주세요.</p>
-   <h3>이미 만든 이미지를 다시 받으려면</h3>
-   <p><strong>이미지 생성하기 → 생성 기록</strong>에서 이미지를 열고 <strong>다운로드(↓)</strong>를 눌러 주세요. Chrome 다운로드 기록에서 저장된 파일 이름을 확인할 수 있어요.</p>
-  </aside>
+  <div class="capture-stack">
+<figure class="guide-capture compact">
+ <img src="images/user-guide/zeta-room-launch.jpg" alt="제타 대화방의 터치 장면 버튼" width="344" height="142" loading="lazy">
+ <figcaption><span>제타 대화방 왼쪽 아래의 <strong>✧ 터치 장면</strong></span><button class="capture-zoom" type="button" data-zoom="zeta-room-launch" aria-label="제타 대화방의 터치 장면 버튼 확대">크게 보기 ↗</button></figcaption>
+</figure>
+<figure class="guide-capture">
+ <img src="images/user-guide/scene-settings.jpg" alt="확장 장면 설정에 표시된 등록할 캐릭터와 제타 이미지 제작 열기 버튼" width="404" height="462" loading="lazy">
+ <figcaption><span>오른쪽 위 <strong>장면 설정</strong>에서 대상을 확인해요. 확장 예시 대화 화면입니다.</span><button class="capture-zoom" type="button" data-zoom="scene-settings" aria-label="확장 장면 설정에 표시된 등록할 캐릭터와 제타 이미지 제작 열기 버튼 확대">크게 보기 ↗</button></figcaption>
+</figure>
+  </div>
  </div>
+ <p class="guide-next"><a href="#images">다음 · 제타 제작 화면 열기 ↓</a></p>
+</section>
+
+<section id="images" class="step">
+ <div class="step-head"><span class="step-num" aria-hidden="true">03</span><div><h2>제타 제작 화면 열기</h2><p>장면 탭을 열어 둔 채 새 탭에서 이미지 제작을 시작해요.</p></div></div>
+ <div class="split">
+  <div class="copy">
+   <ol>
+    <li>장면 설정의 <strong>제타 이미지 제작 열기</strong>를 눌러 주세요.</li>
+    <li>새로 열린 제타 탭에서 <strong>플롯 제작</strong>을 눌러 주세요. 작성 중인 플롯이 있다면 <strong>미발행</strong> 목록에서 열 수 있어요.</li>
+    <li>플롯 편집 화면에서 <strong>캐릭터 이미지 → 이미지 생성하기</strong>를 눌러 주세요.</li>
+   </ol>
+   <p>제타에서 이미 만든 파일이 기기에 있다면 <a href="#register">이미지 등록 단계</a>로 바로 갈 수 있어요.</p>
+  </div>
+  <div class="capture-stack">
+<figure class="guide-capture compact">
+ <img src="images/user-guide/zeta-create-plot.jpg" alt="제타 제작 화면의 플롯 제작 버튼" width="720" height="235" loading="lazy">
+ <figcaption><span>처음이라면 제타 제작 화면의 <strong>플롯 제작</strong>을 눌러요.</span><button class="capture-zoom" type="button" data-zoom="zeta-create-plot" aria-label="제타 제작 화면의 플롯 제작 버튼 확대">크게 보기 ↗</button></figcaption>
+</figure>
+<figure class="guide-capture">
+ <div class="shot"><img src="images/user-guide/zeta-image-menu.jpg" alt="제타 캐릭터 이미지 메뉴의 이미지 생성하기 항목" width="959" height="602" loading="lazy"><span class="capture-focus" aria-hidden="true" style="left:2.8%;top:54%;width:94%;height:18%"></span></div>
+ <figcaption><span><strong>캐릭터 이미지</strong>에서 <strong>이미지 생성하기</strong>를 선택해요.</span><button class="capture-zoom" type="button" data-zoom="zeta-image-menu" aria-label="제타 캐릭터 이미지 메뉴의 이미지 생성하기 항목 확대">크게 보기 ↗</button></figcaption>
+</figure>
+  </div>
+ </div>
+ <p class="guide-next"><a href="#generate">다음 · 이미지 생성하기 ↓</a></p>
+</section>
+
+<section id="generate" class="step">
+ <div class="step-head"><span class="step-num" aria-hidden="true">04</span><div><h2>제타에서 이미지 생성하기</h2></div></div>
+ <div class="split">
+  <div class="copy">
+   <ol>
+    <li><strong>이미지 프롬프트</strong>에 원하는 머리, 옷, 자세를 적어 주세요.</li>
+    <li><strong>그림체</strong>와 장수를 고르고, 제타 화면의 비용 안내를 확인한 뒤 <strong>생성하기</strong>를 눌러 주세요.</li>
+    <li>장면에서 전신을 쓰려면 결과에서 얼굴과 발끝이 모두 보이는지 확인해 주세요.</li>
+   </ol>
+   <aside class="image-tip" aria-label="전신 이미지 프롬프트 예시">
+    <h3>전신 구도 프롬프트 예시</h3>
+    <pre><code>one character, full body, head to toe, facing forward, face clearly visible, simple background</code></pre>
+    <p>이 문구에 원하는 헤어스타일과 옷, 표정을 덧붙여 보세요.</p>
+   </aside>
+  </div>
+<figure class="guide-capture">
+ <img src="images/user-guide/zeta-image-generator.jpg" alt="제타 이미지 생성 화면의 프롬프트 입력란, 그림체, 하단 생성하기 버튼" width="1440" height="1380" loading="lazy">
+ <figcaption><span>프롬프트를 입력하고 그림체를 고른 뒤 하단의 <strong>생성하기</strong>를 눌러요.</span><button class="capture-zoom" type="button" data-zoom="zeta-image-generator" aria-label="제타 이미지 생성 화면의 프롬프트 입력란, 그림체, 하단 생성하기 버튼 확대">크게 보기 ↗</button></figcaption>
+</figure>
+ </div>
+ <p class="guide-next"><a href="#download">다음 · 생성한 파일 다운로드 ↓</a></p>
+</section>
+
+<section id="download" class="step">
+ <div class="step-head"><span class="step-num" aria-hidden="true">05</span><div><h2>생성한 이미지 다운로드하기</h2></div></div>
+ <div class="split">
+  <div class="copy">
+   <ol>
+    <li>마음에 드는 결과를 열고 오른쪽 위 <strong>다운로드(↓)</strong>를 눌러 주세요. 플롯을 발행하기 전에 받을 수 있어요.</li>
+    <li>Chrome 다운로드 목록에서 저장된 파일 이름을 확인하고, 원래 <strong>제타 대화방 탭</strong>으로 돌아가 주세요.</li>
+   </ol>
+   <details><summary>이미 만든 이미지를 다시 받는 방법</summary><p><strong>이미지 생성하기 → 생성 기록</strong>에서 이미지를 연 뒤 오른쪽 위 <strong>다운로드(↓)</strong>를 눌러 주세요.</p></details>
+  </div>
+<figure class="guide-capture compact">
+ <div class="shot"><img src="images/user-guide/zeta-image-download.jpg" alt="제타 생성 결과 화면 오른쪽 위에 있는 아래 화살표 다운로드 버튼과 휴지통 버튼" width="420" height="111" loading="lazy"><span class="capture-focus" aria-hidden="true" style="left:58%;top:24%;width:18%;height:64%"></span></div>
+ <figcaption><span>오른쪽 위의 <strong>아래 화살표</strong>가 다운로드 버튼이에요.</span><button class="capture-zoom" type="button" data-zoom="zeta-image-download" aria-label="제타 생성 결과 화면 오른쪽 위에 있는 아래 화살표 다운로드 버튼과 휴지통 버튼 확대">크게 보기 ↗</button></figcaption>
+</figure>
+ </div>
+ <p class="guide-next"><a href="#register">다음 · 원래 장면에서 이미지 등록 ↓</a></p>
 </section>
 
 <section id="register" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">04</span><div><h2>만든 이미지를 캐릭터에 등록하기</h2></div></div>
- <div class="copy beginner-steps">
-  <ol>
-   <li>원래 <strong>제타 대화방 탭</strong>으로 돌아와 장면 설정의 <strong>등록할 캐릭터</strong>를 다시 확인해 주세요.</li>
-   <li><strong>기본 이미지</strong>의 <strong>파일 선택</strong>을 눌러 다운로드한 이미지를 골라 주세요. PNG·JPEG·WebP를 지원하며 한 장당 10MB, 1,600만 픽셀 이하예요.</li>
-   <li><strong>선택한 이미지 등록·사용</strong>을 눌러 주세요. 장면에 새 이미지가 표시되고 <strong>이 캐릭터의 장면 이미지로 저장했어요</strong>가 나오면 등록된 상태예요.</li>
-  </ol>
-  <p class="notice">같은 Chrome 프로필에서 장면을 다시 열면 등록한 이미지가 복원돼요. 얼굴 분석이 끝나고 <strong>터치할 수 있어요</strong>가 보이면 손길을 건넬 수 있어요.</p>
-  <details><summary>미소·눈 감기 이미지도 쓰고 싶어요</summary><p><strong>미소·눈 감기 이미지도 추가하기</strong>를 펼치고, 같은 캐릭터의 눈 감은 미소 파일을 기본 이미지와 함께 선택해 등록해 주세요. 얼굴 방향과 구도가 비슷해야 정렬이 잘 돼요.</p></details>
-  <details><summary>등록한 이미지를 지우거나 옮기고 싶어요</summary><p><strong>등록 지우고 프로필로 돌아가기</strong>를 누르면 선택한 캐릭터의 프로필 사진으로 돌아가요. 사진을 다른 설치로 옮기려면 <strong>저장한 외형 백업·가져오기</strong>를 이용해 주세요.</p></details>
-  <details><summary>이미지 제작 전에 조작부터 연습하고 싶어요</summary><p><strong>공통 데모 외형으로 조작 연습하기</strong>를 펼치면 미리 준비된 은발 외형으로 터치를 체험할 수 있어요.</p></details>
-  <p class="guide-next"><a href="#touch">다음 · 등록한 이미지에서 손길 건네기 ↓</a></p>
+ <div class="step-head"><span class="step-num" aria-hidden="true">06</span><div><h2>원래 장면에서 이미지 등록하기</h2></div></div>
+ <div class="split">
+  <div class="copy">
+   <ol>
+    <li>원래 장면의 <strong>장면 설정</strong>에서 <strong>등록할 캐릭터</strong>를 다시 확인해 주세요.</li>
+    <li><strong>기본 이미지</strong>의 <strong>파일 선택</strong>을 눌러 내려받은 이미지를 골라 주세요. PNG·JPEG·WebP를 지원하며 한 장당 10MB, 1,600만 픽셀 이하예요.</li>
+    <li><strong>선택한 이미지 등록·사용</strong>을 눌러 주세요. <strong>이 캐릭터의 장면 이미지로 저장했어요</strong>가 나오면 등록된 상태예요.</li>
+   </ol>
+   <p class="notice">같은 Chrome 프로필에서 장면을 다시 열면 등록한 이미지가 복원돼요. 얼굴 분석이 끝나고 <strong>터치할 수 있어요</strong>가 보이면 손길을 건넬 수 있어요.</p>
+   <details><summary>미소·눈 감기 이미지도 쓰고 싶어요</summary><p><strong>미소·눈 감기 이미지도 추가하기</strong>를 펼치고, 같은 캐릭터의 눈 감은 미소 파일을 기본 이미지와 함께 선택해 등록해 주세요. 얼굴 방향과 구도가 비슷해야 정렬이 잘 돼요.</p></details>
+   <details><summary>등록한 이미지를 지우거나 옮기고 싶어요</summary><p><strong>등록 지우고 프로필로 돌아가기</strong>를 누르면 선택한 캐릭터의 프로필 사진으로 돌아가요. 사진을 다른 설치로 옮기려면 <strong>저장한 외형 백업·가져오기</strong>를 이용해 주세요.</p></details>
+   <details><summary>이미지 제작 전에 조작부터 연습하고 싶어요</summary><p><strong>공통 데모 외형으로 조작 연습하기</strong>를 펼치면 미리 준비된 은발 외형으로 터치를 체험할 수 있어요.</p></details>
+  </div>
+<figure class="guide-capture">
+ <img src="images/user-guide/register-image.jpg" alt="확장 설정의 파일 선택, 선택한 이미지 등록·사용 버튼, 캐릭터 저장 완료 안내" width="388" height="454" loading="lazy">
+ <figcaption><span><strong>파일 선택 → 등록·사용 → 저장 완료</strong> 순서예요. 확장 예시 파일을 사용한 화면입니다.</span><button class="capture-zoom" type="button" data-zoom="register-image" aria-label="확장 설정의 파일 선택, 선택한 이미지 등록·사용 버튼, 캐릭터 저장 완료 안내 확대">크게 보기 ↗</button></figcaption>
+</figure>
  </div>
+ <p class="guide-next"><a href="#touch">다음 · 등록한 이미지에서 손길 건네기 ↓</a></p>
 </section>
 
-<section id="touch" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">05</span><div><h2>괜히 볼을 살짝 당겨 보고 싶을 때</h2><p><strong>손길 건네기 → 볼 살짝 당기기</strong>를 선택하세요.</p></div></div>
+<section id="touch" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">07</span><div><h2>괜히 볼을 살짝 당겨 보고 싶을 때</h2><p><strong>손길 건네기 → 볼 살짝 당기기</strong>를 선택하세요.</p></div></div>
 <div class="split narrow"><div class="copy"><ol><li>양쪽 볼에 표시된 <strong>흰 원 위에서 마우스를 누르세요.</strong></li><li>누른 채 옆으로 <strong>조금 끌었다가 손을 놓으세요.</strong></li><li>얼굴이 돌아오고, 대화에 이어갈 <strong>행동 문장이 준비됩니다.</strong></li></ol><ul class="legend" data-legend="touch"></ul><p class="notice"><strong>터치만으로는 보내지 않아요.</strong> 행동은 초안으로 준비됩니다. 전송은 다음 단계에서 직접 합니다.</p><p class="hint">짧게 클릭만 하면 행동이 준비되지 않을 수 있어요. 트랙패드도 누른 채 드래그하세요. 두 손가락 스크롤과는 달라요.</p><p class="hint">다른 동작은 같은 메뉴에서 고르세요. 머리는 천천히 쓸고, 간지럽히기는 턱 아래에서 짧게 좌우로 움직입니다. 표시되는 안내와 조작 위치를 먼저 확인해 주세요.</p></div>
 <figure data-figure="touch"><div class="shot"><button class="zoom" data-zoom="touch" aria-label="볼 조작 화면 확대">원본 확대 ↗</button><svg viewBox="900 175 1300 1260" role="group" aria-label="볼 조작 위치와 당기기 방향"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#efd1a5" stroke-width="1.5"/></marker></defs><image href="images/user-guide/touch.jpg" width="2346" height="1984"/><rect class="highlight" x="1513" y="1156" width="320" height="78" rx="14"/><path class="gesture-arrow" d="M1080 505 L980 505" marker-end="url(#arrow)"/><g data-marks="touch"></g></svg></div><figcaption data-caption="touch" aria-live="polite"></figcaption></figure></div></section>
 
-<section id="send" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">06</span><div><h2>손길 다음엔, 당신의 한마디</h2><p>아래 <strong>대답하기 ↗</strong>를 누르면 준비한 행동을 확인하고 편집할 수 있어요.</p></div></div>
+<section id="send" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">08</span><div><h2>손길 다음엔, 당신의 한마디</h2><p>아래 <strong>대답하기 ↗</strong>를 누르면 준비한 행동을 확인하고 편집할 수 있어요.</p></div></div>
 <figure data-figure="compose"><div class="shot"><button class="zoom" data-zoom="compose" aria-label="대답 입력과 전송 화면 확대">원본 확대 ↗</button><svg viewBox="165 1470 2015 430" role="group" aria-label="준비한 행동, 내 대사와 전송 버튼"><image href="images/user-guide/compose.jpg" width="2346" height="1984"/><rect class="highlight" x="1902" y="1779" width="224" height="90" rx="45"/><g data-marks="compose"></g></svg></div><figcaption data-caption="compose" aria-live="polite"></figcaption></figure>
 <ul class="legend" data-legend="compose"></ul><p class="notice"><strong>내용이 맞을 때만 제타에 전송 ↗을 누르세요.</strong> 답변은 제타가 생성하고, 새 답변이 오면 장면에서 이어 읽습니다. 전송 결과가 불분명하면 원래 대화 기록을 먼저 확인하세요.</p><div class="flow-card"><strong>원래 방으로 돌아가려면</strong><p>오른쪽 위 <strong>제타로 돌아가기 ↗</strong>를 누르세요. 준비한 행동이 원래 제타 입력창에 초안으로 남을 수 있으니 확인해 주세요.</p></div></section>
 
@@ -118,16 +195,10 @@ npm run build</code></pre>
 
 <section id="help" class="step"><div class="step-head"><span class="step-num">?</span><div><h2>막히면 여기부터 확인하세요</h2></div></div><details><summary>✧ 터치 장면 버튼이 안 보여요</summary><p>확장을 설치한 Chrome 프로필과 같은지 확인하세요. 제타 홈페이지가 아니라 실제 대화방을 연 뒤 새로고침해 주세요. 설치·업데이트 방법은 <a href="#install">설치 안내</a>에 있어요.</p></details><details><summary>전신 대신 네모난 프로필 사진이 보여요</summary><p>장면 설정의 제타 이미지 제작 열기에서 원하는 외형을 생성·다운로드한 뒤 기본 이미지에 등록하세요. 등록할 캐릭터 이름도 확인해 주세요.</p></details><details><summary>이미지는 보이는데 터치가 안 돼요</summary><p>이미지 분석 완료 안내를 기다려 주세요. 얼굴 검출 실패라면 얼굴이 더 크고 선명하게 보이는 한 사람의 사진으로 바꿔 주세요.</p></details><details><summary>미소나 눈 감기가 안 나와요</summary><p>기본·미소 파일 두 장을 등록했는지, 지문 반응이 켜졌는지 확인하세요. 모든 서술을 해석하지는 않으며 지원하는 명확한 지문에서만 반응해요.</p></details><details><summary>재열기 후 다시 등록하라고 나와요</summary><p>저장 완료 안내를 확인해 주세요. 다른 Chrome 프로필이거나 캐릭터 이름·프로필 이미지 주소가 바뀌면 다시 등록해야 할 수 있어요.</p></details><details><summary>입력 충돌 또는 전송 확인 실패가 나왔어요</summary><p>내 문장을 먼저 복사해 보관하고, 원래 제타의 입력창과 대화 기록을 확인하세요. 확인 전에는 전송 버튼을 다시 누르지 마세요.</p></details></section>
 </main>
-<footer><div class="wrap">이미지 제작·등록 안내는 2026-12-14 UI에 맞췄습니다. 나머지 캡처는 2026-12-13 실제 제타 웹에서 촬영한 이전 버전으로, 로고·일부 설정 버튼은 현재와 다를 수 있어요. 개인 대화는 촬영할 때 숨겼고, 입력란에는 제작한 예시를 넣었습니다. 숫자·화살표는 안내 표시입니다. 촬영 중 메시지는 전송하지 않았습니다.<p>얼굴 분석·연출에는 별도 유료 AI API 키가 필요하지 않아요. 제타의 이미지 생성·서비스 이용 비용과 제한은 제타의 제공 조건을 따릅니다.</p><div class="links"><a href="USER_GUIDE.md">글로 읽는 사용법</a><a href="#install">설치·실행 안내</a><a href="#intro">처음으로 ↑</a></div></div></footer>
+<footer><div class="wrap">제작·다운로드 화면은 2026-12-14 실제 제타 화면에서 버튼 영역을 잘라 담았어요. 장면 설정과 이미지 등록은 공개 예시 대화로 촬영했어요. 손길·대답 화면은 이전 버전의 캡처라 로고가 다를 수 있어요.<p>얼굴 분석·연출에는 별도 유료 AI API 키가 필요하지 않아요. 제타의 이미지 생성·서비스 이용 비용과 제한은 제타의 제공 조건을 따릅니다.</p><div class="links"><a href="USER_GUIDE.md">글로 읽는 사용법</a><a href="#install">설치·실행 안내</a><a href="#intro">처음으로 ↑</a></div></div></footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-head"><strong id="lightbox-title">원본 캡처</strong><button id="close-lightbox" type="button">닫기 · Esc</button></div><img id="lightbox-image" alt=""></dialog>
 <script>
 const groups={
- overview:[
-  [1,1935,138,'장면 설정','등록할 캐릭터를 확인하고 제타 이미지 제작 화면을 열어요. 생성한 파일을 돌아와 등록할 수 있어요.'],
-  [2,1835,1760,'손길 건네기','직접 해볼 동작을 선택해요. 동작을 고르면 캐릭터의 조작 위치가 표시됩니다.'],
-  [3,2024,1760,'대답하기','준비한 행동을 확인하고, 내 말을 덧붙이는 입력창을 열어요.'],
-  [4,2185,138,'제타로 돌아가기','장면을 닫고 같은 제타 대화방으로 돌아갑니다.']
- ],
  touch:[
   [1,1870,1195,'동작 선택','손길 건네기 메뉴에서 볼 살짝 당기기를 골라 주세요.'],
   [2,965,445,'누른 채 끌었다 놓기','볼의 흰 원 위에서 누른 채 옆으로 조금 끌고 손을 놓으세요. 얼굴이 돌아오고 행동이 준비됩니다.']
@@ -149,7 +220,7 @@ for(const [group,items]of Object.entries(groups)){
  const target=document.querySelector('[data-marks="'+group+'"]'),legend=document.querySelector('[data-legend="'+group+'"]');
  for(const [index,item]of items.entries()){
   const [number,x,y,title]=item,mark=document.createElementNS(ns,'g');mark.classList.add('mark');mark.setAttribute('role','button');mark.setAttribute('tabindex','0');mark.setAttribute('aria-label',number+'. '+title);mark.dataset.group=group;mark.dataset.index=index;
-  const circle=document.createElementNS(ns,'circle');circle.setAttribute('cx',x);circle.setAttribute('cy',y);circle.setAttribute('r',group==='overview'?'44':group==='touch'?'36':group==='images'?'24':'30');const text=document.createElementNS(ns,'text');text.setAttribute('x',x);text.setAttribute('y',y);text.style.fontSize=group==='overview'?'38px':group==='touch'?'32px':group==='images'?'23px':'27px';text.textContent=number;mark.append(circle,text);target.append(mark);
+  const circle=document.createElementNS(ns,'circle');circle.setAttribute('cx',x);circle.setAttribute('cy',y);circle.setAttribute('r',group==='touch'?'36':'30');const text=document.createElementNS(ns,'text');text.setAttribute('x',x);text.setAttribute('y',y);text.style.fontSize=group==='touch'?'32px':'27px';text.textContent=number;mark.append(circle,text);target.append(mark);
   const li=document.createElement('li'),button=document.createElement('button'),badge=document.createElement('b');button.type='button';button.dataset.group=group;button.dataset.index=index;badge.textContent=number;button.append(badge,document.createTextNode(title));li.append(button);legend.append(li);
   for(const el of [mark,button])el.addEventListener('click',()=>select(group,index));
   mark.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();select(group,index);}});
