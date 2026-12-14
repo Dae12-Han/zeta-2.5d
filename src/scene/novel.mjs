@@ -1,8 +1,8 @@
 import {Timeline,TextReveal,paginateBeats} from './reading.mjs';
 export class NovelView {
- constructor({onChange,onSpeaker,onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
+ constructor({onChange,onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
-  this.base='';this.dirty=false;this.onChange=onChange;this.onSpeaker=onSpeaker;this.onRead=onRead;this.story=[];
+  this.base='';this.dirty=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
   this.onMode=onMode;this.onPrepared=onPrepared;
   this.root=document.querySelector('#novel');this.input=this.root.querySelector('textarea');
   this.line=this.root.querySelector('[data-line]');this.raf=0;this.pageSize=innerWidth<650?84:170;
@@ -31,7 +31,7 @@ export class NovelView {
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
  sync(context,reset=false){
   this.story=context.story||[];
-  if(reset){this.timeline.reset();this.chip.hidden=true;this.accept(context.draft);this.lastSpeaker='';this.waiting=null;this.compose(false);}
+  if(reset){this.timeline.reset();this.chip.hidden=true;this.accept(context.draft);this.waiting=null;this.compose(false);}
   this.latest=context.draft;
   if(!this.dirty)this.accept(context.draft);
   this.input.disabled=!context.editable;this.input.maxLength=context.maxLength;
@@ -79,6 +79,5 @@ export class NovelView {
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)this.reveal.finish();
   if(!this.raf)this.paint();
   else{this.line.textContent=this.reveal.tick(performance.now());this.updateCue();this.notifyRead();}
-  if(this.active&&b?.kind==='speech'&&b.speaker!==this.lastSpeaker){this.lastSpeaker=b.speaker;this.onSpeaker(b);}
  }
 }

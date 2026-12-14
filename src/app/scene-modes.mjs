@@ -6,7 +6,7 @@ import {EyeContactSession} from '../scene/eye-contact-session.mjs';
 import {EyeContactView} from '../scene/eye-contact-view.mjs';
 
 // Shared composition boundary used by the panel and its transition integration tests.
-export function mountSceneModes({root,novel,gestures,expression,portrait,prepare}){
+export function mountSceneModes({root,novel,gestures,expression,portrait,prepare,onModeChange=()=>{}}){
  let session,modeView,distanceView,eyeView;
  const present=(mode,state,view)=>{view?.render(state);if(state.phase==='idle')session?.complete(mode);};
  const interaction=new InteractionSession({show:state=>present('distance',state,distanceView),prepare:action=>prepare({action,mode:'distance'})});
@@ -15,7 +15,7 @@ export function mountSceneModes({root,novel,gestures,expression,portrait,prepare
   distance:{canCancel:()=>interaction.state.phase!=='preparing',cancel:()=>interaction.cancel(),reset:()=>interaction.reset()},
   'eye-contact':{canCancel:()=>eyeContact.state.phase!=='preparing',cancel:()=>eyeContact.cancel(),reset:()=>eyeContact.reset()},
   touch:{cancel:()=>{gestures.cancel();expression.cancel();}}
- },show:mode=>modeView?.render(mode)});
+ },show:mode=>{modeView?.render(mode);onModeChange(mode);}});
  modeView=new SceneModeView({session,focusCompose:()=>novel.input.focus()});modeView.render('reading');
  distanceView=new InteractionView({root,session:interaction,showDistance:value=>portrait.setDistance(value),onOpen:()=>session.enter('distance')});
  eyeView=new EyeContactView({root,session:eyeContact,showLook:value=>portrait.setLook(value),onOpen:()=>session.enter('eye-contact')});

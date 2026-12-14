@@ -14,6 +14,14 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode #novel-mode{font-size:10px;padding:5px 9px;margin-left:8px;background:#18172355;border-color:#fff3}
 .novel-mode #scene-settings{display:block;position:fixed;top:23px;right:175px;pointer-events:auto;border:0;background:transparent;color:#f8eed8a6;font-size:11px;padding:7px 10px}
 .novel-mode[data-scene=false] #scene-settings{right:22px}.novel-mode[data-scene=false] #novel-mode{display:none}.novel-mode[data-scene=true] #novel-mode{display:none}
+.novel-mode #reading-portrait{position:fixed;z-index:1;pointer-events:none}
+.novel-mode #reading-portrait img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 18px 25px #100d1640)}
+.novel-mode #reading-portrait[data-mode=photo]{outline:1px solid #fff2;outline-offset:5px}
+.novel-mode:is([data-reading-portrait=background],[data-reading-portrait=narration]) #touch-mount{visibility:hidden;pointer-events:none}
+.novel-mode:is([data-reading-portrait=background],[data-reading-portrait=narration]) [data-touch-target]{display:none}
+.novel-mode:is([data-reading-portrait=background],[data-reading-portrait=narration]) .scene-backdrop:before{display:none}
+.novel-mode[data-reading-portrait=narration]:not([data-composing=true]) .dialogue{border-color:transparent;background:transparent;box-shadow:none;backdrop-filter:none}
+.novel-mode[data-reading-portrait=narration]:not([data-composing=true]) .dialogue:before{display:none}
 .novel-mode .portrait-settings{display:none;position:fixed;right:24px;top:75px;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 125px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:22px;border:1px solid #e8d3b533;border-radius:14px;background:#25212eee;backdrop-filter:blur(24px);z-index:9;box-shadow:0 20px 60px #08091155}
 .novel-mode[data-settings-open=true] .portrait-settings{display:block}.novel-mode .portrait-settings>strong{display:block;font-size:13px;font-weight:500;color:#e6d2b6}
 .novel-mode .file{font-size:11px;color:#dacbb5}.novel-mode .file input{max-width:100%;font-size:11px}.novel-mode #connect{font-size:11px;padding:8px 12px}.novel-mode #portrait-status{color:#e7dac9;font-size:11px}

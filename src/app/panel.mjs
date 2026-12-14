@@ -3,7 +3,8 @@ import {GestureDemo} from '../touch/gestures.mjs';
 import {ZetaLink,targetedAction} from '../zeta/link.mjs';
 import {NovelView} from '../scene/novel.mjs';
 import {imageMetrics,portraitTexture,backdropPreview} from '../character/image-metrics.mjs';
-import {PortraitView} from '../character/portrait-view.mjs';
+import {PortraitView,ReadingPortraitView} from '../character/portrait-view.mjs';
+import {ReadingPortrait,readingCharacter} from '../scene/reading-portrait.mjs';
 import {expressionPack} from '../character/expression-pack.mjs';
 import {ExpressionTouch} from '../touch/expression-touch.mjs';
 import {NarrationSession} from '../scene/narration.mjs';
@@ -30,6 +31,8 @@ let connectionPaused=false,awaitingPreferredAvatar=false;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
 const appearanceStore=createAppearanceStore();
+const readingView=new ReadingPortraitView($('#reading-portrait'),$('[data-reading-target]'),$('#novel'));
+const readingPortrait=new ReadingPortrait({load:loadReadingPortrait,show:(...args)=>readingView.show(...args)});
 const appearance=new AppearanceSession({store:appearanceStore,present:presentAppearance,report:message=>{$('#appearance-status').textContent=message;}});
 mountAppearanceBackup({store:appearanceStore,refresh:()=>restoreAppearance()});
 const feedback=$('[data-story-reaction]');
@@ -39,15 +42,39 @@ const narration=new NarrationSession({present:cue=>{
  if(text){if(feedback.textContent!==text)feedback.textContent=text;feedback.hidden=false;}
  return applied;
 },clear:()=>{expression.clearNarration();feedback.hidden=true;}});
-const novel=new NovelView({onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onSpeaker:()=>{},onRead:frame=>{
+const novel=new NovelView({onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onRead:frame=>{
+ const targetVisible=updateReadingPortrait(frame.beat);
  const target=$('#character').selectedOptions[0]?.textContent||'',story=binding?.context.story||[];
  const participants=[...(binding?.context.avatars||[]).map(a=>a.name),...story.flatMap(b=>[b.actor,b.speaker])].filter(Boolean);
- narration.read({...frame,active:frame.active&&$('#narration-enabled').checked,roomKey:identity(binding),target,participants});
+ narration.read({...frame,active:frame.active&&targetVisible&&$('#narration-enabled').checked,roomKey:identity(binding),target,participants});
  interaction.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,enabled:$('#narration-enabled').checked,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
  eyeContact.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
 }});
-({session:sceneModes,interaction,eyeContact}=mountSceneModes({root:$('#novel'),novel,gestures,expression,portrait,prepare}));
+({session:sceneModes,interaction,eyeContact}=mountSceneModes({root:$('#novel'),novel,gestures,expression,portrait,prepare,onModeChange:mode=>updateReadingPortrait(novel.timeline.current,mode)}));
 const identity=b=>b?`${b.tabId}|${b.url}|${b.context.key}`:'';
+async function loadReadingPortrait(character){
+ let saved;
+ try{saved=await appearanceStore.get(appearanceKey(character));}catch{}
+ if(saved?.kind==='sample')return loadSafeImage('../../assets/characters/base.webp');
+ if(saved?.kind==='files'){
+  try{return await loadSafeImage(saved.base);}catch{}
+ }
+ return loadSafeImage(character.url);
+}
+function updateReadingPortrait(beat,mode=sceneModes?.mode){
+ if(!novel.active||(mode!=='reading'&&mode!=='compose')){
+  void readingPortrait.select({mode:'target'});
+  return true;
+ }
+ const character=readingCharacter(beat,binding?.context.avatars||[]);
+ if(character&&appearanceKey(character)===appearance.key){
+  void readingPortrait.select({mode:'target'});
+  return true;
+ }
+ const background=beat?.kind==='narration'&&!beat.actor;
+ void readingPortrait.select({room:identity(binding),character,mode:background?'narration':'background',pageId:beat?.id});
+ return false;
+}
 function say(message,error=false){$('#delivery').textContent=message;document.body.dataset.error=String(error);}
 function update(context){
  if(!preparing&&!submitting)gestures.draft.value=context.draft;
