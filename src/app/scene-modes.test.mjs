@@ -12,16 +12,16 @@ class Element extends EventTarget{
  set textContent(text){this.children=[text];}
  replaceChildren(...children){this.children=children;}
  append(...children){this.children=[...(this.children||[]),...children];}
- contains(child){return this.children?.includes(child)||false;}
+ contains(child){return (this.children||[]).some(node=>node===child||node?.contains?.(child));}
  get firstElementChild(){return this.children?.[0]||null;}
  setAttribute(key,value){this.attrs[key]=value;}
  focus(){document.focused=this;}
  getBoundingClientRect(){return {width:300,height:300};}
  setPointerCapture(id){this.capture=id;}hasPointerCapture(id){return this.capture===id;}
  releasePointerCapture(){this.capture=null;}
- querySelectorAll(){return [];}
+ querySelectorAll(tag){return (this.children||[]).flatMap(node=>node?.tagName===tag?[node]:node?.querySelectorAll?.(tag)||[]);}
 }
-function harness(t,prepare=async()=>true){
+function harness(t,prepare=async()=>true,onChoice=()=>{}){
  const previous=new Map(['document','window','innerWidth','matchMedia'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
  const elements=new Map(),get=selector=>{if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);};
  const root=get('#novel');root.querySelector=get;root.querySelectorAll=selector=>selector==='[data-eye-step]'?[get('step1'),get('step2'),get('step3')]:[get('[data-eye-away]'),get('[data-eye-return]')];
@@ -30,7 +30,7 @@ function harness(t,prepare=async()=>true){
  Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280,matchMedia:()=>({matches:true})});
  t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
  let mounted,touchCancelled=0,expressionCancelled=0;
- const novel=new NovelView({onChange:()=>{},onSpeaker:()=>{},onMode:mode=>mounted.session.enter(mode),onPrepared:()=>mounted.session.complete('touch')});
+ const novel=new NovelView({onChange:()=>{},onChoice,onMode:mode=>mounted.session.enter(mode),onPrepared:()=>mounted.session.complete('touch')});
  const portrait={look:0,setLook(value){this.look=value;}};
  mounted=mountSceneModes({root,novel,portrait,prepare,gestures:{cancel(){touchCancelled++;}},expression:{cancel(){expressionCancelled++;}}});
  const source={id:'beat',messageId:'reply',kind:'narration',actor:'하루',text:'그는 당신과 눈을 맞췄다.'};
@@ -62,8 +62,8 @@ test('novel action chip and successful send use the same transition owner withou
  f.emit('[data-action-chip]');assert.equal(f.session.mode,'compose');assert.equal(f.doc.focused,f.novel.input);
  f.novel.sent();assert.equal(f.doc.body.dataset.composing,'false');assert.equal(f.novel.input.value,'내가 쓴 대사');
 });
-test('the last scene offers styled choices and direct input in the player reply sheet',t=>{
- const f=harness(t),reply='*손을 흔든다.* 안녕.',draft='내가 적은 첫 줄';
+test('choice text sends directly while its pencil and direct input can return to the same list',t=>{
+ const requests=[],f=harness(t,undefined,request=>requests.push(request)),reply='*손을 흔든다.* 안녕.',draft='내가 적은 첫 줄';
  const choices=[{text:reply,parts:[{kind:'narration',text:'손을 흔든다.'},{kind:'speech',text:' 안녕.'}]},
   {text:'반가워.',parts:[{kind:'speech',text:'반가워.'}]}];
  const previous={id:'first',messageId:'response',kind:'speech',speaker:'하루',text:'첫 대사'};
@@ -80,9 +80,11 @@ test('the last scene offers styled choices and direct input in the player reply 
  assert.equal(sheet.hidden,false);
  assert.equal(delivery.hidden,true);
  const [first,second]=options.children;
- assert.equal(f.doc.focused,first);
- assert.equal(first.children[0].tagName,'em');
- assert.equal(second.textContent,'반가워.');
+ const [send,edit]=first.children;
+ assert.equal(f.doc.focused,send);
+ assert.equal(send.children[0].tagName,'em');
+ assert.equal(edit.attrs['aria-label'],'1번 선택지 수정');
+ assert.equal(second.firstElementChild.textContent,'반가워.');
  f.novel.sync({...context,choices:structuredClone(choices)});
  assert.equal(options.firstElementChild,first);
 
@@ -90,23 +92,41 @@ test('the last scene offers styled choices and direct input in the player reply 
  assert.equal(f.doc.focused,f.novel.input);
  assert.equal(sheet.hidden,true);
  assert.equal(delivery.hidden,false);
- assert.equal(f.novel.text,'');
  f.novel.input.value=draft;f.novel.input.dispatchEvent(new Event('input'));
- f.emit('#compose-close');f.emit('[data-next]');
- options.firstElementChild.dispatchEvent(new Event('click'));
- assert.equal(f.novel.text,draft+'\n'+reply);
+ f.emit('[data-choices-back]');
+ assert.equal(f.doc.focused,f.get('[data-direct-reply]'));
+ assert.equal(sheet.hidden,false);
+ edit.dispatchEvent(new Event('click'));
+ assert.equal(f.novel.text,reply);
  assert.equal(f.doc.focused,f.novel.input);
+ assert.equal(sheet.hidden,true);
+ assert.equal(f.get('[data-choices-back]').hidden,false);
+ f.novel.input.value='고친 선택지';f.novel.input.dispatchEvent(new Event('input'));
  f.novel.sync(context);
- assert.equal(f.novel.text,draft+'\n'+reply);
+ assert.equal(f.novel.text,'고친 선택지');
+ f.emit('[data-choices-back]');
+ assert.equal(f.novel.text,draft);
+ assert.equal(f.doc.focused,edit);
+ assert.equal(options.firstElementChild,first);
+ assert.deepEqual(requests,[]);
+ f.novel.setChoiceControlsDisabled(true);
+ assert.equal(send.disabled,true);assert.equal(edit.disabled,true);
+ send.dispatchEvent(new Event('click'));
+ assert.deepEqual(requests,[]);
+ f.novel.setChoiceControlsDisabled(false);
+ send.dispatchEvent(new Event('click'));
+ assert.deepEqual(requests,[{text:reply,index:0,turnId:'response'}]);
+ assert.equal(f.novel.text,draft);
+ assert.equal(sheet.hidden,false);
 });
 
 test('old suggestions are removed when the room or current turn changes',t=>{
- const f=harness(t),old={id:'old',messageId:'old',kind:'speech',speaker:'하루',text:'마지막 대사'};
+ const requests=[],f=harness(t,undefined,request=>requests.push(request)),old={id:'old',messageId:'old',kind:'speech',speaker:'하루',text:'마지막 대사'};
  const suggestions=text=>[{text,parts:[{kind:'speech',text}]}];
  const context={story:[old],draft:'',maxLength:5000,editable:false,directEntry:true,choices:suggestions('이전 답장')};
  const options=f.get('[data-reply-options]');
  f.novel.sync(context);f.emit('[data-next]');
- const obsolete=options.firstElementChild;
+ const [obsolete,obsoleteEdit]=options.firstElementChild.children;
  const last={...old,id:'new',messageId:'new',text:'새 대사'};
  f.novel.sync({...context,story:[old,last],choices:suggestions('새 답장')});
  assert.equal(f.session.mode,'reading');
@@ -114,8 +134,10 @@ test('old suggestions are removed when the room or current turn changes',t=>{
  f.novel.sync({...context,story:[last],choices:suggestions('다른 방 답장')},true);
  f.emit('[data-next]');
  obsolete.dispatchEvent(new Event('click'));
+ obsoleteEdit.dispatchEvent(new Event('click'));
+ assert.deepEqual(requests,[]);
  assert.equal(f.novel.text,'');
- assert.equal(options.firstElementChild.textContent,'다른 방 답장');
+ assert.equal(options.firstElementChild.firstElementChild.textContent,'다른 방 답장');
  f.novel.sync({...context,story:[last],editable:true,directEntry:false,choices:[]});
  assert.equal(f.get('[data-reply-choices]').hidden,true);
  assert.equal(f.doc.focused,f.novel.input);
@@ -130,10 +152,15 @@ test('entering the reply while native suggestions are loading still offers them 
  assert.equal(f.doc.focused,f.get('[data-direct-reply]'));
  f.novel.sync({...context,choices:[choice]});
  assert.equal(sheet.hidden,false);assert.equal(status.hidden,true);
- assert.equal(f.get('[data-reply-options]').firstElementChild.textContent,choice.text);
+ assert.equal(f.get('[data-reply-options]').firstElementChild.firstElementChild.textContent,choice.text);
  assert.equal(f.doc.focused,f.get('[data-direct-reply]'));
- f.emit('[data-direct-reply]');f.novel.sync(context);f.novel.sync({...context,choices:[choice]});
+ f.emit('[data-direct-reply]');f.novel.sync(context);
+ const current={text:'새로 준비된 선택지',parts:[{kind:'speech',text:'새로 준비된 선택지'}]};
+ f.novel.sync({...context,choices:[current]});
  assert.equal(sheet.hidden,true);assert.equal(f.doc.focused,f.novel.input);
+ f.emit('[data-choices-back]');
+ assert.equal(sheet.hidden,false);
+ assert.equal(f.get('[data-reply-options]').firstElementChild.firstElementChild.textContent,current.text);
 });
 test('preparing eye contact rejects UI switches and touch input before cancelling or changing focus',async t=>{
  let resolve;const f=harness(t,()=>new Promise(done=>{resolve=done;}));
@@ -345,7 +372,7 @@ test('panel keeps the player portrait through stage and send with incomplete pro
  f.emit('[data-next]');
  let onSend,shown,stagedPortrait;
  const env=vm.createContext({
-  binding:{context},connectionPaused:false,uncertain:null,submitting:false,preparing:false,epoch:0,pendingId:null,
+  binding:{context},connectionPaused:false,uncertain:null,uncertainChoiceTurn:null,submitting:false,syncing:null,preparing:false,epoch:0,pendingId:null,
   novel:f.novel,sceneModes:f.session,crypto:{randomUUID:()=> 'send-id'},gestures:{draft:{}},
   isFixture:false,say(){},update(){},identity:()=> 'room',
   $:()=>({addEventListener(type,handler){assert.equal(type,'click');onSend=handler;}}),
@@ -358,7 +385,7 @@ test('panel keeps the player portrait through stage and send with incomplete pro
  });
  const panel=readFileSync(new URL('./panel.mjs',import.meta.url),'utf8');
  for(const [start,end]of [['function updateReadingPortrait(','function say('],
-  ["$('#send').addEventListener('click'","$('#connect').addEventListener"]]){
+  ['async function submitReply(',"$('#connect').addEventListener"]]){
   const from=panel.indexOf(start),to=panel.indexOf(end,from);
   vm.runInContext(panel.slice(from,to),env);
  }

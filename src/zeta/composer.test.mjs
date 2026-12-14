@@ -38,6 +38,7 @@ function choiceFixture(t){
  globalThis.ZetaStory=storyAPI;
  t.after(()=>{if(originalStory===undefined)delete globalThis.ZetaStory;else globalThis.ZetaStory=originalStory;});
  let directClicks=0,backClicks=0,choiceMode=true,controlsLoading=false;
+ const buttons=[];
  const words=textContent=>({nodeType:3,textContent});
  const element=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});
  const direct={textContent:'직접 입력',getClientRects:()=>[{}],click(){directClicks++;choiceMode=false;}};
@@ -45,6 +46,7 @@ function choiceFixture(t){
  const card=(children,visible=true)=>{
   const choice={getClientRects:()=>visible?[{}]:[],querySelector:selector=>selector==='.chat'?element('DIV',...children):null,
    click(){assert.fail('a native choice can send immediately');}};
+  buttons.push(choice);
   return {parentElement:{querySelector:selector=>selector.startsWith(':scope > button')?choice:null}};
  };
  const cards=[card([element('P',element('EM',words('고개를 끄덕인다.')),words(' 안녕.')),element('P',words('천천히 이야기해.'))]),
@@ -57,7 +59,7 @@ function choiceFixture(t){
   if(selector==='[aria-label="Chat messages"]')return {querySelectorAll:()=>[]};
   return null;
  };
- return {...f,direct,back,clearCards:()=>{cards.length=0;},showChoices:()=>{choiceMode=true;},
+ return {...f,direct,back,buttons,clearCards:()=>{cards.length=0;},showChoices:()=>{choiceMode=true;},
   setControlsLoading:loading=>{controlsLoading=loading;},directClicks:()=>directClicks,backClicks:()=>backClicks};
 }
 test('a choice-only chat connects and preserves action emphasis, paragraphs and display order',t=>{
@@ -77,6 +79,48 @@ test('an explicit send can stage a choice through direct input and return to nat
  assert.equal(draft,text);assert.equal(directEntry,false);assert.equal(f.directClicks(),1);assert.equal(f.clicks(),0);
  const reply=await f.adapter.send({key:'room-a',text,id:'choice'});
  assert.equal(f.clicks(),1);assert.equal(reply.directEntry,true);assert.equal(f.backClicks(),1);
+});
+test('one native choice click sends the current suggestion without opening or overwriting direct input',async t=>{
+ const f=choiceFixture(t);
+ const story=[{messageId:'message-turn',kind:'speech'}];
+ globalThis.ZetaStory={...storyAPI,readStory:()=>story};
+ const [first,second]=f.adapter.context().choices;
+ const request={key:'room-a',text:second.text,index:1,turnId:'message-turn'};
+ f.input.value='원래 제타 입력창에 남아 있던 글';
+ let clicks=0;
+ f.buttons[1].click=()=>{
+  clicks++;
+  queueMicrotask(()=>{
+   story.push({messageId:'message-sent',kind:'user'});
+   f.setControlsLoading(true);
+  });
+ };
+ await assert.rejects(f.adapter.sendChoice({...request,text:first.text}),{code:'choices_changed'});
+ await assert.rejects(f.adapter.sendChoice({...request,turnId:'previous-turn'}),{code:'choices_changed'});
+ await assert.rejects(f.adapter.sendChoice({...request,key:'room-b'}),{code:'room_changed'});
+ f.doc.visibilityState='hidden';
+ await assert.rejects(f.adapter.sendChoice(request),{code:'inactive_tab'});
+ f.doc.visibilityState='visible';
+ assert.equal(clicks,0);
+ const pending=f.adapter.sendChoice(request);
+ await assert.rejects(f.adapter.sendChoice(request),{code:'busy'});
+ const next=await pending;
+ assert.equal(next.story.at(-1).messageId,'message-sent');
+ assert.equal(clicks,1);
+ assert.equal(f.directClicks(),0);
+ assert.equal(f.events(),0);
+ assert.equal(f.input.value,'원래 제타 입력창에 남아 있던 글');
+});
+test('an unconfirmed native choice cannot be clicked again on the same turn',async t=>{
+ const f=choiceFixture(t);
+ globalThis.ZetaStory={...storyAPI,readStory:()=>[{messageId:'message-turn',kind:'speech'}]};
+ const request={key:'room-a',text:'반가워.',index:1,turnId:'message-turn'};
+ let clicks=0;
+ f.buttons[1].click=()=>{clicks++;};
+ await assert.rejects(f.adapter.sendChoice(request),{code:'send_unconfirmed'});
+ await assert.rejects(f.adapter.sendChoice(request),{code:'busy'});
+ assert.equal(clicks,1);
+ assert.equal(f.directClicks(),0);
 });
 test('direct entry preserves a native draft and stops when the room changes while opening it',async t=>{
  const f=choiceFixture(t),request={key:'room-a',text:'선택한 답장',expected:'',id:'choice'};

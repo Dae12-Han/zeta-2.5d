@@ -78,7 +78,7 @@ function makePanel({initiallyConnected=true}={}) {
  });
  const novel = Object.assign(Object.create(NovelView.prototype), {
   input: {value: ''}, replySpeaker: {}, root: {dataset: {}}, chip: {hidden: true}, timeline: {reset() {}, update() {}},
-  compose() {}, render() {}, renderConflict() {}
+  compose() {}, render() {}, renderConflict() {}, setChoiceControlsDisabled() {}
  });
  Object.defineProperty(novel,'active',{value:true});
  const sceneModes = new SceneModeSession({participants: {}});
@@ -86,7 +86,7 @@ function makePanel({initiallyConnected=true}={}) {
   Option, link, appearance, appearanceKey, novel, sceneModes, isFixture: false,
   identity: binding => binding ? [binding.tabId, binding.url, binding.context.key].join('|') : '',
   $: id => controls.get(id), document: {body: {dataset: {}}},
-  binding: null, pendingId: null, uncertain: null, epoch: 0, characterRevision: 0, portraitEpoch: 0,
+  binding: null, pendingId: null, uncertain: null, uncertainChoiceTurn: null, epoch: 0, characterRevision: 0, portraitEpoch: 0,
   readingRevision: '', latestReplyId: '', syncing: false, preparing: false, submitting: false,
   connectionPaused: false, awaitingPreferredAvatar: false, say() {}, expression: {clear() {}},
   gestures: {setLoading() {}, draft: {}}
