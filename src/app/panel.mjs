@@ -26,7 +26,7 @@ root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧
 const gestures=new GestureDemo(root,()=>{},{onAction:prepare});gestures.setLoading();gestures.draft.readOnly=true;
 let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,syncing=false,preparing=false,submitting=false,uncertain=null;
 let readingRevision='',latestReplyId='',sceneModes=null,interaction=null,eyeContact=null;
-let connectionPaused=false;
+let connectionPaused=false,awaitingPreferredAvatar=false;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
 const appearanceStore=createAppearanceStore();
@@ -112,7 +112,8 @@ function restoreAppearance(){
 }
 function selectDefaultAvatar(select,context){
  select.value=context.preferredAvatar||'';
- if(!select.value)select.selectedIndex=select.options.length-1;
+ awaitingPreferredAvatar=!select.value;
+ if(awaitingPreferredAvatar)select.selectedIndex=select.options.length-1;
 }
 function pauseConnection(paused){
  if(connectionPaused===paused)return;
@@ -134,26 +135,27 @@ async function sync(){
   pauseConnection(false);
   if(isFixture&&!next.context.avatars.length)next.context.avatars=[{name:next.context.story.find(b=>b.kind==='speech')?.speaker||'유찬',url:'local-demo'}];
   const changed=identity(next)!==identity(binding);
+  const avatars=next.context.avatars,select=$('#character');
   if(changed){
    epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;sceneModes.reset();expression.clear();gestures.setLoading();binding=next;
    $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
-   const avatars=next.context.avatars,select=$('#character');
    select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
    selectDefaultAvatar(select,next.context);
    if(avatars.length||isFixture)void restoreAppearance();
    else $('#portrait-status').textContent='채팅에서 사진을 찾지 못했어요. 위에서 캐릭터 사진을 직접 골라 주세요.';
    say('연결됐어요. 동작을 마치면 제타 입력창에 문장을 준비해요.');
   }else binding=next;
-  const avatars=next.context.avatars;
-  const select=$('#character');
-  if(!changed&&(avatars.length!==select.options.length||avatars.some((avatar,index)=>{
-   const option=select.options[index];
-   return avatar.url!==option.value||avatar.name!==option.textContent;
-  }))){
+  if(!changed){
    const previous=select.selectedOptions[0];
-   select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
-   select.value=previous?.value||'';
-   if(!select.value)selectDefaultAvatar(select,next.context);
+   const optionsChanged=avatars.length!==select.options.length||avatars.some((avatar,index)=>{
+    const option=select.options[index];
+    return avatar.url!==option.value||avatar.name!==option.textContent;
+   });
+   if(optionsChanged){
+    select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
+    select.value=previous?.value||'';
+   }
+   if(!select.value||(awaitingPreferredAvatar&&next.context.preferredAvatar))selectDefaultAvatar(select,next.context);
    const selected=select.selectedOptions[0];
    if(selected?.value!==previous?.value||selected?.textContent!==previous?.textContent)void restoreAppearance();
   }
@@ -208,7 +210,9 @@ $('#send').addEventListener('click',async()=>{
  finally{submitting=false;if(binding)update(binding.context);}
 });
 $('#connect').addEventListener('click',()=>void sync());
-$('#character').addEventListener('change',()=>{sceneModes.reset({keepSheets:true});expression.clear();void restoreAppearance();});
+$('#character').addEventListener('change',()=>{
+ awaitingPreferredAvatar=false;sceneModes.reset({keepSheets:true});expression.clear();void restoreAppearance();
+});
 $('#narration-enabled').addEventListener('change',()=>{narration.reset();novel.render();});
 $('#use-profile').addEventListener('click',()=>void appearance.reset());
 $('#use-silver').addEventListener('click',()=>void appearance.apply({kind:'sample'}));

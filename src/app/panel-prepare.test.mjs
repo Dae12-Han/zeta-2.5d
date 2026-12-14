@@ -22,7 +22,7 @@ function harness(active=true) {
     '#send':{},'#appearance-target':{},'#expression-base':{value:'file'},'#expression-joy':{value:'file'}
   };
   const env={
-    epoch:0,characterRevision:0,connectionPaused:false,preparing:false,submitting:false,pendingId:null,
+    epoch:0,characterRevision:0,connectionPaused:false,awaitingPreferredAvatar:false,preparing:false,submitting:false,pendingId:null,
     binding:{tabId:1,url:'room',context:{key:'room',draft:'내 대사',maxLength:5000}},
     interaction:{reset(){}},eyeContact:{reset(){}},sceneModes:{reset(){}},expression:{clear(){}},
     appearance:{bind:async()=>true},appearanceKey,targetedAction,
@@ -41,7 +41,7 @@ function harness(active=true) {
   vm.createContext(env);
   vm.runInContext(section('function restoreAppearance(','\nasync function sync('),env);
   vm.runInContext(section('async function prepare(','\n$(\'#send\').addEventListener'),env);
-  vm.runInContext(source.split('\n').find(line=>line.startsWith("$('#character').addEventListener('change',")),env);
+  vm.runInContext(section("$('#character').addEventListener('change',", "$('#narration-enabled').addEventListener"),env);
   return {
     env,calls,accepted,prepared,messages,policyCalls,nativeDraft:()=>nativeDraft,target:()=>nodes['#appearance-target'].textContent,
     start:()=>env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'}),
