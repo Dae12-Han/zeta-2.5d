@@ -44,6 +44,7 @@
     const url=imageURL(img.getAttribute('src'));if(url)avatars.set(url,{name:img.getAttribute('alt'),url});
    }
    const story=(globalThis.ZetaStory?.readStory(this.doc)||[]).map(beat=>({...beat,avatar:imageURL(beat.avatar,{player:beat.kind==='user'})||''}));
+   const messageOrder=globalThis.ZetaStory?.readMessageOrder?.(this.doc)||[];
    const reply=story.findLast(beat=>beat.kind!=='user'&&beat.actor&&beat.avatar);
    const replyAvatar=reply?.avatar;
    const preferredAvatar=avatars.has(replyAvatar)?replyAvatar:null;
@@ -51,7 +52,7 @@
    const player=author?{name:author.name,url:imageURL(author.avatar,{player:true})||''}:null;
    const choices=direct?globalThis.ZetaStory?.readChoices?.(dock)||[]:[];
    const draft=input?.value||'',editable=Boolean(input&&!input.disabled&&!input.readOnly);
-   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story};
+   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder};
   }
   noComposer(){fail('no_composer','제타 대화방의 입력창을 열어 주세요.');}
   checkRoom(key){if(!key||this.getContext()!==key)fail('room_changed','대화방이 바뀌었어요. 새 방에 다시 연결해 주세요.');}

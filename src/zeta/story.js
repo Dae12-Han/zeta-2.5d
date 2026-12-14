@@ -18,6 +18,8 @@
   const keyed=[...container.querySelectorAll('[data-key^="message-"], [data-key^="local-reply-"]')];
   return keyed.length?keyed:[...container.querySelectorAll('[id^="message-"]')];
  }
+ function messageKey(message){return message.getAttribute('data-key')||message.id;}
+ function readMessageOrder(doc){return messageRows(doc).map(messageKey);}
  function chatAvatar(chat,message){
   // A virtual row can wrap several speakers. Look for the avatar beside this bubble.
   for(let row=chat.parentElement;row;row=row.parentElement){
@@ -40,7 +42,7 @@
   const messages=messageRows(doc).slice(-3).reverse(),groups=[];
   let budget=30000,remaining=120;
   for(const message of messages){
-   const messageId=message.getAttribute('data-key')||message.id;
+   const messageId=messageKey(message);
    const beats=[];
    const chats=[...message.querySelectorAll('.chat')];
    chats.forEach((chat,chatIndex)=>{
@@ -88,5 +90,5 @@
  function readChoices(dock){
   return choiceEntries(dock).map(({text,parts})=>({text,parts}));
  }
- return {runs,readStory,readPlayer,readChoices,choiceEntries};
+ return {runs,readStory,readMessageOrder,readPlayer,readChoices,choiceEntries};
 });

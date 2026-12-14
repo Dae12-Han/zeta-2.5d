@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import api from './story.js';
 import {Timeline} from '../scene/reading.mjs';
 import {NovelView} from '../scene/novel.mjs';
-const {runs,readStory,readPlayer}=api;
+const {runs,readStory,readMessageOrder,readPlayer}=api;
 const text=value=>({nodeType:3,textContent:value});
 const node=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});
 test('mixed narration, speech, breaks and literal markup retain their original order',()=>{
@@ -28,6 +28,7 @@ test('virtualized message keys include the latest ID-less reply once, in chronol
  const keyed=[fixtureMessage('message-outside',['범위 밖의 과거']),old,sent,latest];
  const doc={querySelector:()=>({querySelectorAll:selector=>selector.startsWith('[data-key')?keyed:[old,sent]})};
  const story=readStory(doc);
+ assert.deepEqual(readMessageOrder(doc),['message-outside','message-old','message-sent','message-latest']);
  assert.deepEqual(story.map(b=>b.text),['오래된 답변','보낸 말','새 답변 지문','새 답변 대사']);
  assert.equal(story.at(-1).messageId,'message-latest');
  assert.equal(new Set(story.map(b=>b.id)).size,story.length);
