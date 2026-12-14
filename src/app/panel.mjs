@@ -81,7 +81,7 @@ async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>t
   expression.setSource(img,img,expressionPack(face,face,[img.naturalWidth,img.naturalHeight],[img.naturalWidth,img.naturalHeight]),{expressions:false});
   narration.reset();novel.render();
   if(prepared){document.body.dataset.prepared='true';portrait.set({...metrics,faceBounds:face.bounds,faceHeightRatio:.18,prepared:true},backdropPreview(img),name);}
-  $('#portrait-status').textContent=prepared?'기본 이미지 적용 완료. 터치할 수 있어요. 미소·눈 감기에는 표정 이미지도 추가해 주세요.':'스킨십 메뉴를 열고 화면에 표시된 원을 눌러 보세요.';
+  $('#portrait-status').textContent=prepared?'기본 이미지 적용 완료. 터치할 수 있어요. 미소·눈 감기에는 표정 이미지도 추가해 주세요.':'‘너에게 닿기’를 열고 화면에 표시된 원을 눌러 보세요.';
   return true;
  }catch(error){if(own===portraitEpoch&&current()){root.dataset.ready='error';$('#portrait-status').textContent='사진을 불러오지 못했어요. 아래에서 직접 골라 주세요. '+error.message;}return false;}
 }
