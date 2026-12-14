@@ -131,9 +131,37 @@ test('bounded settle still preserves a native edit arriving before stage complet
 test('in-page launch resolves the room from its content script when tabs omits URL without activeTab',async()=>{
  const requests=[];
  const link=new ZetaLink({tabs:{query:async()=>[{id:12}],sendMessage:async(_,request)=>{requests.push(request.type);return {ok:true,context:request.type==='room-location'?{url:'https://zeta-ai.io/ko/rooms/real-room'}:{key:'frame:one',draft:''}};}}});
- const binding=await link.context();assert.equal(binding.tabId,12);assert.equal(binding.url,'https://zeta-ai.io/ko/rooms/real-room');assert.deepEqual(requests,['room-location','context']);
+ const binding=await link.context();assert.equal(binding.tabId,12);assert.equal(binding.url,'https://zeta-ai.io/ko/rooms/real-room');assert.deepEqual(requests,['room-location','context','room-location']);
  const wrong=new ZetaLink({tabs:{query:async()=>[{id:12}],sendMessage:async()=>({ok:true,context:{url:'https://example.com'}})}});
  await assert.rejects(wrong.active(),/제타 대화방/);
  const missing=new ZetaLink({tabs:{query:async()=>[{id:12}],sendMessage:async()=>{throw new Error('Could not establish connection.');}}});
- await assert.rejects(missing.active(),/대화방을 새로고침/);
+ await assert.rejects(missing.active(),/제타 대화방 탭을 선택/);
+});
+
+test('manual reconnection discards work when the room changes in the same tab',async()=>{
+ const first={id:12,url:'https://zeta-ai.io/ko/rooms/first'};
+ const second={id:12,url:'https://zeta-ai.io/ko/rooms/second'};
+ for(const changeAfter of ['request','injection','retry']){
+  let active=first;
+  const calls=[];
+  const link=new ZetaLink({tabs:{
+   query:async()=>[active],
+   async sendMessage(_,message){
+    calls.push(message.type);
+    if(calls.includes('inject')){
+     active=second;
+     return {ok:true,context:{key:'first'}};
+    }
+    if(changeAfter==='request')active=second;
+    throw new Error('Could not establish connection. Receiving end does not exist.');
+   }
+  },runtime:{getManifest:()=>({content_scripts:[{js:['src/app/content.js']}]})},scripting:{
+   async executeScript(){calls.push('inject');if(changeAfter==='injection')active=second;}
+  }});
+  await assert.rejects(link.context({reconnect:true}),{code:'room_changed'});
+  const expected=['context'];
+  if(changeAfter!=='request')expected.push('inject');
+  if(changeAfter==='retry')expected.push('context');
+  assert.deepEqual(calls,expected);
+ }
 });

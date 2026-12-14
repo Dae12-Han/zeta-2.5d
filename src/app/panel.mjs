@@ -25,7 +25,7 @@ const root=new DOMParser().parseFromString(template,'text/html').querySelector('
 $('#touch-mount').append(root);root.querySelector('h2').textContent='손길로 대화하기';
 root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧붙여 주세요. 터치만으로 자동 전송하지 않아요.';
 const gestures=new GestureDemo(root,()=>{},{onAction:prepare});gestures.setLoading();gestures.draft.readOnly=true;
-let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,syncing=false,preparing=false,submitting=false,uncertain=null;
+let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,syncing=null,preparing=false,submitting=false,uncertain=null;
 let readingRevision='',latestReplyId='',sceneModes=null,interaction=null,eyeContact=null;
 let connectionPaused=false,awaitingPreferredAvatar=false;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
@@ -153,21 +153,36 @@ function pauseConnection(paused){
   $(selector).disabled=paused;
  }
 }
-async function sync(){
- if(syncing||preparing||submitting)return;syncing=true;
+const roomDrafts=new Map();
+function rememberDraft(){
+ if(binding&&novel.dirty)roomDrafts.set(identity(binding),{text:novel.text,base:novel.base});
+}
+function waitForRoom(message){
+ pauseConnection(true);
+ $('#connection').textContent=message;
+ $('#connect').hidden=false;
+ $('#send').disabled=true;
+}
+async function sync(reconnect=false){
+ if(reconnect&&syncing)await syncing;
+ if(syncing||preparing||submitting)return;
+ syncing=syncRoom(reconnect);
+ try{await syncing;}finally{syncing=null;}
+}
+async function syncRoom(reconnect){
+ const connect=$('#connect');
  try{
-  const next=await link.context({preserveFromTabId:binding?.tabId});
+  const next=await link.context({preserveFromTabId:binding?.tabId,reconnect});
   if(!next){
-   pauseConnection(true);
-   $('#connection').textContent='원래 제타 대화방 탭으로 돌아오면 장면을 이어갈 수 있어요.';
-   $('#send').disabled=true;
+   waitForRoom('원래 제타 대화방 탭으로 돌아오면 장면을 이어갈 수 있어요.');
    return;
   }
   pauseConnection(false);
   if(isFixture&&!next.context.avatars.length)next.context.avatars=[{name:next.context.story.find(b=>b.kind==='speech')?.speaker||'유찬',url:'local-demo'}];
-  const changed=identity(next)!==identity(binding);
+  const room=identity(next),changed=room!==identity(binding);
   const avatars=next.context.avatars,select=$('#character');
   if(changed){
+   rememberDraft();
    epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;sceneModes.reset();expression.clear();gestures.setLoading();binding=next;
    $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
    select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
@@ -193,13 +208,24 @@ async function sync(){
   readingRevision=JSON.stringify((next.context.story||[]).map(b=>[b.id,b.kind,b.actor,b.speaker,b.text]));
   latestReplyId=[...(next.context.story||[])].reverse().find(b=>b.kind!=='user')?.messageId||'';
   novel.sync(next.context,changed);
+  const savedDraft=roomDrafts.get(room);
+  if(savedDraft){
+   novel.restoreDraft(savedDraft);
+   roomDrafts.delete(room);
+  }
+  connect.hidden=true;
   $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';update(next.context);
  }catch(error){
+  if(error.code==='room_changed'){
+   waitForRoom(error.message);
+   return;
+  }
+  rememberDraft();
   pauseConnection(false);
   if(binding){epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;binding=null;expression.clear();gestures.setLoading();gestures.draft.value='';}
   $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
-  sceneModes.reset();novel.clear();$('#connection').textContent=error.message;$('#send').disabled=true;
- }finally{syncing=false;}
+  sceneModes.reset();novel.clear();connect.hidden=false;$('#connection').textContent=error.message;$('#send').disabled=true;
+ }
 }
 async function prepare({action,mode}){
  if(!binding||connectionPaused||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
@@ -253,7 +279,11 @@ $('#send').addEventListener('click',async()=>{
   submitting=false;if(binding)update(binding.context);
  }
 });
-$('#connect').addEventListener('click',()=>void sync());
+$('#connect').addEventListener('click',async()=>{
+ const button=$('#connect'),label=button.textContent;
+ button.disabled=true;button.textContent='연결하는 중…';
+ try{await sync(true);}finally{button.disabled=false;button.textContent=label;}
+});
 $('#character').addEventListener('change',()=>{
  awaitingPreferredAvatar=false;sceneModes.reset({keepSheets:true});expression.clear();void restoreAppearance();
 });

@@ -55,6 +55,13 @@ export class NovelView {
  }
  compose(open){return this.onMode?.(open?'compose':'reading')!==false;}
  accept(text=''){this.base=text;this.input.value=text;this.dirty=false;if(!text)this.chip.hidden=true;this.renderConflict();}
+ restoreDraft({text,base}){
+  if(text===this.latest){this.accept(text);return;}
+  this.input.value=text;
+  this.base=base;
+  this.dirty=text!==base;
+  this.renderConflict();
+ }
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
  sync(context,reset=false){
   this.story=context.story||[];
