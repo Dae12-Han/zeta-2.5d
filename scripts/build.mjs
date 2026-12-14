@@ -12,6 +12,7 @@ const files=[
   "src/scene/overlay.js",
   "src/scene/reading.mjs",
   "src/scene/reading-portrait.mjs",
+  "src/scene/room-backdrop.mjs",
   "src/scene/narration.mjs",
   "src/scene/eye-contact-cues.mjs",
   "src/scene/eye-contact-session.mjs",

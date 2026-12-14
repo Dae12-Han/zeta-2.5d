@@ -21,6 +21,27 @@
  }
  function messageKey(message){return message.getAttribute('data-key')||message.id;}
  function readMessageOrder(doc){return messageRows(doc).map(messageKey);}
+ function readRoomOpening(doc){
+  const log=doc.querySelector('[aria-label="Chat messages"]');
+  if(!log)return {atStart:false,backdrop:null};
+  const rows=[...log.querySelectorAll('[data-index][data-key]')];
+  const divider=rows.find(row=>messageKey(row)==='player-character-divider');
+  // A long opening image can keep the divider unmounted. Zeta's intro action
+  // still identifies a new chat while the first message area is visible.
+  const introAction=[...log.querySelectorAll('[data-key="intro-info"] button:not([disabled])')].some(button=>
+   button.textContent?.trim()==='첫 장면 없이 시작'&&button.getClientRects().length>0);
+  const opening=divider ? divider===rows.at(-1)&&(introAction||Math.abs(log.scrollTop)<2) : introAction;
+  const atStart=opening&&!log.querySelector('.bg-bubble-user, [data-key^="local-reply-"]');
+  for(const img of log.querySelectorAll('button[aria-label="View image"] img')){
+   try{
+    const url=new URL(img.getAttribute('src'));
+    if(url.origin==='https://image.zeta-ai.io'&&!url.username&&!url.password&&url.pathname.startsWith('/plot-intro-image/')){
+     return {atStart,backdrop:url.href};
+    }
+   }catch{}
+  }
+  return {atStart,backdrop:null};
+ }
  function chatAvatar(chat,message){
   // A virtual row can wrap several speakers. Look for the avatar beside this bubble.
   for(let row=chat.parentElement;row;row=row.parentElement){
@@ -100,5 +121,5 @@
  function readChoices(dock){
   return choiceEntries(dock).map(({text,parts})=>({text,parts}));
  }
- return {runs,readStory,readMessageOrder,readPlayer,readChoices,choiceEntries};
+ return {runs,readStory,readMessageOrder,readRoomOpening,readPlayer,readChoices,choiceEntries};
 });

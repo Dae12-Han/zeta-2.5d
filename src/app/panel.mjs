@@ -5,6 +5,7 @@ import {NovelView} from '../scene/novel.mjs';
 import {imageMetrics,portraitTexture,backdropPreview} from '../character/image-metrics.mjs';
 import {PortraitView,ReadingPortraitView} from '../character/portrait-view.mjs';
 import {ReadingPortrait,readingCharacter} from '../scene/reading-portrait.mjs';
+import {RoomBackdrop} from '../scene/room-backdrop.mjs';
 import {expressionPack} from '../character/expression-pack.mjs';
 import {ExpressionTouch} from '../touch/expression-touch.mjs';
 import {NarrationSession} from '../scene/narration.mjs';
@@ -32,6 +33,23 @@ let connectionPaused=false,awaitingPreferredAvatar=false;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
 const appearanceStore=createAppearanceStore();
+const backdropCanvas=$('[data-room-backdrop]');
+const roomBackdrop=new RoomBackdrop({
+ load:loadSafeImage,
+ storage:()=>window.localStorage,
+ show(image){
+  backdropCanvas.hidden=true;
+  if(!image){
+   backdropCanvas.width=backdropCanvas.height=1;
+   return;
+  }
+  const scale=Math.min(1,1800/Math.max(image.naturalWidth,image.naturalHeight));
+  backdropCanvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  backdropCanvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  backdropCanvas.getContext('2d').drawImage(image,0,0,backdropCanvas.width,backdropCanvas.height);
+  backdropCanvas.hidden=false;
+ }
+});
 const readingView=new ReadingPortraitView($('#reading-portrait'),$('[data-reading-target]'),$('#novel'));
 const readingPortrait=new ReadingPortrait({load:loadReadingPortrait,show:(...args)=>readingView.show(...args)});
 const appearance=new AppearanceSession({store:appearanceStore,present:presentAppearance,report:message=>{$('#appearance-status').textContent=message;}});
@@ -43,7 +61,7 @@ const narration=new NarrationSession({present:cue=>{
  if(text){if(feedback.textContent!==text)feedback.textContent=text;feedback.hidden=false;}
  return applied;
 },clear:()=>{expression.clearNarration();feedback.hidden=true;}});
-const novel=new NovelView({onChoice:submitReply,onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onRead:frame=>{
+const novel=new NovelView({onChoice:submitReply,onStart:startOpening,onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onRead:frame=>{
  const targetVisible=updateReadingPortrait(frame.beat);
  const target=$('#character').selectedOptions[0]?.textContent||'',story=binding?.context.story||[];
  const participants=[...(binding?.context.avatars||[]).map(a=>a.name),...story.flatMap(b=>[b.actor,b.speaker])].filter(Boolean);
@@ -92,6 +110,7 @@ function update(context){
  if(uncertainChoiceTurn&&turnId&&uncertainChoiceTurn!==turnId)uncertainChoiceTurn=null;
  const blocked=connectionPaused||uncertain!==null||uncertainChoiceTurn!==null||preparing||submitting;
  novel.setChoiceControlsDisabled(blocked||!context.directEntry);
+ novel.setOpeningControls({canStart:context.canStart,editable:context.editable,blocked});
  $('#send').disabled=blocked||(novel.active?(!(context.editable||context.directEntry)||!novel.text.trim()):(!pendingId||!context.canSend));
 }
 async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>true}={}){
@@ -200,6 +219,7 @@ async function syncRoom(reconnect){
    else $('#portrait-status').textContent='채팅에서 사진을 찾지 못했어요. 위에서 캐릭터 사진을 직접 골라 주세요.';
    say('보내기 전에 답장을 확인해 주세요.');
   }else binding=next;
+  void roomBackdrop.select(new URL(next.url).pathname+'|'+next.context.key,next.context.backdrop);
   if(!changed){
    const previous=select.selectedOptions[0];
    const optionsChanged=avatars.length!==select.options.length||avatars.some((avatar,index)=>{
@@ -233,6 +253,7 @@ async function syncRoom(reconnect){
   pauseConnection(false);
   if(binding){epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;binding=null;expression.clear();gestures.setLoading();gestures.draft.value='';}
   $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
+  void roomBackdrop.select('');
   sceneModes.reset();novel.clear();connect.hidden=false;$('#connection').textContent=error.message;$('#send').disabled=true;
  }
 }
@@ -308,6 +329,30 @@ async function submitReply(choice=null){
  }finally{
   if(reading)novel.input.readOnly=false;
   submitting=false;if(binding)update(binding.context);
+ }
+}
+async function startOpening(){
+ if(!binding?.context.canStart||connectionPaused||uncertain!==null||uncertainChoiceTurn!==null||submitting||preparing||novel.text)return;
+ const own=epoch;
+ submitting=true;
+ update(binding.context);
+ novel.openingNote.textContent='';
+ try{
+  if(syncing)await syncing;
+  if(own!==epoch||connectionPaused||!binding?.context.canStart||novel.text)return;
+  const selected=binding;
+  const seen=new Set(selected.context.messageOrder?.length?selected.context.messageOrder:selected.context.story.map(beat=>beat.messageId));
+  const context=await link.bound(selected,{type:'startOpening'});
+  if(own!==epoch)return;
+  pendingId=null;
+  binding={...selected,context};
+  novel.waitForOpening(seen);
+  novel.sync(context);
+ }catch(error){
+  if(own===epoch)novel.openingNote.textContent=error.message;
+ }finally{
+  submitting=false;
+  if(binding)update(binding.context);
  }
 }
 $('#send').addEventListener('click',()=>submitReply());

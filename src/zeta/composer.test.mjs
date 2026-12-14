@@ -28,7 +28,7 @@ function fixture(){
  class Textarea{get value(){return value;}set value(v){value=v;}}
  const input=new Textarea();Object.defineProperty(input,'value',{get:()=>value,set:v=>{value=v;tracked=v;}});
  Object.assign(input,{maxLength:5000,isConnected:true,disabled:false,readOnly:false,getClientRects:()=>[{}],dispatchEvent:()=>{inputEvents++;if(value!==tracked){tracked=value;send.disabled=!value.trim();}}});
- const send={disabled:true,click:()=>{clicked++;input.value='';send.disabled=true;}};
+ const send={disabled:true,getClientRects:()=>[{}],click:()=>{clicked++;input.value='';send.disabled=true;}};
  input.closest=()=>({querySelector:()=>send});
  const doc={visibilityState:'visible',querySelector:()=>input,querySelectorAll:()=>[],defaultView:{HTMLTextAreaElement:Textarea,InputEvent:class{},requestAnimationFrame:cb=>cb()}};
  return {input,send,doc,adapter:new Composer(doc,{},()=>key),changeRoom:()=>{key='room-b';},clicks:()=>clicked,events:()=>inputEvents};
@@ -62,6 +62,43 @@ function choiceFixture(t){
  return {...f,direct,back,buttons,clearCards:()=>{cards.length=0;},showChoices:()=>{choiceMode=true;},
   setControlsLoading:loading=>{controlsLoading=loading;},directClicks:()=>directClicks,backClicks:()=>backClicks};
 }
+test('a fresh room starts once with the native control without staging an empty draft',async t=>{
+ const f=fixture();
+ const prior=globalThis.ZetaStory;
+ t.after(()=>{if(prior===undefined)delete globalThis.ZetaStory;else globalThis.ZetaStory=prior;});
+ let atStart=true,story=[],order=['message-intro','divider'];
+ globalThis.ZetaStory={readStory:()=>story,readMessageOrder:()=>order,readRoomOpening:()=>({atStart,backdrop:null})};
+ const request={key:'room-a'};
+ f.send.disabled=false;
+ assert.equal(f.adapter.context().canStart,true);
+ assert.equal(f.adapter.context().canSend,false);
+ f.input.value='아직 쓰고 있는 첫 대사';
+ await assert.rejects(f.adapter.startOpening(request),{code:'draft_changed'});
+ assert.equal(f.input.value,'아직 쓰고 있는 첫 대사');
+ f.input.value='';
+ f.doc.visibilityState='hidden';
+ await assert.rejects(f.adapter.startOpening(request),{code:'inactive_tab'});
+ f.doc.visibilityState='visible';
+ atStart=false;
+ await assert.rejects(f.adapter.startOpening(request),{code:'opening_changed'});
+ await assert.rejects(f.adapter.startOpening({key:'another-room'}),{code:'room_changed'});
+ assert.equal(f.clicks(),0);
+ atStart=true;
+ const opened=await f.adapter.startOpening(request);
+ assert.equal(opened.canStart,false);
+ await assert.rejects(f.adapter.startOpening(request),{code:'busy'});
+ atStart=false;
+ order=[...order,'message-first-answer'];
+ story=[{messageId:'message-first-answer',kind:'speech',text:'첫 답변'}];
+ assert.equal(f.adapter.context().canStart,false);
+ atStart=true;
+ order=['message-new-intro','divider'];story=[];
+ f.send.disabled=false;
+ assert.equal(f.adapter.context().canStart,true);
+ assert.equal(f.clicks(),1);
+ assert.equal(f.events(),0);
+});
+
 test('a choice-only chat connects and preserves action emphasis, paragraphs and display order',t=>{
  const f=choiceFixture(t),context=f.adapter.context();
  assert.equal(context.editable,false);assert.equal(context.directEntry,true);assert.equal(context.canSend,false);

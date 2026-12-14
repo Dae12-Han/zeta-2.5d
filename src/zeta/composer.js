@@ -23,7 +23,7 @@
   }catch{return null;}
  }
  class Composer{
-  constructor(doc,location,getContext=()=>contextKey(location)){this.doc=doc;this.getContext=getContext;this.pending=null;this.used=new Set();this.sending=false;this.directRoom=null;}
+  constructor(doc,location,getContext=()=>contextKey(location)){this.doc=doc;this.getContext=getContext;this.pending=null;this.used=new Set();this.openingAttempts=new Map();this.sending=false;this.directRoom=null;}
   composer(){
    const input=this.doc.querySelector('textarea[name="message"][aria-label="내용 입력하기"]');
    const box=input?.closest('[data-testid="composer-input-box"]');
@@ -52,7 +52,16 @@
    const player=author?{name:author.name,url:imageURL(author.avatar,{player:true})||''}:null;
    const choices=direct?globalThis.ZetaStory?.readChoices?.(dock)||[]:[];
    const draft=input?.value||'',editable=Boolean(input&&!input.disabled&&!input.readOnly);
-   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder};
+   const opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc);
+   const atStart=opening?.atStart===true;
+   const attempt=this.openingAttempts.get(key);
+   if(attempt&&!atStart){
+    const anchor=messageOrder.findLastIndex(id=>attempt.has(id));
+    const following=new Set(messageOrder.slice(anchor+1));
+    if(anchor>=0&&story.some(beat=>beat.kind!=='user'&&following.has(beat.messageId)))this.openingAttempts.delete(key);
+   }
+   const canStart=atStart&&editable&&!draft&&!send.disabled&&send.getClientRects().length>0&&!this.openingAttempts.has(key);
+   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder,atStart,canStart,backdrop:opening?.backdrop||null};
   }
   noComposer(){fail('no_composer','제타 대화방의 입력창을 열어 주세요.');}
   checkRoom(key){if(!key||this.getContext()!==key)fail('room_changed','대화방이 바뀌었어요. 새 방에 다시 연결해 주세요.');}
@@ -124,6 +133,23 @@
    this.write(input,text);await this.settle();
    if(this.check(key).input.value!==text)fail('write_rejected','입력창이 변경을 반영하지 못했어요. 다시 확인해 주세요.');
    this.pending={key,id};return this.context();
+  }
+  async startOpening({key}){
+   const {input,send}=this.check(key);
+   this.checkVisible();
+   if(this.sending||this.openingAttempts.has(key))fail('busy','첫 장면을 이미 요청했어요.');
+   if(input.value)fail('draft_changed','제타 입력창에 작성한 첫 대사가 있어요.');
+   const context=this.context();
+   if(!context.canStart)fail('opening_changed','제타에서 바로 시작할 수 있는 상태가 아니에요.');
+   this.sending=true;
+   this.openingAttempts.set(key,new Set(context.messageOrder));
+   this.pending=null;
+   try{
+    send.click();
+    await this.settle();
+    this.checkRoom(key);
+    return this.context({confirmedRoom:key});
+   }finally{this.sending=false;}
   }
   async sendChoice({key,text,index,turnId}){
    this.checkRoom(key);
