@@ -44,7 +44,8 @@
    for(const img of this.doc.querySelectorAll(`${CHAT_MESSAGES} button img[alt]`)){
     const url=imageURL(img.getAttribute('src'));if(url)avatars.set(url,{name:img.getAttribute('alt'),url});
    }
-   const story=(globalThis.ZetaStory?.readStory(this.doc)||[]).map(beat=>({...beat,avatar:imageURL(beat.avatar,{player:beat.kind==='user'})||''}));
+   const opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc);
+   const story=(globalThis.ZetaStory?.readStory(this.doc,opening)||[]).map(beat=>({...beat,avatar:imageURL(beat.avatar,{player:beat.kind==='user'})||''}));
    const messageOrder=globalThis.ZetaStory?.readMessageOrder?.(this.doc)||[];
    const reply=story.findLast(beat=>beat.kind!=='user'&&beat.actor&&beat.avatar);
    const replyAvatar=reply?.avatar;
@@ -53,7 +54,6 @@
    const player=author?{name:author.name,url:imageURL(author.avatar,{player:true})||''}:null;
    const choices=direct?globalThis.ZetaStory?.readChoices?.(dock)||[]:[];
    const draft=input?.value||'',editable=Boolean(input&&!input.disabled&&!input.readOnly);
-   const opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc);
    const atStart=opening?.atStart===true;
    const openingReady=atStart&&editable&&!draft&&!send.disabled&&send.getClientRects().length>0;
    const attempt=this.openingAttempts.get(key);
@@ -69,7 +69,7 @@
      if(!atStart){
       const anchor=messageOrder.findLastIndex(id=>attempt.order.includes(id));
       const following=new Set(messageOrder.slice(anchor+1));
-      if(anchor>=0&&story.some(beat=>beat.kind!=='user'&&following.has(beat.messageId)))this.openingAttempts.delete(key);
+      if(anchor>=0&&story.some(beat=>!beat.intro&&beat.kind!=='user'&&following.has(beat.messageId)))this.openingAttempts.delete(key);
      }
     }
    }

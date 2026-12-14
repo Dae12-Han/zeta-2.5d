@@ -9,7 +9,7 @@ function newUserMessage(previous,story,order){
  const anchor=order.findLastIndex(id=>previous.has(id));
  if(anchor<0)return [];
  const newer=new Set(order.slice(anchor+1));
- const message=story.findLast(beat=>beat.kind==='user'&&newer.has(beat.messageId));
+ const message=story.findLast(beat=>beat.kind==='user'&&!beat.intro&&newer.has(beat.messageId));
  return message?story.filter(beat=>beat.kind==='user'&&beat.messageId===message.messageId):[];
 }
 
@@ -220,14 +220,14 @@ export class NovelView {
   const nativeMessageId=this.waiting?.nativeMessageId;
   const continuous=!nativeMessageId||order.includes(nativeMessageId);
   if(reset||(mode||this.sentReply)&&current.size&&continuous)this.observedMessages=current;
-  const canObserve=mode&&!reset&&continuous&&(!this.waiting||nativeMessageId);
+  const canObserve=mode&&!reset&&!this.atStart&&continuous&&(!this.waiting||nativeMessageId);
   const outgoing=canObserve?newUserMessage(previous,this.story,order):[];
   if(reset)this.openingSeen=null;
   if(this.atStart&&order.length&&!this.waiting)this.openingSeen=new Set(order);
   const openingSeen=this.openingSeen;
   const anchor=openingSeen&&!this.atStart?order.findLastIndex(id=>openingSeen.has(id)):-1;
   const openedInZeta=canObserve&&!outgoing.length&&anchor>=0&&this.story.some(beat=>
-   beat.kind!=='user'&&order.indexOf(beat.messageId)>anchor);
+   !beat.intro&&beat.kind!=='user'&&order.indexOf(beat.messageId)>anchor);
   if(outgoing.length||openedInZeta)this.openingSeen=null;
   if(wasAtStart!==this.atStart||reset){
    if(this.openingNote)this.openingNote.textContent='';
@@ -259,7 +259,7 @@ export class NovelView {
   this.input.disabled=!(context.editable||this.directEntry);this.input.maxLength=context.maxLength;
   this.replySpeaker.textContent=this.player?.name||'나';
   if(this.story.length||reset||context.draftKnown!==false||this.directEntry){
-   this.timeline.update(paginateBeats(this.story,this.pageSize));
+   this.timeline.update(paginateBeats(this.story,this.pageSize),{fromBeginning:this.atStart});
   }
   const choices=context.choices||[],choiceKey=JSON.stringify(choices);
   this.choices=choices;
@@ -282,7 +282,7 @@ export class NovelView {
    const previous=beats.findLastIndex(beat=>seen.has(beat.messageId)||beat.kind==='user');
    const sentIndex=order.indexOf(nativeMessageId);
    const later=nativeMessageId?new Set(sentIndex<0?[]:order.slice(sentIndex)):null;
-   const next=beats.findIndex((beat,index)=>index>previous&&!seen.has(beat.messageId)&&beat.kind!=='user'&&(!later||later.has(beat.messageId)));
+   const next=beats.findIndex((beat,index)=>index>previous&&!beat.intro&&!seen.has(beat.messageId)&&beat.kind!=='user'&&(!later||later.has(beat.messageId)));
    if(next>=0){
     this.timeline.index=next;
     this.resetReply();

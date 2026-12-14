@@ -73,6 +73,44 @@ test('opening a new room offers direct entry and only moves on when the first re
  assert.equal(f.get('[data-scene-actions]').hidden,false);
 });
 
+test('a late opening starts at page one once per room and then preserves the reading position',t=>{
+ const f=harness(t);
+ const intro=[
+  {id:'first',messageId:'first',kind:'narration',text:'첫 지문',intro:true},
+  {id:'middle',messageId:'middle',kind:'narration',text:'가운데 지문',intro:true},
+  {id:'last',messageId:'last',kind:'narration',text:'마지막 지문',intro:true}
+ ];
+ const context={draft:'',editable:true,maxLength:5000};
+ const sync=(story,overrides={},reset=false)=>f.novel.sync({
+  ...context,story,messageOrder:story.map(beat=>beat.messageId),...overrides
+ },reset,{mode:'reading'});
+ const partial=()=>intro.slice(1).map(({intro,...beat})=>beat);
+
+ sync(partial(),{},true);
+ assert.equal(f.novel.timeline.current.text,'마지막 지문');
+ sync([],{atStart:true,draftKnown:false,editable:false});
+ sync(intro,{atStart:true});
+ assert.equal(f.get('[data-progress]').textContent,'01 / 03');
+ assert.equal(f.novel.timeline.current.text,'첫 지문');
+
+ f.emit('[data-next]');
+ assert.equal(f.novel.timeline.current.id,'middle');
+ const updated=intro.map(beat=>beat.id==='middle'?{...beat,text:'갱신된 가운데 지문'}:beat);
+ sync(updated,{atStart:true});
+ assert.equal(f.novel.timeline.current.text,'갱신된 가운데 지문');
+
+ sync(updated,{atStart:false,draftKnown:false,editable:false});
+ sync(updated,{atStart:true});
+ assert.equal(f.get('[data-progress]').textContent,'02 / 03');
+ assert.equal(f.novel.timeline.current.id,'middle');
+
+ sync(partial(),{},true);
+ assert.equal(f.novel.timeline.current.text,'마지막 지문');
+ sync(intro,{atStart:true});
+ assert.equal(f.get('[data-progress]').textContent,'01 / 03');
+ assert.equal(f.novel.timeline.current.text,'첫 지문');
+});
+
 test('an opening that returns to the ready state leaves the waiting view and can be started again',t=>{
  let starts=0;
  const f=harness(t,undefined,undefined,()=>{starts++;});
