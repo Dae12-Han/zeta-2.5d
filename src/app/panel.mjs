@@ -76,14 +76,12 @@ async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>t
    const joyFace=await auto.detect(joy);if(own!==portraitEpoch||!current())return false;
    expression.setSource(img,joy,expressionPack(face,joyFace,[img.naturalWidth,img.naturalHeight],[joy.naturalWidth,joy.naturalHeight]));
    document.body.dataset.prepared='true';portrait.set({...metrics,faceBounds:face.bounds,faceHeightRatio:.18,prepared:true},backdropPreview(img),name);
-   $('.scene-help').textContent='준비한 외형의 표정 연출 · 행동과 대사는 현재 제타 대화에서 이어져요';
    $('#portrait-status').textContent='기본·미소 이미지 자동 정렬 완료. 머리를 누른 채 천천히 쓸어 보세요.';narration.reset();novel.render();return true;
   }
   expression.setSource(img,img,expressionPack(face,face,[img.naturalWidth,img.naturalHeight],[img.naturalWidth,img.naturalHeight]),{expressions:false});
   narration.reset();novel.render();
   if(prepared){document.body.dataset.prepared='true';portrait.set({...metrics,faceBounds:face.bounds,faceHeightRatio:.18,prepared:true},backdropPreview(img),name);}
-  $('.scene-help').textContent=prepared?'등록한 외형으로 건네는 손길 · 답변은 제타에서 이어져요':'원본 이미지의 작은 손길 · 답변은 제타에서 이어져요';
-  $('#portrait-status').textContent=prepared?'기본 이미지 적용 완료. 터치할 수 있어요. 미소·눈 감기에는 표정 이미지도 추가해 주세요.':'원본 구도를 유지했어요. 손길 건네기에서 볼 아래 원을 누르고 기다려 보세요.';
+  $('#portrait-status').textContent=prepared?'기본 이미지 적용 완료. 터치할 수 있어요. 미소·눈 감기에는 표정 이미지도 추가해 주세요.':'‘너에게 닿기’를 열고 화면에 표시된 원을 눌러 보세요.';
   return true;
  }catch(error){if(own===portraitEpoch&&current()){root.dataset.ready='error';$('#portrait-status').textContent='사진을 불러오지 못했어요. 아래에서 직접 골라 주세요. '+error.message;}return false;}
 }
@@ -143,7 +141,7 @@ async function sync(){
    selectDefaultAvatar(select,next.context);
    if(avatars.length||isFixture)void restoreAppearance();
    else $('#portrait-status').textContent='채팅에서 사진을 찾지 못했어요. 위에서 캐릭터 사진을 직접 골라 주세요.';
-   say('연결됐어요. 동작을 마치면 제타 입력창에 문장을 준비해요.');
+   say('보내기 전에 답장을 확인해 주세요.');
   }else binding=next;
   if(!changed){
    const previous=select.selectedOptions[0];

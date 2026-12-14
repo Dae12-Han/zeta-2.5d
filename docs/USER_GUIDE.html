@@ -33,7 +33,7 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:95vw;
 <body>
 <header class="top"><div class="wrap">
  <a class="brand" href="#intro">너와, 다음 장면 <span>/ 사용 안내</span></a>
- <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#images">이미지 준비</a><a href="#download">제타 다운로드</a><a href="#register">이미지 등록</a><a href="#touch">손길 건네기</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
+ <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#images">이미지 준비</a><a href="#download">제타 다운로드</a><a href="#register">이미지 등록</a><a href="#touch">너에게 닿기</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
 </div></header>
 <main class="wrap">
 <div id="intro" class="intro">
@@ -185,7 +185,7 @@ npm run build</code></pre>
     <li><strong>기본 이미지</strong>의 <strong>파일 선택</strong>을 눌러 기기에 저장한 이미지를 골라 주세요. PNG·JPEG·WebP를 지원하며 한 장당 10MB, 1,600만 픽셀 이하예요.</li>
     <li><strong>선택한 이미지 등록·사용</strong>을 눌러 주세요. <strong>이 캐릭터의 장면 이미지로 저장했어요</strong>가 나오면 등록된 상태예요.</li>
    </ol>
-   <p class="notice">같은 Chrome 프로필에서 장면을 다시 열면 등록한 이미지가 복원돼요. 얼굴 분석이 끝나고 <strong>터치할 수 있어요</strong>가 보이면 손길을 건넬 수 있어요.</p>
+   <p class="notice">같은 Chrome 프로필에서 장면을 다시 열면 등록한 이미지가 복원돼요. 얼굴 분석이 끝나고 <strong>터치할 수 있어요</strong>가 보이면 캐릭터를 터치해 보세요.</p>
    <details><summary>미소·눈 감기 이미지도 쓰고 싶어요</summary><p><strong>미소·눈 감기 이미지도 추가하기</strong>를 펼치고, 같은 캐릭터의 눈 감은 미소 파일을 기본 이미지와 함께 선택해 등록해 주세요. 얼굴 방향과 구도가 비슷해야 정렬이 잘 돼요.</p></details>
    <details><summary>등록한 이미지를 지우거나 옮기고 싶어요</summary><p><strong>등록 지우고 프로필로 돌아가기</strong>를 누르면 선택한 캐릭터의 프로필 사진으로 돌아가요. 사진을 다른 설치로 옮기려면 <strong>저장한 외형 백업·가져오기</strong>를 이용해 주세요.</p></details>
    <details><summary>이미지 제작 전에 조작부터 연습하고 싶어요</summary><p><strong>공통 데모 외형으로 조작 연습하기</strong>를 펼치면 미리 준비된 은발 외형으로 터치를 체험할 수 있어요.</p></details>
@@ -195,10 +195,10 @@ npm run build</code></pre>
  <figcaption><span><strong>파일 선택 → 등록·사용 → 저장 완료</strong> 순서예요. 확장 예시 파일을 사용한 화면입니다.</span><button class="capture-zoom" type="button" data-zoom="register-image" aria-label="확장 설정의 파일 선택, 선택한 이미지 등록·사용 버튼, 캐릭터 저장 완료 안내 확대">크게 보기 ↗</button></figcaption>
 </figure>
  </div>
- <p class="guide-next"><a href="#touch">다음 · 등록한 이미지에서 손길 건네기 ↓</a></p>
+ <p class="guide-next"><a href="#touch">다음 · 너에게 닿기 메뉴 열기 ↓</a></p>
 </section>
 
-<section id="touch" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">07</span><div><h2>괜히 볼을 살짝 당겨 보고 싶을 때</h2><p><strong>손길 건네기 → 볼 살짝 당기기</strong>를 선택하세요.</p></div></div>
+<section id="touch" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">07</span><div><h2>괜히 볼을 살짝 당겨 보고 싶을 때</h2><p><strong>너에게 닿기 → 볼 살짝 당기기</strong>를 선택하세요.</p></div></div>
 <div class="split narrow"><div class="copy"><ol><li>양쪽 볼에 표시된 <strong>흰 원 위에서 마우스를 누르세요.</strong></li><li>누른 채 옆으로 <strong>조금 끌었다가 손을 놓으세요.</strong></li><li>얼굴이 돌아오고, 대화에 이어갈 <strong>행동 문장이 준비됩니다.</strong></li></ol><ul class="legend" data-legend="touch"></ul><p class="notice"><strong>터치만으로는 보내지 않아요.</strong> 행동은 초안으로 준비됩니다. 전송은 다음 단계에서 직접 합니다.</p><p class="hint">짧게 클릭만 하면 행동이 준비되지 않을 수 있어요. 트랙패드도 누른 채 드래그하세요. 두 손가락 스크롤과는 달라요.</p><p class="hint">다른 동작은 같은 메뉴에서 고르세요. 머리는 천천히 쓸고, 간지럽히기는 턱 아래에서 짧게 좌우로 움직입니다. 표시되는 안내와 조작 위치를 먼저 확인해 주세요.</p></div>
 <figure data-figure="touch"><div class="shot"><button class="zoom" data-zoom="touch" aria-label="볼 조작 화면 확대">원본 확대 ↗</button><svg viewBox="900 175 1300 1260" role="group" aria-label="볼 조작 위치와 당기기 방향"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#efd1a5" stroke-width="1.5"/></marker></defs><image href="images/user-guide/touch.jpg" width="2346" height="1984"/><rect class="highlight" x="1513" y="1156" width="320" height="78" rx="14"/><path class="gesture-arrow" d="M1080 505 L980 505" marker-end="url(#arrow)"/><g data-marks="touch"></g></svg></div><figcaption data-caption="touch" aria-live="polite"></figcaption></figure></div></section>
 
@@ -210,12 +210,12 @@ npm run build</code></pre>
 
 <section id="help" class="step"><div class="step-head"><span class="step-num">?</span><div><h2>막히면 여기부터 확인하세요</h2></div></div><details><summary>✧ 터치 장면 버튼이 안 보여요</summary><p>확장을 설치한 Chrome 프로필과 같은지 확인하세요. 제타 홈페이지가 아니라 실제 대화방을 연 뒤 새로고침해 주세요. 설치·업데이트 방법은 <a href="#install">설치 안내</a>에 있어요.</p></details><details><summary>전신 대신 네모난 프로필 사진이 보여요</summary><p><a href="#images">전신 이미지를 준비</a>한 뒤 장면 설정의 기본 이미지에 등록하세요. 등록할 캐릭터 이름도 확인해 주세요.</p></details><details><summary>이미지는 보이는데 터치가 안 돼요</summary><p>이미지 분석 완료 안내를 기다려 주세요. 얼굴 검출 실패라면 얼굴이 더 크고 선명하게 보이는 한 사람의 사진으로 바꿔 주세요.</p></details><details><summary>미소나 눈 감기가 안 나와요</summary><p>기본·미소 파일 두 장을 등록했는지, 지문 반응이 켜졌는지 확인하세요. 모든 서술을 해석하지는 않으며 지원하는 명확한 지문에서만 반응해요.</p></details><details><summary>재열기 후 다시 등록하라고 나와요</summary><p>저장 완료 안내를 확인해 주세요. 다른 Chrome 프로필이거나 캐릭터 이름·프로필 이미지 주소가 바뀌면 다시 등록해야 할 수 있어요.</p></details><details><summary>입력 충돌 또는 전송 확인 실패가 나왔어요</summary><p>내 문장을 먼저 복사해 보관하고, 원래 제타의 입력창과 대화 기록을 확인하세요. 확인 전에는 전송 버튼을 다시 누르지 마세요.</p></details></section>
 </main>
-<footer><div class="wrap">제작·다운로드 화면은 2026-12-14 실제 제타 화면에서 버튼 영역을 잘라 담았어요. 장면 설정과 이미지 등록은 공개 예시 대화로 촬영했어요. 손길·대답 화면은 이전 버전의 캡처라 로고가 다를 수 있어요.<p>얼굴 분석·연출에는 별도 유료 AI API 키가 필요하지 않아요. 이미지 생성 비용과 이용 제한은 사용하는 도구의 안내를 따라요.</p><div class="links"><a href="USER_GUIDE.md">글로 읽는 사용법</a><a href="#install">설치·실행 안내</a><a href="#intro">처음으로 ↑</a></div></div></footer>
+<footer><div class="wrap">제작·다운로드 화면은 2026-12-14 실제 제타 화면에서 버튼 영역을 잘라 담았어요. 장면 설정과 이미지 등록은 공개 예시 대화로 촬영했어요. 터치·대답 화면의 캡처에는 이전 로고와 버튼 이름이 보일 수 있어요.<p>얼굴 분석·연출에는 별도 유료 AI API 키가 필요하지 않아요. 이미지 생성 비용과 이용 제한은 사용하는 도구의 안내를 따라요.</p><div class="links"><a href="USER_GUIDE.md">글로 읽는 사용법</a><a href="#install">설치·실행 안내</a><a href="#intro">처음으로 ↑</a></div></div></footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-head"><strong id="lightbox-title">원본 캡처</strong><button id="close-lightbox" type="button">닫기 · Esc</button></div><img id="lightbox-image" alt=""></dialog>
 <script>
 const groups={
  touch:[
-  [1,1870,1195,'동작 선택','손길 건네기 메뉴에서 볼 살짝 당기기를 골라 주세요.'],
+  [1,1870,1195,'동작 선택','‘너에게 닿기’에서 볼 살짝 당기기를 선택해 주세요.'],
   [2,965,445,'누른 채 끌었다 놓기','볼의 흰 원 위에서 누른 채 옆으로 조금 끌고 손을 놓으세요. 얼굴이 돌아오고 행동이 준비됩니다.']
  ],
  compose:[

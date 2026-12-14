@@ -70,7 +70,7 @@
   <p data-line tabindex="0" role="button"></p>
   <button type="button" class="action-chip" data-action-chip hidden aria-label="준비한 행동 확인"></button>
   <div class="dialogue-bottom"><nav aria-label="대사 이동"><button type="button" data-prev aria-label="이전 대사">‹</button><span data-read-cue></span><button type="button" data-next aria-label="다음 대사">›</button></nav>
-   <div class="scene-actions"><button type="button" data-eye-open aria-expanded="false" hidden disabled>눈맞춤에 답하기</button><button type="button" data-distance-open aria-expanded="false" disabled>거리로 답하기</button><button type="button" id="scene-touch" aria-expanded="false">손길 건네기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
+   <div class="scene-actions"><button type="button" data-eye-open aria-expanded="false" hidden disabled>눈맞춤에 답하기</button><button type="button" data-distance-open aria-expanded="false" disabled>거리로 답하기</button><button type="button" id="scene-touch" aria-expanded="false">너에게 닿기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
   </div>
  </article>
  <section class="distance-sheet" data-distance-sheet hidden aria-label="거리로 답하기">
@@ -86,11 +86,11 @@
   <p data-eye-note role="status"></p>
   <div class="eye-actions"><button type="button" data-eye-away>시선 피하기</button><button type="button" data-eye-return>다시 눈맞춤</button><button type="button" data-eye-confirm disabled>행동 준비</button></div>
  </section>
- <div class="compose-sheet"><div class="compose-title"><span>이번에는, 당신이</span><button id="compose-close" type="button">읽기로 돌아가기</button></div>
-  <label class="novel-compose"><span class="sr-only">내 대사</span><textarea rows="3" placeholder="행동에 당신의 말을 더해 주세요."></textarea></label>
+ <div class="compose-sheet"><div class="compose-title"><h2>내 답장</h2><button id="compose-close" type="button">읽기로 돌아가기</button></div>
+  <label class="novel-compose"><span class="sr-only">답장 입력</span><textarea rows="3" placeholder="제타에 보낼 답장을 입력해 주세요."></textarea></label>
   <p data-conflict hidden>원래 입력창도 수정됐어요. 내 문장을 먼저 복사해 주세요. <button type="button" data-refresh-draft>최신 입력으로 교체</button></p>
  </div>
 </section>
-<footer><button id="send" type="button" disabled>제타에 전송 ↗</button><p id="delivery" role="status" aria-live="polite">보내기 전, 행동과 대사를 확인해 주세요.</p></footer>
-<div class="scene-help">원본 이미지 한 장으로 표현하는 작은 손길 · 답변은 제타에서 이어져요</div>
+<footer class="scene-delivery"><p id="delivery" role="status" aria-live="polite">보내기 전에 답장을 확인해 주세요.</p><button id="send" type="button" disabled>제타에 전송 ↗</button></footer>
+<div class="scene-help">답변은 제타 대화방에서 이어져요</div>
 <script src="../touch/engine.js"></script><script src="../touch/renderer.js"></script><script type="module" src="../app/panel.mjs"></script></body></html>
