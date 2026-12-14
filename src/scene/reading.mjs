@@ -1,9 +1,14 @@
 // Reading policy. Time is supplied by the presentation adapter, never read here.
 export class Timeline {
  constructor(){this.reset();}
- reset(){this.beats=[];this.index=0;}
+ reset(){this.beats=[];this.index=0;this.hasShownOpening=false;}
  update(beats,{fromBeginning=false}={}){
   const previous=this.current?.id;this.beats=Array.isArray(beats)?beats:[];
+  if(fromBeginning&&!this.hasShownOpening&&this.beats.length){
+   this.hasShownOpening=true;
+   this.index=0;
+   return this.current;
+  }
   const found=this.beats.findIndex(b=>b.id===previous);
   if(found>=0)this.index=found;
   else if(fromBeginning)this.index=0;
