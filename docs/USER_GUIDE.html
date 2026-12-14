@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>너와, 다음 장면 · 설치부터 제타 이미지 등록까지</title>
+<title>너와, 다음 장면 · 설치부터 이미지 등록까지</title>
 <style>
 :root{color-scheme:dark;--bg:#17161d;--card:#222029;--ink:#f3eee7;--muted:#bcb3c1;--gold:#efd1a5;--line:#e5ccab29;font:16px/1.75 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:90px}body{margin:0;background:radial-gradient(ellipse at 80% 0,#3d2f3633,transparent 45%),var(--bg);color:var(--ink)}a{color:var(--gold);text-underline-offset:4px}button{font:inherit;cursor:pointer}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #f7d89d;outline-offset:5px}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}
@@ -17,6 +17,7 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:95vw;
 .beginner-steps pre,.image-tip pre{padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere}
 .image-tip{padding:20px 22px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .image-tip h3{margin:0;font-size:15px}.image-tip p,.image-tip pre{font-size:13px;color:var(--muted)}
+.image-routes,.image-prompt{margin-bottom:24px}
 .guide-next{margin:24px 0 0;font-size:14px;font-weight:650}
 .capture-stack{display:grid;gap:14px;min-width:0}
 .guide-capture{width:100%;max-width:470px}
@@ -32,12 +33,12 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:95vw;
 <body>
 <header class="top"><div class="wrap">
  <a class="brand" href="#intro">너와, 다음 장면 <span>/ 사용 안내</span></a>
- <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#images">이미지 만들기</a><a href="#download">다운로드</a><a href="#register">이미지 등록</a><a href="#touch">손길 건네기</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
+ <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#images">이미지 준비</a><a href="#download">제타 다운로드</a><a href="#register">이미지 등록</a><a href="#touch">손길 건네기</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
 </div></header>
 <main class="wrap">
 <div id="intro" class="intro">
- <h1>제타에서 만든 이미지로<br><em>내 장면을 시작해요.</em></h1>
- <p class="lead">확장 설치 → 제타 대화방에서 장면 열기 → 제타에서 이미지 생성·다운로드 → 원래 장면에서 캐릭터에 등록</p>
+ <h1>좋아하는 캐릭터의 모습으로<br><em>내 장면을 시작해요.</em></h1>
+ <p class="lead">확장 설치 → 제타 대화방에서 장면 열기 → 이미지 준비 → 원래 장면에서 캐릭터에 등록</p>
  <div class="route"><a class="primary" href="#install">처음부터 따라가기 ↓</a><a href="#start">확장이 설치돼 있다면 장면 열기 ↓</a></div>
 </div>
 
@@ -92,19 +93,38 @@ npm run build</code></pre>
 </figure>
   </div>
  </div>
- <p class="guide-next"><a href="#images">다음 · 제타 제작 화면 열기 ↓</a></p>
+ <p class="guide-next"><a href="#images">다음 · 이미지 준비 방법 고르기 ↓</a></p>
 </section>
 
 <section id="images" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">03</span><div><h2>제타 제작 화면 열기</h2><p>장면 탭을 열어 둔 채 새 탭에서 이미지 제작을 시작해요.</p></div></div>
+ <div class="step-head"><span class="step-num" aria-hidden="true">03</span><div><h2>이미지 준비 방법 고르기</h2><p>얼굴부터 발끝까지 잘 보이는 전신 이미지를 준비해 주세요.</p></div></div>
+ <div class="split image-routes">
+  <article class="copy image-tip">
+   <h3>ChatGPT·Gemini 등에서 만들기</h3>
+   <p>원하는 모습을 만들고 PNG·JPEG·WebP 파일로 저장해요. 이미 저장한 파일이 있다면 바로 등록할 수 있어요.</p>
+   <a href="#register">저장한 이미지 등록하기 ↓</a>
+  </article>
+  <article class="copy image-tip">
+   <h3>제타에서 함께 만들기</h3>
+   <p>ChatGPT나 Gemini 사용이 어렵다면, 제타에서 이미지를 만들고 다운로드할 수 있어요.</p>
+   <a href="#zeta-create">제타에서 만드는 방법 보기 ↓</a>
+  </article>
+ </div>
+ <details class="image-prompt">
+  <summary>전신 이미지 프롬프트 예시</summary>
+  <div class="image-tip">
+   <pre><code>one character, full body, head to toe, facing forward, face clearly visible, simple background</code></pre>
+   <p>이 문구에 원하는 헤어스타일과 옷, 표정을 덧붙여 보세요.</p>
+  </div>
+ </details>
  <div class="split">
   <div class="copy">
+   <h3 id="zeta-create">제타 제작 화면 열기</h3>
    <ol>
     <li>장면 설정의 <strong>제타 이미지 제작 열기</strong>를 눌러 주세요.</li>
     <li>새로 열린 제타 탭에서 <strong>플롯 제작</strong>을 눌러 주세요. 작성 중인 플롯이 있다면 <strong>미발행</strong> 목록에서 열 수 있어요.</li>
     <li>플롯 편집 화면에서 <strong>캐릭터 이미지 → 이미지 생성하기</strong>를 눌러 주세요.</li>
    </ol>
-   <p>제타에서 이미 만든 파일이 기기에 있다면 <a href="#register">이미지 등록 단계</a>로 바로 갈 수 있어요.</p>
   </div>
   <div class="capture-stack">
 <figure class="guide-capture compact">
@@ -125,15 +145,10 @@ npm run build</code></pre>
  <div class="split">
   <div class="copy">
    <ol>
-    <li><strong>이미지 프롬프트</strong>에 원하는 머리, 옷, 자세를 적어 주세요.</li>
+    <li><strong>이미지 프롬프트</strong>에 원하는 머리, 옷, 자세를 적어 주세요. 참고할 이미지가 있다면 <strong>사진으로 설명 추가</strong>를 써 보세요.</li>
     <li><strong>그림체</strong>와 장수를 고르고, 제타 화면의 비용 안내를 확인한 뒤 <strong>생성하기</strong>를 눌러 주세요.</li>
     <li>장면에서 전신을 쓰려면 결과에서 얼굴과 발끝이 모두 보이는지 확인해 주세요.</li>
    </ol>
-   <aside class="image-tip" aria-label="전신 이미지 프롬프트 예시">
-    <h3>전신 구도 프롬프트 예시</h3>
-    <pre><code>one character, full body, head to toe, facing forward, face clearly visible, simple background</code></pre>
-    <p>이 문구에 원하는 헤어스타일과 옷, 표정을 덧붙여 보세요.</p>
-   </aside>
   </div>
 <figure class="guide-capture">
  <img src="images/user-guide/zeta-image-generator.jpg" alt="제타 이미지 생성 화면의 프롬프트 입력란, 그림체, 하단 생성하기 버튼" width="1440" height="1380" loading="lazy">
@@ -144,7 +159,7 @@ npm run build</code></pre>
 </section>
 
 <section id="download" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">05</span><div><h2>생성한 이미지 다운로드하기</h2></div></div>
+ <div class="step-head"><span class="step-num" aria-hidden="true">05</span><div><h2>제타에서 만든 이미지 다운로드하기</h2></div></div>
  <div class="split">
   <div class="copy">
    <ol>
@@ -167,7 +182,7 @@ npm run build</code></pre>
   <div class="copy">
    <ol>
     <li>원래 장면의 <strong>장면 설정</strong>에서 <strong>등록할 캐릭터</strong>를 다시 확인해 주세요.</li>
-    <li><strong>기본 이미지</strong>의 <strong>파일 선택</strong>을 눌러 내려받은 이미지를 골라 주세요. PNG·JPEG·WebP를 지원하며 한 장당 10MB, 1,600만 픽셀 이하예요.</li>
+    <li><strong>기본 이미지</strong>의 <strong>파일 선택</strong>을 눌러 기기에 저장한 이미지를 골라 주세요. PNG·JPEG·WebP를 지원하며 한 장당 10MB, 1,600만 픽셀 이하예요.</li>
     <li><strong>선택한 이미지 등록·사용</strong>을 눌러 주세요. <strong>이 캐릭터의 장면 이미지로 저장했어요</strong>가 나오면 등록된 상태예요.</li>
    </ol>
    <p class="notice">같은 Chrome 프로필에서 장면을 다시 열면 등록한 이미지가 복원돼요. 얼굴 분석이 끝나고 <strong>터치할 수 있어요</strong>가 보이면 손길을 건넬 수 있어요.</p>
@@ -193,9 +208,9 @@ npm run build</code></pre>
 
 <section class="step" aria-labelledby="extra"><div class="step-head"><span class="step-num">+</span><div><h2 id="extra">조금 더 용기 내고 싶은 날에는</h2><p>일부 기능은 현재 읽는 지문에 따라 표시됩니다.</p></div></div><div class="feature-grid"><article><h3>눈맞춤에 답하기</h3><p>지원하는 눈맞춤 지문을 끝까지 읽으면 사용할 수 있어요. 옆으로 밀어 시선을 피하고 돌아온 뒤 <strong>행동 준비</strong>로 확정하세요.</p></article><article><h3>거리로 답하기</h3><p>위로 끌면 다가가기, 아래로 끌면 물러서기를 미리 봅니다. 마음에 드는 거리에서 <strong>행동 준비</strong>를 누르세요.</p></article><article><h3>지문에 맞춘 반응</h3><p>설정에서 지문 반응을 켜세요. 미소·눈 감기는 표정 파일이 필요하며, 지원하는 명확한 지문에서만 표현합니다.</p></article></div></section>
 
-<section id="help" class="step"><div class="step-head"><span class="step-num">?</span><div><h2>막히면 여기부터 확인하세요</h2></div></div><details><summary>✧ 터치 장면 버튼이 안 보여요</summary><p>확장을 설치한 Chrome 프로필과 같은지 확인하세요. 제타 홈페이지가 아니라 실제 대화방을 연 뒤 새로고침해 주세요. 설치·업데이트 방법은 <a href="#install">설치 안내</a>에 있어요.</p></details><details><summary>전신 대신 네모난 프로필 사진이 보여요</summary><p>장면 설정의 제타 이미지 제작 열기에서 원하는 외형을 생성·다운로드한 뒤 기본 이미지에 등록하세요. 등록할 캐릭터 이름도 확인해 주세요.</p></details><details><summary>이미지는 보이는데 터치가 안 돼요</summary><p>이미지 분석 완료 안내를 기다려 주세요. 얼굴 검출 실패라면 얼굴이 더 크고 선명하게 보이는 한 사람의 사진으로 바꿔 주세요.</p></details><details><summary>미소나 눈 감기가 안 나와요</summary><p>기본·미소 파일 두 장을 등록했는지, 지문 반응이 켜졌는지 확인하세요. 모든 서술을 해석하지는 않으며 지원하는 명확한 지문에서만 반응해요.</p></details><details><summary>재열기 후 다시 등록하라고 나와요</summary><p>저장 완료 안내를 확인해 주세요. 다른 Chrome 프로필이거나 캐릭터 이름·프로필 이미지 주소가 바뀌면 다시 등록해야 할 수 있어요.</p></details><details><summary>입력 충돌 또는 전송 확인 실패가 나왔어요</summary><p>내 문장을 먼저 복사해 보관하고, 원래 제타의 입력창과 대화 기록을 확인하세요. 확인 전에는 전송 버튼을 다시 누르지 마세요.</p></details></section>
+<section id="help" class="step"><div class="step-head"><span class="step-num">?</span><div><h2>막히면 여기부터 확인하세요</h2></div></div><details><summary>✧ 터치 장면 버튼이 안 보여요</summary><p>확장을 설치한 Chrome 프로필과 같은지 확인하세요. 제타 홈페이지가 아니라 실제 대화방을 연 뒤 새로고침해 주세요. 설치·업데이트 방법은 <a href="#install">설치 안내</a>에 있어요.</p></details><details><summary>전신 대신 네모난 프로필 사진이 보여요</summary><p><a href="#images">전신 이미지를 준비</a>한 뒤 장면 설정의 기본 이미지에 등록하세요. 등록할 캐릭터 이름도 확인해 주세요.</p></details><details><summary>이미지는 보이는데 터치가 안 돼요</summary><p>이미지 분석 완료 안내를 기다려 주세요. 얼굴 검출 실패라면 얼굴이 더 크고 선명하게 보이는 한 사람의 사진으로 바꿔 주세요.</p></details><details><summary>미소나 눈 감기가 안 나와요</summary><p>기본·미소 파일 두 장을 등록했는지, 지문 반응이 켜졌는지 확인하세요. 모든 서술을 해석하지는 않으며 지원하는 명확한 지문에서만 반응해요.</p></details><details><summary>재열기 후 다시 등록하라고 나와요</summary><p>저장 완료 안내를 확인해 주세요. 다른 Chrome 프로필이거나 캐릭터 이름·프로필 이미지 주소가 바뀌면 다시 등록해야 할 수 있어요.</p></details><details><summary>입력 충돌 또는 전송 확인 실패가 나왔어요</summary><p>내 문장을 먼저 복사해 보관하고, 원래 제타의 입력창과 대화 기록을 확인하세요. 확인 전에는 전송 버튼을 다시 누르지 마세요.</p></details></section>
 </main>
-<footer><div class="wrap">제작·다운로드 화면은 2026-12-14 실제 제타 화면에서 버튼 영역을 잘라 담았어요. 장면 설정과 이미지 등록은 공개 예시 대화로 촬영했어요. 손길·대답 화면은 이전 버전의 캡처라 로고가 다를 수 있어요.<p>얼굴 분석·연출에는 별도 유료 AI API 키가 필요하지 않아요. 제타의 이미지 생성·서비스 이용 비용과 제한은 제타의 제공 조건을 따릅니다.</p><div class="links"><a href="USER_GUIDE.md">글로 읽는 사용법</a><a href="#install">설치·실행 안내</a><a href="#intro">처음으로 ↑</a></div></div></footer>
+<footer><div class="wrap">제작·다운로드 화면은 2026-12-14 실제 제타 화면에서 버튼 영역을 잘라 담았어요. 장면 설정과 이미지 등록은 공개 예시 대화로 촬영했어요. 손길·대답 화면은 이전 버전의 캡처라 로고가 다를 수 있어요.<p>얼굴 분석·연출에는 별도 유료 AI API 키가 필요하지 않아요. 이미지 생성 비용과 이용 제한은 사용하는 도구의 안내를 따라요.</p><div class="links"><a href="USER_GUIDE.md">글로 읽는 사용법</a><a href="#install">설치·실행 안내</a><a href="#intro">처음으로 ↑</a></div></div></footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-head"><strong id="lightbox-title">원본 캡처</strong><button id="close-lightbox" type="button">닫기 · Esc</button></div><img id="lightbox-image" alt=""></dialog>
 <script>
 const groups={
