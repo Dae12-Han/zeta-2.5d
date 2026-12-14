@@ -36,7 +36,7 @@ docs/           설치·설계·검증 문서
 
 눈맞춤 위치는 `src/scene/eye-contact-cues.mjs`, 터치 동작 정보는 `src/touch/gesture-catalog.mjs`가 소유합니다. 기능 전환은 `SceneModeSession`이 취소 가능 여부를 판단하고 `SceneModeView`가 메뉴·ARIA·포커스를 표시하며, `src/app/scene-modes.mjs`에서 실제 세션과 뷰를 조립합니다. SDK 자산은 준비·무결성 검사·빌드가 같은 `scripts/runtime-assets.json` 목록을 사용합니다. [중앙화 검증 기록](CENTRALIZATION_VALIDATION.md)을 참고하세요.
 
-거리 선택·확정·확대는 `src/scene/interaction-cues.mjs`의 공통 정책을 사용합니다. 초안 합성은 `src/zeta/draft-policy.js`를 classic Composer와 ES 모듈 패널이 공유하고, `.mjs` 브리지는 로더 차이만 연결합니다. 캐릭터 변경 시 늦은 준비 결과를 막는 revision 검사와 함께 [컨벤션 검토 후 검증 기록](CONVENTION_REVIEW_VALIDATION.md)에 정리했습니다.
+초안 합성은 `src/zeta/draft-policy.js`를 classic Composer와 ES 모듈 패널이 공유하고, `.mjs` 브리지는 로더 차이만 연결합니다. 캐릭터 변경 시 늦은 준비 결과를 막는 revision 검사와 함께 [컨벤션 검토 후 검증 기록](CONVENTION_REVIEW_VALIDATION.md)에 정리했습니다.
 
 지문 판정과 재생 정책은 DOM·Chrome API에서 분리해 테스트할 수 있도록 구성했습니다. 텍스트 분류 모델은 추가하지 않았으며, 기존 얼굴 분석용 모델과 WASM은 확장에 번들합니다.
 
@@ -86,7 +86,6 @@ npm run demo
 `대답하기 → 대사 입력 → 제타에 전송`으로 고정 예시 답변과 표정 연결을 체험합니다.
 이 화면은 **로컬 가짜 대화창**이며 실제 제타로 메시지를 보내지 않습니다.
 [눈맞춤 데모](http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&interaction=eye-contact)는 `눈맞춤에 답하기 → 장면을 옆으로 드래그 → 반대쪽으로 돌아오기 → 행동 준비`로 체험합니다.
-[거리 조작 데모](http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&interaction=distance)는 `거리로 답하기 → 드래그/버튼 → 행동 준비`로 체험합니다.
 주소의 `narration=smile`을 `eyes` 또는 `bow`로 바꾸면 눈 감기·고개 숙임도 확인할 수 있습니다.
 데모 서버는 해당 터미널에서 `Ctrl+C`로 종료합니다.
 

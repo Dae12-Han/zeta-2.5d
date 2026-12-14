@@ -1,5 +1,7 @@
 # 거리로 답하기 구현·검증 — 2026-12-11
 
+`0.4.2`에서 제거한 기능의 당시 검증 기록이다.
+
 최신 답변을 읽으면서 사용자가 다가가기·물러서기를 조작하고, 확인한 행동을 원래 제타 대화에 이어가는 기능이다.
 실제 대화 원문·초안·계정·방 식별자는 기록하지 않는다. 아래 문장 예시는 직접 작성했다.
 기획 근거는 [표현 조사](INTERACTION_EXPRESSION_RESEARCH.md), 수용 기준은 [기획·스펙](plans/story-response.md)을 따른다.
@@ -48,7 +50,7 @@
 | 명시적 전송 | 전송 전 횟수 0, 이후 1. 고정 예시 답변으로 장면 이동 |
 | 380×650 화면 | 처음에는 조작창이 얼굴을 가려 CSS 수정. 최종본은 읽기창 공간을 조작창으로 바꿔 얼굴을 볼 수 있음 |
 
-재현: `npm run demo` 후 [거리 조작 데모](http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&interaction=distance).
+재현하려면 [거리 기능을 포함한 0.4.1 소스](https://github.com/Dae12-Han/zeta-miyeonsi/tree/f42c8006f1d612476fef22b6f0d605aaa7479a58)에서 `npm run demo`를 실행한 뒤 `demos/novel-demo.html?sample=prepared&interaction=distance`를 엽니다.
 
 ## 실제 Chrome·제타 확인
 

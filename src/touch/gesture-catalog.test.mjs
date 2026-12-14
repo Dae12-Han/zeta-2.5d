@@ -19,7 +19,7 @@ test('all nine existing touch actions retain their target and user input sanitiz
   assert.equal(targetedAction(config.action,id,'*하\n루\r*'),action);
   assert.equal(targetedAction(config.action,id,''),config.action);
  }
- assert.equal(targetedAction('*그대로 둔다.*','distance','하루'),'*그대로 둔다.*');
+ assert.equal(targetedAction('*그대로 둔다.*','eye-contact','하루'),'*그대로 둔다.*');
 });
 test('general action preparation consumes eight catalog entries and excludes expression-only petting',()=>{
  assert.deepEqual(Object.keys(modes),Object.keys(expected).filter(id=>id!=='pet'));
