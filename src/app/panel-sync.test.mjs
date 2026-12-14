@@ -80,12 +80,13 @@ function makePanel({initiallyConnected=true}={}) {
  });
  const novel = Object.assign(Object.create(NovelView.prototype), {
   input: {value: ''}, replySpeaker: {}, root: {dataset: {}}, chip: {hidden: true}, timeline: {reset() {}, update() {}},
-  compose() {}, render() {}, renderConflict() {}, setChoiceControlsDisabled() {}
+  compose() {}, render() {}, renderConflict() {}, setChoiceControlsDisabled() {}, setOpeningControls() {}
  });
  Object.defineProperty(novel,'active',{value:true});
  const sceneModes = new SceneModeSession({participants: {}});
  const env = vm.createContext({
-  Option, link, appearance, appearanceKey, novel, sceneModes, isFixture: false,
+  Option, URL, link, appearance, appearanceKey, novel, sceneModes, isFixture: false,
+  roomBackdrop:{select:async()=>{}},
   crypto:{randomUUID:()=> 'request-id'}, eyeContact:{reset(){}}, targetedAction, mergeAction,
   identity: binding => binding ? [binding.tabId, binding.url, binding.context.key].join('|') : '',
   $: id => controls.get(id), document: {body: {dataset: {}}},

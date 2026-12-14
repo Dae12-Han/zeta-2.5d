@@ -28,7 +28,7 @@ function fixture(){
  class Textarea{get value(){return value;}set value(v){value=v;}}
  const input=new Textarea();Object.defineProperty(input,'value',{get:()=>value,set:v=>{value=v;tracked=v;}});
  Object.assign(input,{maxLength:5000,isConnected:true,disabled:false,readOnly:false,getClientRects:()=>[{}],dispatchEvent:()=>{inputEvents++;if(value!==tracked){tracked=value;send.disabled=!value.trim();}}});
- const send={disabled:true,click:()=>{clicked++;input.value='';send.disabled=true;}};
+ const send={disabled:true,getClientRects:()=>[{}],click:()=>{clicked++;input.value='';send.disabled=true;}};
  input.closest=()=>({querySelector:()=>send});
  const doc={visibilityState:'visible',querySelector:()=>input,querySelectorAll:()=>[],defaultView:{HTMLTextAreaElement:Textarea,InputEvent:class{},requestAnimationFrame:cb=>cb()}};
  return {input,send,doc,adapter:new Composer(doc,{},()=>key),changeRoom:()=>{key='room-b';},clicks:()=>clicked,events:()=>inputEvents};
@@ -62,6 +62,83 @@ function choiceFixture(t){
  return {...f,direct,back,buttons,clearCards:()=>{cards.length=0;},showChoices:()=>{choiceMode=true;},
   setControlsLoading:loading=>{controlsLoading=loading;},directClicks:()=>directClicks,backClicks:()=>backClicks};
 }
+function openingFixture(t){
+ const f=fixture(),prior=globalThis.ZetaStory;
+ const opening={atStart:true,story:[],order:['message-intro','divider']};
+ globalThis.ZetaStory={readStory:()=>opening.story,readMessageOrder:()=>opening.order,
+  readRoomOpening:()=>({atStart:opening.atStart,backdrop:null})};
+ t.after(()=>{if(prior===undefined)delete globalThis.ZetaStory;else globalThis.ZetaStory=prior;});
+ f.send.disabled=false;
+ return {...f,opening,request:{key:'room-a'}};
+}
+
+test('a fresh room starts once with the native control without staging an empty draft',async t=>{
+ const f=openingFixture(t),{opening,request}=f;
+ assert.equal(f.adapter.context().canStart,true);
+ assert.equal(f.adapter.context().canSend,false);
+ f.input.value='아직 쓰고 있는 첫 대사';
+ await assert.rejects(f.adapter.startOpening(request),{code:'draft_changed'});
+ assert.equal(f.input.value,'아직 쓰고 있는 첫 대사');
+ f.input.value='';
+ f.doc.visibilityState='hidden';
+ await assert.rejects(f.adapter.startOpening(request),{code:'inactive_tab'});
+ f.doc.visibilityState='visible';
+ opening.atStart=false;
+ await assert.rejects(f.adapter.startOpening(request),{code:'opening_changed'});
+ await assert.rejects(f.adapter.startOpening({key:'another-room'}),{code:'room_changed'});
+ assert.equal(f.clicks(),0);
+ opening.atStart=true;
+ const opened=await f.adapter.startOpening(request);
+ assert.equal(opened.canStart,false);
+ await assert.rejects(f.adapter.startOpening(request),{code:'busy'});
+ opening.atStart=false;
+ opening.order=[...opening.order,'message-first-answer'];
+ opening.story=[{messageId:'message-first-answer',kind:'speech',text:'첫 답변'}];
+ assert.equal(f.adapter.context().canStart,false);
+ opening.atStart=true;
+ opening.order=['message-new-intro','divider'];opening.story=[];
+ f.send.disabled=false;
+ assert.equal(f.adapter.context().canStart,true);
+ assert.equal(f.clicks(),1);
+ assert.equal(f.events(),0);
+});
+
+test('an ignored native opening click lets the user retry without sending a duplicate',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date']});
+ const f=openingFixture(t),nativeClick=f.send.click;
+ let attempts=0;
+ f.send.click=()=>{if(++attempts===2)nativeClick();};
+
+ const rejected=assert.rejects(f.adapter.startOpening(f.request),{code:'opening_unconfirmed'});
+ await assert.rejects(f.adapter.startOpening(f.request),{code:'busy'});
+ assert.equal(attempts,1);
+ t.mock.timers.tick(1000);
+ await rejected;
+ assert.equal(f.adapter.context().canStart,true);
+ assert.equal(attempts,1);
+
+ const accepted=await f.adapter.startOpening(f.request);
+ assert.equal(accepted.canStart,false);
+ await assert.rejects(f.adapter.startOpening(f.request),{code:'busy'});
+ assert.equal(attempts,2);
+ assert.equal(f.clicks(),1);
+ assert.equal(f.events(),0);
+});
+
+test('the opening stays locked while Zeta is busy and unlocks if the original composer returns empty',async t=>{
+ t.mock.timers.enable({apis:['Date']});
+ const f=openingFixture(t);
+ assert.equal((await f.adapter.startOpening(f.request)).canStart,false);
+ t.mock.timers.tick(3000);
+ assert.equal(f.adapter.context().canStart,false);
+
+ f.send.disabled=false;
+ assert.equal(f.adapter.context().canStart,false);
+ t.mock.timers.tick(1000);
+ assert.equal(f.adapter.context().canStart,true);
+ assert.equal(f.clicks(),1);
+});
+
 test('a choice-only chat connects and preserves action emphasis, paragraphs and display order',t=>{
  const f=choiceFixture(t),context=f.adapter.context();
  assert.equal(context.editable,false);assert.equal(context.directEntry,true);assert.equal(context.canSend,false);

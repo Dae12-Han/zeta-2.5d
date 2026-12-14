@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import api from './story.js';
 import {Timeline} from '../scene/reading.mjs';
 import {NovelView} from '../scene/novel.mjs';
-const {runs,readStory,readMessageOrder,readPlayer}=api;
+const {runs,readStory,readMessageOrder,readRoomOpening,readPlayer}=api;
 const text=value=>({nodeType:3,textContent:value});
 const node=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});
 test('mixed narration, speech, breaks and literal markup retain their original order',()=>{
@@ -34,6 +34,33 @@ test('virtualized message keys include the latest ID-less reply once, in chronol
  assert.equal(new Set(story.map(b=>b.id)).size,story.length);
 });
 
+test('the divider and only a real Zeta intro image identify a room opening and backdrop',()=>{
+ const row=key=>({getAttribute:attr=>attr==='data-key'?key:null});
+ const pic=src=>({getAttribute:()=>src});
+ const image='https://image.zeta-ai.io/plot-intro-image/ballroom.webp?w=1440';
+ const rows=[row('intro-info'),row('message-intro'),row('player-character-divider')];
+ const images=[pic('https://image.zeta-ai.io/profile-image/portrait.webp'),
+  pic('https://image.zeta-ai.io.example.org/plot-intro-image/other.webp'),
+  pic('https://user:password@image.zeta-ai.io/plot-intro-image/other.webp'),pic(image)];
+ const introActions=[];
+ const log={scrollTop:0,querySelector:()=>null,
+  querySelectorAll:selector=>selector.includes('intro-info')?introActions:selector.startsWith('button')?images:rows};
+ const doc={querySelector:()=>log};
+ assert.deepEqual(readRoomOpening(doc),{atStart:true,backdrop:image});
+ log.scrollTop=-30;
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image});
+ log.scrollTop=0;
+ rows.push(row('message-reply'));
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image});
+ images.pop();
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:null});
+ introActions.push({textContent:'첫 장면 없이 시작',getClientRects:()=>[{}]});
+ assert.equal(readRoomOpening(doc).atStart,false);
+ rows.splice(-2);
+ assert.equal(readRoomOpening(doc).atStart,true);
+ log.querySelector=()=>({}); // An outgoing or streaming row is present.
+ assert.equal(readRoomOpening(doc).atStart,false);
+});
 test('a shared virtual row preserves each speaker and leaves an unowned narration unattributed',()=>{
  const makeRow=name=>{
   const img=name?{getAttribute:key=>key==='alt'?name:''}:null;

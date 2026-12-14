@@ -21,7 +21,7 @@ class Element extends EventTarget{
  releasePointerCapture(){this.capture=null;}
  querySelectorAll(tag){return (this.children||[]).flatMap(node=>node?.tagName===tag?[node]:node?.querySelectorAll?.(tag)||[]);}
 }
-function harness(t,prepare=async()=>true,onChoice=()=>{}){
+function harness(t,prepare=async()=>true,onChoice=()=>{},onStart=()=>{}){
  const previous=new Map(['document','window','innerWidth','matchMedia'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
  const elements=new Map(),get=selector=>{if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);};
  const root=get('#novel');root.querySelector=get;root.querySelectorAll=selector=>selector==='[data-eye-step]'?[get('step1'),get('step2'),get('step3')]:[get('[data-eye-away]'),get('[data-eye-return]')];
@@ -30,7 +30,7 @@ function harness(t,prepare=async()=>true,onChoice=()=>{}){
  Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280,matchMedia:()=>({matches:true})});
  t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
  let mounted,touchCancelled=0,expressionCancelled=0;
- const novel=new NovelView({onChange:()=>{},onChoice,onMode:mode=>mounted.session.enter(mode),onPrepared:()=>mounted.session.complete('touch')});
+ const novel=new NovelView({onChange:()=>{},onChoice,onStart,onMode:mode=>mounted.session.enter(mode),onPrepared:()=>mounted.session.complete('touch')});
  const portrait={look:0,setLook(value){this.look=value;}};
  mounted=mountSceneModes({root,novel,portrait,prepare,gestures:{cancel(){touchCancelled++;}},expression:{cancel(){expressionCancelled++;}}});
  const source={id:'beat',messageId:'reply',kind:'narration',actor:'하루',text:'그는 당신과 눈을 맞췄다.'};
@@ -39,6 +39,76 @@ function harness(t,prepare=async()=>true,onChoice=()=>{}){
  const emit=(selector,type='click',props={})=>{const event=new Event(type,{cancelable:true});Object.assign(event,props);get(selector).dispatchEvent(event);return event;};
  return {...mounted,novel,doc,get,emit,read,portrait,cancelled:()=>[touchCancelled,expressionCancelled]};
 }
+test('opening a new room offers direct entry and only moves on when the first response arrives',t=>{
+ let starts=0;
+ const f=harness(t,undefined,undefined,()=>{starts++;});
+ const intro={id:'intro',messageId:'intro',kind:'narration',text:'연회장 문이 열렸다.'};
+ const context={story:[intro],messageOrder:['intro','divider'],draft:'',editable:true,atStart:true,canStart:true,maxLength:5000};
+ f.novel.sync(context,true,{mode:'reading'});
+ f.novel.setOpeningControls({canStart:true,editable:true,blocked:false});
+ assert.equal(f.get('[data-opening-actions]').hidden,false);
+ assert.equal(f.get('[data-scene-actions]').hidden,true);
+ assert.equal(f.get('[data-next]').disabled,true);
+ assert.equal(f.get('[data-opening-start]').disabled,false);
+ f.emit('[data-opening-write]');
+ assert.equal(f.session.mode,'compose');
+ assert.equal(f.doc.focused,f.novel.input);
+ assert.equal(starts,0);
+ f.novel.input.value='첫 초안';f.emit('textarea','input');
+ f.emit('#compose-close');
+ f.novel.setOpeningControls({canStart:true,editable:true,blocked:false});
+ assert.equal(f.get('[data-opening-start]').disabled,true);
+ f.novel.accept();
+ f.novel.setOpeningControls({canStart:true,editable:true,blocked:false});
+ f.emit('[data-opening-start]');
+ assert.equal(starts,1);
+ f.novel.waitForOpening(new Set(['intro','divider']));
+ f.novel.sync({...context,canStart:false});
+ assert.equal(f.get('[data-reply-status]').textContent,'제타에서 첫 장면을 기다리는 중…');
+ assert.equal(f.get('[data-opening-actions]').hidden,true);
+ const response={id:'first',messageId:'first',kind:'speech',text:'어서 오세요.'};
+ f.novel.sync({...context,story:[intro,response],messageOrder:['intro','divider','first'],atStart:false,canStart:false});
+ assert.equal(f.novel.timeline.current.id,'first');
+ assert.equal(f.get('[data-reply-status]').textContent,'');
+ assert.equal(f.get('[data-scene-actions]').hidden,false);
+});
+
+test('an opening that returns to the ready state leaves the waiting view and can be started again',t=>{
+ let starts=0;
+ const f=harness(t,undefined,undefined,()=>{starts++;});
+ const intro={id:'intro',messageId:'intro',kind:'narration',text:'연회장 문이 열렸다.'};
+ const context={story:[intro],messageOrder:['intro'],draft:'',atStart:true,editable:true,canStart:true};
+ f.novel.sync(context,true,{mode:'reading'});
+ f.emit('[data-opening-start]');
+ f.novel.waitForOpening(new Set(['intro']));
+ f.novel.sync({...context,canStart:false});
+ assert.equal(f.get('[data-opening-actions]').hidden,true);
+
+ f.novel.sync(context,false,{mode:'reading'});
+ f.novel.setOpeningControls({canStart:true,editable:true,blocked:false});
+ assert.equal(f.get('[data-reply-status]').textContent,'');
+ assert.equal(f.get('[data-opening-actions]').hidden,false);
+ assert.match(f.get('[data-opening-note]').textContent,/다시/);
+ assert.equal(starts,1);
+ f.emit('[data-opening-start]');
+ assert.equal(starts,2);
+});
+
+test('a first response started in Zeta also advances the opening past a poll without controls',t=>{
+ const f=harness(t);
+ const intro={id:'intro',messageId:'intro',kind:'narration',text:'연회장 문이 열렸다.'};
+ const context={story:[intro],messageOrder:['intro','divider'],draft:'',atStart:true,editable:true,maxLength:5000};
+ f.novel.sync(context,true,{mode:'reading'});
+ f.emit('[data-opening-write]');
+ f.novel.input.value='작성 중인 첫 대사';f.emit('textarea','input');
+ f.novel.sync({...context,atStart:false,draftKnown:false,editable:false},false,{mode:'compose'});
+ const response={id:'first',messageId:'first',kind:'speech',text:'어서 오세요.'};
+ f.novel.sync({...context,story:[intro,response],messageOrder:['intro','divider','first'],atStart:false},false,{mode:'compose'});
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.novel.timeline.current.id,'first');
+ assert.equal(f.novel.text,'작성 중인 첫 대사');
+});
+
 test('the scene no longer exposes or opens the retired distance reply mode',t=>{
  const panel=readFileSync(new URL('../scene/panel.html',import.meta.url),'utf8');
  assert.doesNotMatch(panel,/data-distance-|거리로 답하기/);

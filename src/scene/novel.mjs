@@ -26,7 +26,7 @@ function replyKey(parts){
 }
 
 export class NovelView {
- constructor({onChange,onChoice=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
+ constructor({onChange,onChoice=()=>{},onStart=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
   this.base='';this.dirty=false;this.awaitingDraftSync=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
   this.observedMessages=new Set();
@@ -36,6 +36,13 @@ export class NovelView {
   this.line=this.root.querySelector('[data-line]');this.raf=0;this.pageSize=innerWidth<650?84:170;
   this.next=this.root.querySelector('[data-next]');this.cue=this.root.querySelector('[data-read-cue]');
   this.composeButton=this.root.querySelector('#compose-open');
+  this.openingActions=this.root.querySelector('[data-opening-actions]');
+  this.sceneActions=this.root.querySelector('[data-scene-actions]');
+  this.openingStart=this.root.querySelector('[data-opening-start]');
+  this.openingWrite=this.root.querySelector('[data-opening-write]');
+  this.openingNote=this.root.querySelector('[data-opening-note]');
+  this.openingStart.addEventListener('click',()=>onStart());
+  this.openingWrite.addEventListener('click',()=>this.compose(true));
   this.replySpeaker=this.root.querySelector('[data-reply-speaker]');
   this.replyStatus=this.root.querySelector('[data-reply-status]');
   this.replyBack=this.root.querySelector('[data-reply-back]');
@@ -65,8 +72,9 @@ export class NovelView {
   this.root.querySelector('[data-prev]').addEventListener('click',()=>this.step(-1));
   this.next.addEventListener('click',()=>this.advance());
   this.replyBack.addEventListener('click',()=>{
-   if(!this.sentReply)return;
-   this.resetReply();this.render();this.line.focus();
+   if(!this.waitingOnScene)return;
+   this.resetReply();this.render();
+   (this.atStart?this.openingWrite:this.line).focus();
   });
   this.line.addEventListener('click',()=>this.advance());
   this.line.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();this.advance();}});
@@ -75,6 +83,7 @@ export class NovelView {
  get active(){return document.body.classList.contains('novel-mode');}
  get text(){return this.input.value;}
  get sentReply(){return this.waiting?.sent||null;}
+ get waitingOnScene(){return Boolean(this.sentReply||this.waiting?.opening);}
  get replyPlayer(){
   const sent=this.sentReply;
   return sent?{name:sent.speaker,url:sent.avatar}:this.player;
@@ -82,10 +91,14 @@ export class NovelView {
  get hasNext(){return this.timeline.index<this.timeline.beats.length-1;}
  get nextIsReply(){
   const beat=this.timeline.current;
-  return Boolean(beat&&beat.kind!=='user'&&!this.hasNext&&!this.waiting&&!this.input.disabled);
+  return Boolean(beat&&beat.kind!=='user'&&!this.hasNext&&!this.waiting&&!this.atStart&&!this.input.disabled);
  }
  compose(open){return this.onMode?.(open?'compose':'reading')!==false;}
  focusReply(){(this.choicePage&&!this.choiceEditor?this.replyOptions.firstElementChild?.firstElementChild||this.directReply:this.input).focus();}
+ setOpeningControls({canStart,editable,blocked}){
+  this.openingStart.disabled=blocked||!canStart||Boolean(this.text);
+  this.openingWrite.disabled=blocked||!editable;
+ }
  setChoiceControlsDisabled(disabled){
   if(this.choicesLocked===disabled)return;
   this.choicesLocked=disabled;
@@ -198,6 +211,8 @@ export class NovelView {
  }
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
  sync(context,reset=false,{mode,preserveDraft=false}={}){
+  const wasAtStart=this.atStart;
+  this.atStart=context.atStart===true;
   this.story=context.story||[];
   const previous=this.observedMessages||new Set();
   const current=new Set(this.story.map(beat=>beat.messageId).filter(Boolean));
@@ -207,6 +222,16 @@ export class NovelView {
   if(reset||(mode||this.sentReply)&&current.size&&continuous)this.observedMessages=current;
   const canObserve=mode&&!reset&&continuous&&(!this.waiting||nativeMessageId);
   const outgoing=canObserve?newUserMessage(previous,this.story,order):[];
+  if(reset)this.openingSeen=null;
+  if(this.atStart&&order.length&&!this.waiting)this.openingSeen=new Set(order);
+  const openingSeen=this.openingSeen;
+  const anchor=openingSeen&&!this.atStart?order.findLastIndex(id=>openingSeen.has(id)):-1;
+  const openedInZeta=canObserve&&!outgoing.length&&anchor>=0&&this.story.some(beat=>
+   beat.kind!=='user'&&order.indexOf(beat.messageId)>anchor);
+  if(outgoing.length||openedInZeta)this.openingSeen=null;
+  if(wasAtStart!==this.atStart||reset){
+   if(this.openingNote)this.openingNote.textContent='';
+  }
   const sources=outgoing.filter(beat=>beat.replyParts!==undefined);
   const exactParts=sources.length===1?sources[0].replyParts?.map(({kind,text})=>({text,isAction:kind==='narration'})):null;
   const follow=outgoing.length&&this.active&&(mode==='compose'||mode==='reading'&&!this.hasNext);
@@ -229,6 +254,7 @@ export class NovelView {
    const author=first.speaker?{name:first.speaker,url:first.avatar}:context.player;
    this.sent(parts.map(part=>part.text).join(''),first.messageId,author,parts);
   }
+  if(openedInZeta&&this.active&&(mode==='compose'||mode==='reading'&&!this.hasNext))this.waitForOpening(openingSeen);
   this.directEntry=context.directEntry===true;
   this.input.disabled=!(context.editable||this.directEntry);this.input.maxLength=context.maxLength;
   this.replySpeaker.textContent=this.player?.name||'나';
@@ -250,8 +276,8 @@ export class NovelView {
   }
   if(this.directEntry)this.choiceKey=choiceKey;
   const sent=this.sentReply;
-  if(sent){
-   if(!sent.avatar&&this.player?.name===sent.speaker&&this.player.url)sent.avatar=this.player.url;
+  if(this.waitingOnScene){
+   if(sent&&!sent.avatar&&this.player?.name===sent.speaker&&this.player.url)sent.avatar=this.player.url;
    const {seen,nativeMessageId}=this.waiting,beats=this.timeline.beats;
    const previous=beats.findLastIndex(beat=>seen.has(beat.messageId)||beat.kind==='user');
    const sentIndex=order.indexOf(nativeMessageId);
@@ -261,6 +287,9 @@ export class NovelView {
     this.timeline.index=next;
     this.resetReply();
     this.root.dataset.replyArrived='true';
+   }else if(this.waiting.opening&&context.canStart){
+    this.resetReply();
+    this.openingNote.textContent='제타에서 첫 장면을 시작하지 못했어요. 다시 눌러 주세요.';
    }
   }
   this.renderConflict();this.render();
@@ -286,11 +315,18 @@ export class NovelView {
   if(retained)this.restoreDraft({text:retained.text,base:native?retained.base:''});
   else if(matches(native))this.restoreDraft({text:'',base:native});
  }
+ waitForOpening(seen){
+  this.openingSeen=null;
+  this.waitForReply(seen);
+  this.waiting.opening=true;
+  this.compose(false);
+ }
  waitForReply(seen=new Set(this.timeline.beats.map(beat=>beat.messageId))){
   this.resetReply();
   this.waiting={seen,sent:null};
  }
  sent(text,id,player,parts=sentReplyParts(text||'')){
+  this.openingSeen=null;
   if(this.waiting){
    const author=resolvePlayer(player,this.player);
    const isAction=parts?.every(part=>part.isAction||!part.text.trim())??false;
@@ -304,19 +340,20 @@ export class NovelView {
   this.root.dataset.replyArrived='false';
  }
  clear(){
-  this.closeChoices();this.directEntry=false;this.choices=[];this.story=[];this.player=null;
+  this.closeChoices();this.directEntry=false;this.atStart=false;this.openingSeen=null;this.choices=[];this.story=[];this.player=null;
+  if(this.openingNote)this.openingNote.textContent='';
   this.observedMessages=new Set();
   this.latest='';this.accept();this.timeline.reset();this.resetReply();
   this.input.disabled=true;this.render();
  }
  renderConflict(){this.root.querySelector('[data-conflict]').hidden=!(this.dirty&&this.latest!==this.base);}
  step(delta){
-  if(this.sentReply)return;
+  if(this.waitingOnScene)return;
   this.root.dataset.replyArrived='false';
   this.timeline.step(delta);this.render();
  }
  advance(){
-  if(this.sentReply)return;
+  if(this.waitingOnScene)return;
   if(!this.reveal.complete){this.line.textContent=this.reveal.finish();this.updateCue();this.notifyRead();return;}
   if(this.nextIsReply){
    if(this.directEntry){
@@ -354,19 +391,23 @@ export class NovelView {
  }
  render(){
   const t=this.timeline,sent=this.sentReply,b=sent||t.current;
-  this.root.dataset.awaiting=String(Boolean(sent));
-  const status=sent?'제타에서 다음 답변을 기다리는 중…':'';
+  const waiting=this.waitingOnScene;
+  this.root.dataset.awaiting=String(waiting);
+  const status=this.waiting?.opening?'제타에서 첫 장면을 기다리는 중…':sent?'제타에서 다음 답변을 기다리는 중…':'';
   if(this.replyStatus.textContent!==status)this.replyStatus.textContent=status;
-  this.replyBack.hidden=!sent;
-  this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='narration'?'':b.kind==='user'?`${b.speaker||'나'}`:b.speaker):'연결을 기다리는 중';
+  this.replyBack.hidden=!waiting;
+  this.openingActions.hidden=!this.atStart||waiting;
+  this.sceneActions.hidden=this.atStart;
+  this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='narration'?'':b.kind==='user'?b.speaker||'나':b.speaker):this.atStart||waiting?'첫 장면':'연결을 기다리는 중';
   this.root.querySelector('[data-progress]').textContent=sent?'':t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';
-  this.root.querySelector('[data-prev]').disabled=Boolean(sent)||t.index===0;
-  this.next.disabled=Boolean(sent)||!this.hasNext&&!this.nextIsReply;
-  this.line.tabIndex=sent?-1:0;
-  this.line.setAttribute('aria-disabled',String(Boolean(sent)));
+  this.root.querySelector('[data-prev]').disabled=waiting||t.index===0;
+  this.next.disabled=waiting||!this.hasNext&&!this.nextIsReply;
+  this.line.tabIndex=waiting?-1:0;
+  this.line.setAttribute('aria-disabled',String(waiting));
   this.composeButton.hidden=this.nextIsReply;
   this.composeButton.disabled=this.input.disabled||Boolean(this.waiting);
-  const text=(sent?.displayText??b?.text)||'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.';
+  const text=(sent?.displayText??b?.text)||(this.atStart||waiting?'':'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.');
+  this.line.hidden=!text;
   this.line.dataset.action=String(b?.kind==='narration'||b?.isAction===true);
   this.line.setAttribute('aria-label',text);
   this.reveal.set(b?.id||'empty',text,performance.now());
