@@ -359,6 +359,166 @@ test('a confirmed reply holds the player line until the first new response, with
  assert.equal(f.get('#novel').dataset.replyArrived,'true');
 });
 
+test('a choice sent in Zeta closes the panel editor, clears its echo and waits for the first response',t=>{
+ const requests=[],f=harness(t,undefined,request=>requests.push(request));
+ const player={name:'또또',url:'https://image.zeta-ai.io/user-plot-chat-profile-image/player'};
+ const previous={id:'old',messageId:'old-reply',kind:'speech',speaker:'레이븐',text:'무슨 일이야?'};
+ const choice={text:'*손을 흔든다.* 안녕.',parts:[{kind:'narration',text:'손을 흔든다.'},{kind:'speech',text:' 안녕.'}]};
+ const context={story:[previous],player,choices:[choice],draft:'',draftKnown:false,editable:false,directEntry:true,maxLength:5000};
+ const poll=change=>f.novel.sync({...context,...change},false,{mode:f.session.mode});
+ assert.equal(poll(),false);
+ f.emit('[data-next]');
+ f.get('[data-reply-options]').firstElementChild.children[1].dispatchEvent(new Event('click'));
+ assert.equal(f.novel.text,choice.text);
+
+ const speech={id:'echo:1',messageId:'sent',kind:'user',speaker:player.name,text:'안녕.'};
+ const action={...speech,id:'echo:0',isAction:true,text:'손을 흔든다.',replyParts:choice.parts};
+ assert.equal(poll({story:[previous,action,speech],choices:[],directEntry:false}),true);
+ const line=f.get('[data-line]');
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.get('[data-reply-choices]').hidden,true);
+ assert.equal(f.novel.replyPlayer.url,player.url);
+ assert.equal(f.novel.text,'');
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+ assert.equal(f.get('[data-reply-status]').textContent,'제타에서 다음 답변을 기다리는 중…');
+ assert.deepEqual(line.children.map(part=>typeof part==='string'?part:[part.tagName,part.textContent]),[
+  ['em','손을 흔든다.'],' 안녕.'
+ ]);
+ const sent=f.novel.sentReply;
+ assert.equal(poll({story:[previous,action,speech],choices:[],directEntry:false}),false);
+ assert.equal(f.novel.sentReply,sent);
+ assert.deepEqual(requests,[]);
+
+ const response={...previous,id:'response',messageId:'response',text:'레이븐이 고개를 들었다.',kind:'narration',speaker:''};
+ poll({story:[action,speech,response]});
+ assert.equal(line.textContent,response.text);
+ assert.equal(f.get('#novel').dataset.replyArrived,'true');
+ assert.equal(f.get('[data-reply-status]').textContent,'');
+ f.emit('[data-next]');f.emit('[data-direct-reply]');
+ assert.equal(f.novel.text,'');
+});
+
+test('native send follows a response in the same poll and retains an unrelated direct draft underneath the pencil',t=>{
+ const f=harness(t);
+ const old={id:'past',messageId:'past',kind:'speech',speaker:'레이븐',text:'오래된 대사'};
+ const suggested={text:'다른 선택지',parts:[{kind:'speech',text:'다른 선택지'}]};
+ const context={story:[old],choices:[suggested],draft:'',draftKnown:false,directEntry:true,maxLength:5000};
+ const poll=change=>f.novel.sync({...context,...change},false,{mode:f.session.mode});
+ poll();
+ f.emit('[data-next]');f.emit('[data-direct-reply]');
+ const unrelated='  다음에 하고 싶은 말\n두 번째 줄  ';
+ f.novel.input.value=unrelated;f.emit('textarea','input');f.emit('[data-choices-back]');
+ f.get('[data-reply-options]').firstElementChild.children[1].dispatchEvent(new Event('click'));
+ assert.equal(f.novel.text,suggested.text);
+ assert.equal(poll({story:[],choices:[],directEntry:false}),false);
+ assert.equal(f.session.mode,'compose');
+ assert.equal(f.get('[data-choices-back]').hidden,true);
+ assert.equal(f.novel.text,suggested.text);
+ const echo={id:'send',messageId:'send',kind:'user',speaker:'또또',text:'왼쪽에서 보낸 문장'};
+ const first={...old,id:'answer:1',messageId:'answer',text:'첫 번째 새 대사'};
+ const last={...first,id:'answer:2',text:'두 번째 새 대사'};
+ assert.equal(poll({story:[echo,first,last],messageOrder:['past','send','answer']}),true);
+ assert.equal(f.novel.timeline.current.id,first.id);
+ assert.equal(f.get('#novel').dataset.replyArrived,'true');
+ assert.equal(f.novel.text,unrelated);
+ f.emit('[data-next]');f.emit('[data-next]');f.emit('[data-direct-reply]');
+ assert.equal(f.novel.text,unrelated);
+});
+
+test('native send preserves an independently edited draft when only its words match the sent action',t=>{
+ const f=harness(t);
+ const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};
+ const echo={id:'send',messageId:'send',kind:'user',text:'손을 흔든다.',isAction:true,replyParts:[
+  {kind:'narration',text:'손을 흔든다.'}
+ ]};
+ const context={story:[old],draft:'',editable:true,maxLength:5000};
+ f.novel.sync(context,false,{mode:'reading'});
+ f.emit('[data-next]');
+ f.novel.input.value=echo.text;f.emit('textarea','input');
+ f.novel.sync({...context,story:[old,echo]},false,{mode:f.session.mode});
+ assert.equal(f.novel.text,echo.text);
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+});
+
+test('native send keeps the edited choice when its stored direct draft was sent',t=>{
+ const f=harness(t);
+ const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};
+ const choice={text:'선택지 원문',parts:[{kind:'speech',text:'선택지 원문'}]};
+ const context={story:[old],draft:'',draftKnown:false,directEntry:true,choices:[choice],maxLength:5000};
+ const poll=change=>f.novel.sync({...context,...change},false,{mode:f.session.mode});
+ poll();
+ f.emit('[data-next]');f.emit('[data-direct-reply]');
+ const submitted='제타에서도 입력한 초안';
+ f.novel.input.value=submitted;f.emit('textarea','input');
+ f.emit('[data-choices-back]');
+ f.get('[data-reply-options]').firstElementChild.children[1].dispatchEvent(new Event('click'));
+ const edited='선택지를 고쳐 쓴 별도 초안';
+ f.novel.input.value=edited;f.emit('textarea','input');
+ const echo={id:'sent',messageId:'sent',kind:'user',text:submitted,replyParts:[{kind:'speech',text:submitted}]};
+ poll({story:[old,echo],directEntry:false});
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.novel.text,edited);
+ assert.equal(f.novel.dirty,true);
+});
+
+test('native send preserves a panel draft whose spaces and line breaks differ from the sent line',t=>{
+ const f=harness(t);
+ const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};
+ const echo={id:'sent',messageId:'sent',kind:'user',text:'첫째 둘째',replyParts:[
+  {kind:'speech',text:'첫째 둘째'}
+ ]};
+ const context={story:[old],draft:'',editable:true,maxLength:5000};
+ f.novel.sync(context,false,{mode:'reading'});
+ f.emit('[data-next]');
+ const draft='첫째  \n둘째';
+ f.novel.input.value=draft;f.emit('textarea','input');
+ f.novel.sync({...context,story:[old,echo]},false,{mode:f.session.mode});
+ assert.equal(f.novel.text,draft);
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+});
+
+test('native waiting ignores an older virtualized window until the outgoing row reconnects',t=>{
+ const f=harness(t);
+ const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};
+ const echo={id:'sent',messageId:'sent',kind:'user',text:'새로 보낸 말'};
+ const history={...old,id:'history',messageId:'history',text:'훨씬 오래된 대사'};
+ const reply={...old,id:'reply',messageId:'reply',text:'새 답변'};
+ const context={draft:'',editable:true,maxLength:5000};
+ const poll=(story,messageOrder)=>f.novel.sync({...context,story,messageOrder},false,{mode:f.session.mode});
+ poll([old],['past']);
+ poll([old,echo],['past','sent']);
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+
+ poll([history],['history']);
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+ assert.equal(f.get('#novel').dataset.replyArrived,'false');
+ assert.equal(f.novel.line.textContent,echo.text);
+
+ // The sent row can still be in the DOM order after dropping out of the parsed story.
+ poll([reply],['sent','reply']);
+ assert.equal(f.novel.line.textContent,reply.text);
+ assert.equal(f.get('#novel').dataset.replyArrived,'true');
+});
+
+test('an older reading position, initial chat history and a different room do not jump into a waiting page',t=>{
+ const f=harness(t);
+ const first={id:'first',messageId:'first',kind:'speech',text:'지난 장면'};
+ const last={...first,id:'last',messageId:'last',text:'마지막 대사'};
+ const outgoing={id:'sent',messageId:'sent',kind:'user',text:'새로 보낸 내 대사'};
+ const context={story:[first,last],draft:'',editable:true,maxLength:5000};
+ f.novel.sync(context,false,{mode:'reading'});
+ f.emit('[data-prev]');
+ assert.equal(f.novel.timeline.current.id,first.id);
+ f.novel.sync({...context,story:[first,last,outgoing]},false,{mode:'reading'});
+ assert.equal(f.novel.timeline.current.id,first.id);
+ assert.equal(f.get('#novel').dataset.awaiting,'false');
+
+ const other={...outgoing,id:'another-room-user',messageId:'another-room-user'};
+ assert.equal(f.novel.sync({...context,story:[last,other],draft:other.text},true,{mode:'reading'}),false);
+ assert.equal(f.novel.text,other.text);
+ assert.equal(f.novel.sentReply,null);
+});
+
 test('a sent action uses the action style before and after its Zeta echo while waiting',t=>{
  const f=harness(t),action='손을 흔든다.',submitted='*'+action+'*';
  const previous={id:'old',messageId:'old-reply',kind:'speech',speaker:'하루',text:'이전 장면'};

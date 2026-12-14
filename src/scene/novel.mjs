@@ -5,10 +5,31 @@ function resolvePlayer(player,previous){
  return player;
 }
 
+function newUserMessage(previous,story,order){
+ const anchor=order.findLastIndex(id=>previous.has(id));
+ if(anchor<0)return [];
+ const newer=new Set(order.slice(anchor+1));
+ const message=story.findLast(beat=>beat.kind==='user'&&newer.has(beat.messageId));
+ return message?story.filter(beat=>beat.kind==='user'&&beat.messageId===message.messageId):[];
+}
+
+function replyKey(parts){
+ const runs=[];
+ for(const part of parts){
+  const text=part.text;
+  if(!text)continue;
+  const isAction=Boolean(part.isAction),last=runs.at(-1);
+  if(last?.isAction===isAction)last.text+=text;
+  else runs.push({text,isAction});
+ }
+ return JSON.stringify(runs);
+}
+
 export class NovelView {
  constructor({onChange,onChoice=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
   this.base='';this.dirty=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
+  this.observedMessages=new Set();
   this.onMode=onMode;this.onPrepared=onPrepared;this.onChoice=onChoice;
   this.choiceNotice='';
   this.root=document.querySelector('#novel');this.input=this.root.querySelector('textarea');
@@ -112,7 +133,7 @@ export class NovelView {
   const list=Boolean(this.choicePage&&!this.choiceEditor);
   this.replyChoices.hidden=!list;
   this.replyEditor.hidden=list;
-  this.choicesBack.hidden=!this.choiceEditor;
+  this.choicesBack.hidden=!this.choiceEditor||!this.directEntry;
   this.delivery.hidden=list;
  }
  closeChoices(){
@@ -130,7 +151,8 @@ export class NovelView {
  }
  editReply(choice,trigger=this.directReply){
   if(!this.choicePage||this.replyChoices.hidden||this.choicesLocked)return;
-  this.choiceEditor={trigger,key:this.choiceKey,previous:choice===undefined?null:{text:this.text,base:this.base}};
+  const previous=choice===undefined?null:{text:this.text,base:this.base,dirty:this.dirty};
+  this.choiceEditor={trigger,key:this.choiceKey,seed:choice,previous};
   if(choice!==undefined){
    this.input.value=choice;
    this.markDraftEdited();
@@ -139,7 +161,7 @@ export class NovelView {
   this.render();this.focusReply();this.onChange();
  }
  returnToChoices(){
-  if(!this.choiceEditor||this.input.readOnly)return;
+  if(!this.choiceEditor||!this.directEntry||this.input.readOnly)return;
   const {trigger,key}=this.choiceEditor;
   this.restoreChoiceDraft();
   if(key!==this.choiceKey)this.showChoices(this.choices);
@@ -164,39 +186,65 @@ export class NovelView {
   this.renderConflict();
  }
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
- sync(context,reset=false,{preserveDraft=false}={}){
+ sync(context,reset=false,{mode,preserveDraft=false}={}){
   this.story=context.story||[];
+  const previous=this.observedMessages||new Set();
+  const current=new Set(this.story.map(beat=>beat.messageId).filter(Boolean));
+  const order=context.messageOrder?.length?context.messageOrder:[...current];
+  const nativeMessageId=this.waiting?.nativeMessageId;
+  const continuous=!nativeMessageId||order.includes(nativeMessageId);
+  if(reset||(mode||this.sentReply)&&current.size&&continuous)this.observedMessages=current;
+  const canObserve=mode&&!reset&&continuous&&(!this.waiting||nativeMessageId);
+  const outgoing=canObserve?newUserMessage(previous,this.story,order):[];
+  const sources=outgoing.filter(beat=>beat.replyParts!==undefined);
+  const exactParts=sources.length===1?sources[0].replyParts?.map(({kind,text})=>({text,isAction:kind==='narration'})):null;
+  const follow=outgoing.length&&this.active&&(mode==='compose'||mode==='reading'&&!this.hasNext);
   this.player=resolvePlayer(context.player,reset?null:this.player);
   if(reset){this.timeline.reset();this.chip.hidden=true;this.resetReply();this.compose(false);}
-  if(reset||context.draftKnown!==false){
+  if(outgoing.length)this.reconcileSentDraft(context,exactParts);
+  else if(reset||context.draftKnown!==false){
    this.latest=context.draft;
    if(preserveDraft)this.dirty=this.text!==this.latest;
    if(reset||!this.dirty||this.text===this.latest)this.accept(context.draft);
   }
+  if(follow){
+   const first=outgoing[0];
+   const parts=exactParts||outgoing.flatMap((beat,index)=>[
+    ...(index?[{text:' '}]:[]),{text:beat.text,isAction:beat.isAction}
+   ]);
+   this.waitForReply(previous);
+   this.waiting.nativeMessageId=first.messageId;
+   const author=first.speaker?{name:first.speaker,url:first.avatar}:context.player;
+   this.sent(parts.map(part=>part.text).join(''),first.messageId,author,parts);
+  }
   this.directEntry=context.directEntry===true;
   this.input.disabled=!(context.editable||this.directEntry);this.input.maxLength=context.maxLength;
   this.replySpeaker.textContent=this.player?.name||'나';
-  this.timeline.update(paginateBeats(context.story,this.pageSize));
+  if(this.story.length||reset||context.draftKnown!==false||this.directEntry){
+   this.timeline.update(paginateBeats(this.story,this.pageSize));
+  }
   const choices=context.choices||[],choiceKey=JSON.stringify(choices);
   this.choices=choices;
   if(this.choicePage){
-   if(!this.nextIsReply||this.timeline.current.id!==this.choicePage){
+   if(this.timeline.current?.id!==this.choicePage||this.hasNext||this.waiting){
     this.closeChoices();this.compose(false);this.line.focus();
-   }else if(!this.directEntry){
+   }else if(context.editable&&!this.directEntry&&!this.choiceEditor){
     this.closeChoices();this.focusReply();
-   }else if(!this.choiceEditor&&this.choiceKey!==choiceKey){
+   }else if(this.directEntry&&!this.choiceEditor&&this.choiceKey!==choiceKey){
     const focusWasOnChoice=this.replyOptions.contains(document.activeElement);
     this.showChoices(choices);
     if(focusWasOnChoice)this.focusReply();
-   }
+   }else this.renderChoiceView();
   }
-  this.choiceKey=choiceKey;
+  if(this.directEntry)this.choiceKey=choiceKey;
   const sent=this.sentReply;
   if(sent){
    if(!sent.avatar&&this.player?.name===sent.speaker&&this.player.url)sent.avatar=this.player.url;
-   const {seen}=this.waiting,beats=this.timeline.beats;
+   const {seen,nativeMessageId}=this.waiting,beats=this.timeline.beats;
    const previous=beats.findLastIndex(beat=>seen.has(beat.messageId)||beat.kind==='user');
-   const next=beats.findIndex((beat,index)=>index>previous&&!seen.has(beat.messageId)&&beat.kind!=='user');
+   const sentIndex=order.indexOf(nativeMessageId);
+   const later=nativeMessageId?new Set(sentIndex<0?[]:order.slice(sentIndex)):null;
+   const next=beats.findIndex((beat,index)=>index>previous&&!seen.has(beat.messageId)&&beat.kind!=='user'&&(!later||later.has(beat.messageId)));
    if(next>=0){
     this.timeline.index=next;
     this.resetReply();
@@ -204,15 +252,31 @@ export class NovelView {
    }
   }
   this.renderConflict();this.render();
+  return outgoing.length>0;
  }
- waitForReply(){
+ reconcileSentDraft(context,parts){
+  const sentKey=parts?replyKey(parts):null;
+  const matches=text=>sentKey!==null&&replyKey(sentReplyParts(text)||[{text}])===sentKey;
+  const current={text:this.text,base:this.base,dirty:this.dirty},editor=this.choiceEditor;
+  const previous=editor?.previous;
+  const preferPrevious=previous&&(editor.seed===current.text||!current.text.trim());
+  const drafts=preferPrevious?[previous,current]:[current,previous];
+  const retained=drafts.find(draft=>draft&&(draft.dirty||draft.text.trim())&&!matches(draft.text));
+  // Closing the choice editor must keep the draft selected for this send.
+  if(editor)editor.previous=null;
+  const native=context.draftKnown===false?'':context.draft||'';
+  this.latest=native;
+  this.accept(native);
+  if(retained)this.restoreDraft({text:retained.text,base:native?retained.base:''});
+  else if(matches(native))this.restoreDraft({text:'',base:native});
+ }
+ waitForReply(seen=new Set(this.timeline.beats.map(beat=>beat.messageId))){
   this.resetReply();
-  this.waiting={seen:new Set(this.timeline.beats.map(beat=>beat.messageId)),sent:null};
+  this.waiting={seen,sent:null};
  }
- sent(text,id,player){
+ sent(text,id,player,parts=sentReplyParts(text||'')){
   if(this.waiting){
    const author=resolvePlayer(player,this.player);
-   const parts=sentReplyParts(text);
    const isAction=parts?.every(part=>part.isAction||!part.text.trim())??false;
    const displayText=parts?parts.map(part=>part.text).join(''):text;
    this.waiting.sent={id:`sent:${id}`,kind:'user',speaker:author?.name||'나',avatar:author?.url||'',text,displayText,parts,isAction};
@@ -225,6 +289,7 @@ export class NovelView {
  }
  clear(){
   this.closeChoices();this.directEntry=false;this.choices=[];this.story=[];this.player=null;
+  this.observedMessages=new Set();
   this.latest='';this.accept();this.timeline.reset();this.resetReply();
   this.input.disabled=true;this.render();
  }
