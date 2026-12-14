@@ -39,7 +39,7 @@ test('the preferred avatar belongs to a character reply even when the player fir
  const img=(alt,src)=>({getAttribute:key=>key==='alt'?alt:src});
  f.doc.querySelectorAll=()=>[img('하루',character),img('나',player),img('하루',character)];
  const originalStory=globalThis.ZetaStory;
- globalThis.ZetaStory={readStory:()=>[
+ globalThis.ZetaStory={readPlayer:()=>({name:'나',avatar:player}),readStory:()=>[
   {kind:'speech',actor:'하루',avatar:character},
   {kind:'user',speaker:'나',avatar:player},
   {kind:'narration',actor:'하루',avatar:character},
@@ -49,6 +49,9 @@ test('the preferred avatar belongs to a character reply even when the player fir
   const context=f.adapter.context();
   assert.deepEqual(context.avatars.map(avatar=>avatar.name),['하루','나']);
   assert.equal(context.preferredAvatar,imageURL(character));
+  assert.deepEqual(context.player,{name:'나',url:imageURL(player)});
+  globalThis.ZetaStory.readPlayer=()=>({name:'나',avatar:'https://other.test/profile-image/player'});
+  assert.deepEqual(f.adapter.context().player,{name:'나',url:''});
  }finally{
   if(originalStory===undefined)delete globalThis.ZetaStory;
   else globalThis.ZetaStory=originalStory;

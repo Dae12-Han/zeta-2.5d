@@ -67,31 +67,23 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
  overscroll-behavior:contain;
 }
 .novel-mode[data-composing=true] .dialogue{
- min-height:0;border-radius:12px 12px 0 0;
- padding:12px var(--compose-padding);
+ min-height:0;border-radius:12px;
+ padding:14px var(--compose-padding);
 }
-.novel-mode[data-composing=true] .dialogue:before{display:none}
-.novel-mode[data-composing=true] [data-line]{
- min-height:0;max-height:3.3em;margin:5px 0 0;
- font:14px/1.65 Georgia,'Noto Serif KR',serif;color:#dccab1;
-}
-.novel-mode[data-composing=true] .dialogue-bottom{display:none}
-.novel-mode[data-composing=true] .compose-sheet{
- display:block;padding:14px var(--compose-padding);
- border:1px solid #e3c59a55;border-top:0;border-radius:0 0 12px 12px;
- background:#272230ee;backdrop-filter:blur(20px);
-}
+.novel-mode[data-composing=true] :is(.dialogue-top,[data-line],.dialogue-bottom,[data-reading-target],[data-story-reaction]){display:none}
+.novel-mode[data-composing=true] .compose-sheet{display:block}
 .novel-mode .compose-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.novel-mode .compose-title h2{margin:0;font-size:14px;font-weight:600;color:#f0dfc7}
-.novel-mode #compose-close{border:0;background:transparent;color:#dbcdb9;font-size:12px;padding:6px 0}
+.novel-mode .compose-title h2{margin:0;font:500 17px/1.4 Georgia,'Noto Serif KR',serif;color:#f2d6ae}
+.novel-mode :is(#compose-close,[data-reply-back]){border:0;background:transparent;color:#dbcdb9;font-size:12px;padding:6px 0;white-space:nowrap}
 .novel-mode .novel-compose textarea{
- box-sizing:border-box;display:block;resize:none;width:100%;
+ box-sizing:border-box;display:block;resize:vertical;width:100%;
  max-height:clamp(72px,20dvh,160px);margin:8px 0 0;padding:10px 12px;
  border:1px solid #e3c59a44;border-radius:8px;background:#17141d70;
  color:#fff2e4;font:16px/1.65 Georgia,'Noto Serif KR',serif;
 }
 .novel-mode .novel-compose textarea:focus-visible{outline:2px solid #e3c59a;outline-offset:2px}
 .novel-mode .novel-compose textarea::placeholder{color:#e7d3b699}
+@media(max-height:680px){.novel-mode .novel-compose textarea{height:74px}}
 .novel-mode .scene-delivery{
  position:static;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;
  gap:10px 16px;padding:12px 0 0;background:transparent;
@@ -101,11 +93,16 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
  border:0;border-radius:25px;font-weight:600;font-size:12px;padding:11px 20px;
 }
 .novel-mode #delivery{flex:1 1 170px;min-width:0;margin:0;font-size:11px;color:#dbbfa2;line-height:1.6;overflow-wrap:anywhere}
+.novel-mode[data-composing=true] #delivery{flex-basis:120px}
 .novel-mode[data-error=true] #delivery{color:#ffc5b4}
 .novel-mode[data-composing=true] .scene-help{display:none}
 .novel-mode [data-conflict]{font-size:11px;background:#5437436e;border:1px solid #b5806f80;padding:9px;margin:6px 0;color:#f6c5b2}.novel-mode [data-refresh-draft]{font-size:10px;background:transparent;border:1px solid #d4a48266;color:inherit;padding:5px 8px;margin-top:4px}
 .novel-mode .scene-help{display:block;position:fixed;bottom:14px;left:0;right:0;text-align:center;font-size:9px;letter-spacing:.05em;color:#f1e4c66e;z-index:4;pointer-events:none}
-.novel-mode[data-awaiting=true] .dialogue:after{content:"제타에서 답변을 기다리고 있어요…";position:absolute;top:-28px;right:0;color:#f2e3c7;font-size:10px}
+[data-reply-status]:empty{display:none}
+.novel-mode [data-reply-status]{margin:0 auto 0 0;color:#f2e3c7;font-size:11px}
+.novel-mode #novel[data-awaiting=true] :is(.dialogue-bottom nav,.scene-actions,[data-reading-target]){display:none}
+.novel-mode #novel[data-awaiting=true] [data-line]{cursor:default}
+.novel-mode #novel[data-reply-arrived=true] .dialogue{animation:scene-rise .18s ease-out}
 @keyframes scene-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:650px){
  .novel-mode{--gutter:16px}.novel-mode header{padding:22px 20px}.novel-mode .scene-edition{display:none}.novel-mode #connection{max-width:82%;font-size:9px}.novel-mode #scene-settings{top:60px;right:18px!important;font-size:10px}.novel-mode #novel{bottom:36px}.novel-mode .dialogue{padding:22px 20px 12px;min-height:190px}.novel-mode [data-line]{font-size:17px;min-height:72px;max-height:24vh}.novel-mode [data-speaker]{font-size:16px}.novel-mode .dialogue-bottom{gap:6px;align-items:flex-end}.novel-mode [data-read-cue]{font-size:8px;max-width:58px}.novel-mode nav{gap:0}.novel-mode nav button{padding:0 6px}.novel-mode .scene-actions{gap:5px}.novel-mode .scene-actions button{padding:9px 11px;font-size:10px}.novel-mode #gesture-demo .gr-modes{bottom:260px;right:20px;max-width:240px}.novel-mode .scene-help{font-size:8px;bottom:12px}.novel-mode #send{padding-inline:15px}.novel-mode #gesture-demo .gr-status{top:108px;font-size:10px;max-width:82%;white-space:normal}

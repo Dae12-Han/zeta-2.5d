@@ -17,7 +17,7 @@ export class ReadingPortraitView{
   this.frame.replaceChildren();
   this.metrics=null;
   if(image){
-   this.metrics=imageMetrics(image);
+   this.metrics=imageMetrics(image,{measureBounds:true});
    image.alt=character.name;
    this.frame.append(image);
    this.layout();

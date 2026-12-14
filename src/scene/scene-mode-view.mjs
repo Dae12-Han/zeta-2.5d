@@ -5,7 +5,9 @@ export class SceneModeView{
   for(const [selector,mode]of [['#scene-touch','touch'],['#scene-settings','settings']])
    doc.querySelector(selector).addEventListener('click',()=>session.enter(mode,{toggle:true}));
   doc.querySelector('#compose-open').addEventListener('click',()=>session.enter('compose'));
-  doc.querySelector('#compose-close').addEventListener('click',()=>session.enter('reading'));
+  doc.querySelector('#compose-close').addEventListener('click',()=>{
+   if(session.enter('reading'))doc.querySelector('[data-line]').focus();
+  });
   doc.querySelector('#touch-mount').addEventListener('pointerdown',event=>{
    if(!session.interrupt('touch')){event.preventDefault();event.stopImmediatePropagation();}
   },{capture:true});

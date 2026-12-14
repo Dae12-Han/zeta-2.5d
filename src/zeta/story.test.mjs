@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import api from './story.js';
 import {Timeline} from '../scene/reading.mjs';
 import {NovelView} from '../scene/novel.mjs';
-const {runs,readStory}=api;
+const {runs,readStory,readPlayer}=api;
 const text=value=>({nodeType:3,textContent:value});
 const node=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});
 test('mixed narration, speech, breaks and literal markup retain their original order',()=>{
@@ -49,25 +49,26 @@ test('a shared virtual row preserves each speaker and leaves an unowned narratio
 });
 
 test('a waiting scene follows a keyed reply with no ID, ignores the user row and retains its page during streaming',()=>{
- const previousDocument=globalThis.document;globalThis.document={body:{dataset:{}}};
- try{
-  const messages=[fixtureMessage('message-old',['이전 답변'])];
-  const doc={querySelector:()=>({querySelectorAll:selector=>{
-   if(selector.startsWith('[id'))return messages.filter(m=>m.id);
-   return messages.filter(m=>!m.getAttribute('data-key')?.startsWith('local-reply-')||selector.includes('local-reply-'));
-  }})};
-  const view=Object.assign(Object.create(NovelView.prototype),{timeline:new Timeline(),input:{},dirty:false,accept(){},renderConflict(){},render(){}});
-  const sync=()=>view.sync({story:readStory(doc),draft:'',editable:true,maxLength:5000});
-  sync();view.waitForReply();messages.push(fixtureMessage('message-user',['새 질문'],true));sync();
-  assert.ok(view.waiting);assert.equal(view.timeline.current.text,'이전 답변');
-  messages.push(fixtureMessage('local-reply-1',['새 답변','다음 대사'],false,true));sync();
-  assert.equal(view.timeline.current.text,'새 답변');assert.equal(view.waiting,null);
-  assert.equal(document.body.dataset.awaiting,'false');
-  view.timeline.step(1);messages[2]=fixtureMessage('local-reply-1',['새 답변','다음 대사 스트리밍'],false,true);sync();
-  assert.equal(view.timeline.current.text,'다음 대사 스트리밍');
-  messages[2]=fixtureMessage('message-persisted',['새 답변','다음 대사 완성'],false,true);sync();
-  assert.equal(view.timeline.current.messageId,'message-persisted');
- }finally{if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;}
+ const messages=[fixtureMessage('message-old',['이전 답변'])];
+ const doc={querySelector:()=>({querySelectorAll:selector=>{
+  if(selector.startsWith('[id'))return messages.filter(m=>m.id);
+  return messages.filter(m=>!m.getAttribute('data-key')?.startsWith('local-reply-')||selector.includes('local-reply-'));
+ }})};
+ const view=Object.assign(Object.create(NovelView.prototype),{
+  timeline:new Timeline(),input:{},replySpeaker:{},root:{dataset:{}},dirty:false,
+  accept(){},compose(){},renderConflict(){},render(){}
+ });
+ const sync=()=>view.sync({story:readStory(doc),draft:'',editable:true,maxLength:5000});
+ sync();view.waitForReply();view.sent('새 질문','send-id',{name:'나'});
+ messages.push(fixtureMessage('message-user',['새 질문'],true));sync();
+ assert.equal(view.sentReply.text,'새 질문');
+ messages.push(fixtureMessage('local-reply-1',['새 답변','다음 대사'],false,true));sync();
+ assert.equal(view.timeline.current.text,'새 답변');assert.equal(view.waiting,null);
+ assert.equal(view.root.dataset.replyArrived,'true');
+ view.timeline.step(1);messages[2]=fixtureMessage('local-reply-1',['새 답변','다음 대사 스트리밍'],false,true);sync();
+ assert.equal(view.timeline.current.text,'다음 대사 스트리밍');
+ messages[2]=fixtureMessage('message-persisted',['새 답변','다음 대사 완성'],false,true);sync();
+ assert.equal(view.timeline.current.messageId,'message-persisted');
 });
 const beat=(id,messageId,text=id)=>({id,messageId,text});
 test('opening starts at the latest response, updates preserve the reading position',()=>{
@@ -107,4 +108,13 @@ test('DOM extraction bounds the amount of conversation returned',()=>{
  const bounded=readStory(legacy([message,recent]));
  assert.equal(bounded.at(-1).text,'최신 답변');assert.equal(bounded.reduce((sum,b)=>sum+b.text.length,0),30000);
 
+});
+
+test('player profile comes from the latest visible user row, even outside the reading window',()=>{
+ const player=fixtureMessage('message-user',['내 대사'],true);
+ const messages=[player,...['a','b','c'].map(id=>fixtureMessage('message-'+id,['상대 대사']))];
+ const doc={querySelector:()=>({querySelectorAll:()=>messages})};
+ assert.equal(readStory(doc).some(beat=>beat.kind==='user'),false);
+ assert.deepEqual(readPlayer(doc),{name:'나',avatar:''});
+ assert.equal(readPlayer({querySelector:()=>({querySelectorAll:()=>messages.slice(1)})}),null);
 });
