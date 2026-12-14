@@ -131,7 +131,58 @@ test('the final next control stays closed while waiting or when Zeta only has a 
  f.novel.sync(context);
  f.novel.waitForReply();f.novel.sync(context);
  assert.equal(f.get('[data-next]').disabled,true);
- f.novel.waiting=null;
+ f.novel.resetReply();
  f.novel.sync({...context,story:[{...context.story[0],kind:'user'}]});
  assert.equal(f.get('[data-next]').disabled,true);
+});
+
+test('a confirmed reply holds the player line until the first new response, with no rewind',t=>{
+ const f=harness(t);
+ const previous={id:'old',messageId:'old-reply',kind:'speech',speaker:'하루',text:'이전 장면'};
+ const player={name:'내 페르소나',url:'https://image.zeta-ai.io/profile-image/player'};
+ const submitted='  방금 보낸 대사\n두 번째 줄';
+ const outgoing={id:'echo',messageId:'user-message',kind:'user',speaker:player.name,text:submitted};
+ const context={story:[previous],player,draft:submitted,editable:true,maxLength:5000};
+ f.novel.sync(context);f.emit('[data-next]');
+ f.novel.waitForReply();
+ assert.equal(f.session.mode,'compose');
+ assert.equal(f.novel.text,submitted);
+ assert.equal(f.get('[data-reply-status]').textContent,'');
+
+ f.novel.sent(submitted,'confirmed',player);
+ f.novel.sync({...context,draft:''});
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.get('[data-speaker]').textContent,player.name);
+ assert.equal(f.get('[data-line]').textContent,submitted);
+ assert.equal(f.get('[data-reply-status]').textContent,'제타에서 다음 답변을 기다리는 중…');
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+ f.emit('[data-next]');f.emit('[data-prev]');
+ assert.equal(f.get('[data-line]').textContent,submitted);
+
+ const relabeled={...previous,id:'persisted',messageId:'persisted-old-reply'};
+ f.novel.sync({...context,draft:'',story:[relabeled,outgoing]});
+ assert.equal(f.get('[data-line]').textContent,submitted);
+ const response={id:'new',messageId:'new-reply',kind:'speech',speaker:'하루',text:'새 답변'};
+ f.novel.sync({...context,draft:'',story:[relabeled,outgoing,response]});
+ assert.equal(f.get('[data-line]').textContent,'새 답변');
+ assert.equal(f.get('[data-speaker]').textContent,'하루');
+ assert.equal(f.get('[data-reply-status]').textContent,'');
+ assert.equal(f.get('#novel').dataset.replyArrived,'true');
+});
+
+test('cancelled send keeps the editor and a room reset clears the waiting turn',t=>{
+ const f=harness(t);
+ const beat={id:'line',messageId:'reply',kind:'speech',speaker:'하루',text:'이전 대사'};
+ const context={story:[beat],player:{name:'나'},draft:'남길 초안',editable:true,maxLength:5000};
+ f.novel.sync(context);f.emit('[data-next]');
+ f.novel.waitForReply();f.novel.resetReply();f.novel.render();
+ assert.equal(f.session.mode,'compose');
+ assert.equal(f.novel.text,'남길 초안');
+ assert.equal(f.get('[data-reply-status]').textContent,'');
+
+ f.novel.waitForReply();f.novel.sent('남길 초안','sent',context.player);f.novel.render();
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+ f.novel.sync({...context,story:[{...beat,id:'next-room',text:'새 방 대사'}],draft:''},true);
+ assert.equal(f.get('#novel').dataset.awaiting,'false');
+ assert.equal(f.get('[data-line]').textContent,'새 방 대사');
 });

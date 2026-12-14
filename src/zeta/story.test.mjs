@@ -49,25 +49,26 @@ test('a shared virtual row preserves each speaker and leaves an unowned narratio
 });
 
 test('a waiting scene follows a keyed reply with no ID, ignores the user row and retains its page during streaming',()=>{
- const previousDocument=globalThis.document;globalThis.document={body:{dataset:{}}};
- try{
-  const messages=[fixtureMessage('message-old',['이전 답변'])];
-  const doc={querySelector:()=>({querySelectorAll:selector=>{
-   if(selector.startsWith('[id'))return messages.filter(m=>m.id);
-   return messages.filter(m=>!m.getAttribute('data-key')?.startsWith('local-reply-')||selector.includes('local-reply-'));
-  }})};
-  const view=Object.assign(Object.create(NovelView.prototype),{timeline:new Timeline(),input:{},replySpeaker:{},dirty:false,accept(){},renderConflict(){},render(){}});
-  const sync=()=>view.sync({story:readStory(doc),draft:'',editable:true,maxLength:5000});
-  sync();view.waitForReply();messages.push(fixtureMessage('message-user',['새 질문'],true));sync();
-  assert.ok(view.waiting);assert.equal(view.timeline.current.text,'이전 답변');
-  messages.push(fixtureMessage('local-reply-1',['새 답변','다음 대사'],false,true));sync();
-  assert.equal(view.timeline.current.text,'새 답변');assert.equal(view.waiting,null);
-  assert.equal(document.body.dataset.awaiting,'false');
-  view.timeline.step(1);messages[2]=fixtureMessage('local-reply-1',['새 답변','다음 대사 스트리밍'],false,true);sync();
-  assert.equal(view.timeline.current.text,'다음 대사 스트리밍');
-  messages[2]=fixtureMessage('message-persisted',['새 답변','다음 대사 완성'],false,true);sync();
-  assert.equal(view.timeline.current.messageId,'message-persisted');
- }finally{if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;}
+ const messages=[fixtureMessage('message-old',['이전 답변'])];
+ const doc={querySelector:()=>({querySelectorAll:selector=>{
+  if(selector.startsWith('[id'))return messages.filter(m=>m.id);
+  return messages.filter(m=>!m.getAttribute('data-key')?.startsWith('local-reply-')||selector.includes('local-reply-'));
+ }})};
+ const view=Object.assign(Object.create(NovelView.prototype),{
+  timeline:new Timeline(),input:{},replySpeaker:{},root:{dataset:{}},dirty:false,
+  accept(){},compose(){},renderConflict(){},render(){}
+ });
+ const sync=()=>view.sync({story:readStory(doc),draft:'',editable:true,maxLength:5000});
+ sync();view.waitForReply();view.sent('새 질문','send-id',{name:'나'});
+ messages.push(fixtureMessage('message-user',['새 질문'],true));sync();
+ assert.equal(view.sentReply.text,'새 질문');
+ messages.push(fixtureMessage('local-reply-1',['새 답변','다음 대사'],false,true));sync();
+ assert.equal(view.timeline.current.text,'새 답변');assert.equal(view.waiting,null);
+ assert.equal(view.root.dataset.replyArrived,'true');
+ view.timeline.step(1);messages[2]=fixtureMessage('local-reply-1',['새 답변','다음 대사 스트리밍'],false,true);sync();
+ assert.equal(view.timeline.current.text,'다음 대사 스트리밍');
+ messages[2]=fixtureMessage('message-persisted',['새 답변','다음 대사 완성'],false,true);sync();
+ assert.equal(view.timeline.current.messageId,'message-persisted');
 });
 const beat=(id,messageId,text=id)=>({id,messageId,text});
 test('opening starts at the latest response, updates preserve the reading position',()=>{

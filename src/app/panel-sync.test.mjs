@@ -62,7 +62,7 @@ function makePanel() {
   report() {}
  });
  const novel = Object.assign(Object.create(NovelView.prototype), {
-  input: {value: ''}, replySpeaker: {}, chip: {hidden: true}, timeline: {reset() {}, update() {}},
+  input: {value: ''}, replySpeaker: {}, root: {dataset: {}}, chip: {hidden: true}, timeline: {reset() {}, update() {}},
   compose() {}, render() {}, renderConflict() {},
   clear() { this.accept(); this.input.disabled = true; }
  });

@@ -9,6 +9,7 @@ export class NovelView {
   this.next=this.root.querySelector('[data-next]');this.cue=this.root.querySelector('[data-read-cue]');
   this.composeButton=this.root.querySelector('#compose-open');
   this.replySpeaker=this.root.querySelector('[data-reply-speaker]');
+  this.replyStatus=this.root.querySelector('[data-reply-status]');
   this.chip=this.root.querySelector('[data-action-chip]');this.chip.addEventListener('click',()=>this.compose(true));
   this.input.addEventListener('input',()=>{this.dirty=this.input.value!==this.base;onChange();});
   const delivery=document.querySelector('.scene-delivery'),send=document.querySelector('#send');
@@ -31,6 +32,7 @@ export class NovelView {
  }
  get active(){return document.body.classList.contains('novel-mode');}
  get text(){return this.input.value;}
+ get sentReply(){return this.waiting?.sent||null;}
  get hasNext(){return this.timeline.index<this.timeline.beats.length-1;}
  get nextIsReply(){
   const beat=this.timeline.current;
@@ -41,28 +43,49 @@ export class NovelView {
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
  sync(context,reset=false){
   this.story=context.story||[];
-  if(reset){this.timeline.reset();this.chip.hidden=true;this.accept(context.draft);this.waiting=null;this.compose(false);}
+  if(reset){this.timeline.reset();this.chip.hidden=true;this.accept(context.draft);this.resetReply();this.compose(false);}
   this.latest=context.draft;
   if(!this.dirty)this.accept(context.draft);
   this.input.disabled=!context.editable;this.input.maxLength=context.maxLength;
   this.replySpeaker.textContent=context.player?.name||'나';
   this.timeline.update(paginateBeats(context.story,this.pageSize));
-  if(this.waiting){
-   const index=this.timeline.beats.findIndex(b=>!this.waiting.has(b.messageId)&&b.kind!=='user');
-   if(index>=0){this.timeline.index=index;this.waiting=null;document.body.dataset.awaiting='false';}
+  if(this.sentReply){
+   const {seen}=this.waiting,beats=this.timeline.beats;
+   const previous=beats.findLastIndex(beat=>seen.has(beat.messageId)||beat.kind==='user');
+   const next=beats.findIndex((beat,index)=>index>previous&&!seen.has(beat.messageId)&&beat.kind!=='user');
+   if(next>=0){
+    this.timeline.index=next;
+    this.resetReply();
+    this.root.dataset.replyArrived='true';
+   }
   }
   this.renderConflict();this.render();
  }
- waitForReply(){this.waiting=new Set(this.timeline.beats.map(b=>b.messageId));document.body.dataset.awaiting='true';}
- sent(){this.compose(false);}
+ waitForReply(){
+  this.resetReply();
+  this.waiting={seen:new Set(this.timeline.beats.map(beat=>beat.messageId)),sent:null};
+ }
+ sent(text,id,player){
+  if(this.waiting)this.waiting.sent={id:`sent:${id}`,kind:'user',speaker:player?.name||'나',avatar:player?.url||'',text};
+  this.compose(false);
+ }
+ resetReply(){
+  this.waiting=null;
+  this.root.dataset.replyArrived='false';
+ }
  clear(){
   this.story=[];
-  this.latest='';this.accept();this.timeline.reset();this.waiting=null;
-  this.input.disabled=true;document.body.dataset.awaiting='false';this.render();
+  this.latest='';this.accept();this.timeline.reset();this.resetReply();
+  this.input.disabled=true;this.render();
  }
  renderConflict(){this.root.querySelector('[data-conflict]').hidden=!(this.dirty&&this.latest!==this.base);}
- step(delta){this.timeline.step(delta);this.render();}
+ step(delta){
+  if(this.sentReply)return;
+  this.root.dataset.replyArrived='false';
+  this.timeline.step(delta);this.render();
+ }
  advance(){
+  if(this.sentReply)return;
   if(!this.reveal.complete){this.line.textContent=this.reveal.finish();this.updateCue();this.notifyRead();return;}
   if(this.nextIsReply)this.compose(true);
   else if(this.hasNext)this.step(1);
@@ -76,21 +99,26 @@ export class NovelView {
   if(!this.reveal.complete)this.raf=requestAnimationFrame(()=>this.paint());else this.raf=0;
  }
  notifyRead(){
-  const beat=this.timeline.current,source=this.story.find(b=>b.id===(beat?.sourceId||beat?.id));
+  const beat=this.sentReply||this.timeline.current,source=this.story.find(b=>b.id===(beat?.sourceId||beat?.id));
   this.onRead({active:this.active,beat,source,visibleText:this.line.textContent});
  }
  render(){
-  const t=this.timeline,b=t.current;
+  const t=this.timeline,sent=this.sentReply,b=sent||t.current;
+  this.root.dataset.awaiting=String(Boolean(sent));
+  const status=sent?'제타에서 다음 답변을 기다리는 중…':'';
+  if(this.replyStatus.textContent!==status)this.replyStatus.textContent=status;
   this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='narration'?'':b.kind==='user'?`${b.speaker||'나'}`:b.speaker):'연결을 기다리는 중';
-  this.root.querySelector('[data-progress]').textContent=t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';
-  this.root.querySelector('[data-prev]').disabled=t.index===0;
-  this.next.disabled=!this.hasNext&&!this.nextIsReply;
+  this.root.querySelector('[data-progress]').textContent=sent?'':t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';
+  this.root.querySelector('[data-prev]').disabled=Boolean(sent)||t.index===0;
+  this.next.disabled=Boolean(sent)||!this.hasNext&&!this.nextIsReply;
+  this.line.tabIndex=sent?-1:0;
+  this.line.setAttribute('aria-disabled',String(Boolean(sent)));
   this.composeButton.hidden=this.nextIsReply;
   this.composeButton.disabled=this.input.disabled||Boolean(this.waiting);
   const text=b?.text||'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.';
   this.line.dataset.kind=b?.kind||'narration';this.line.setAttribute('aria-label',text);
   this.reveal.set(b?.id||'empty',text,performance.now());
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches)this.reveal.finish();
+  if(sent||matchMedia('(prefers-reduced-motion: reduce)').matches)this.reveal.finish();
   if(!this.raf)this.paint();
   else{this.line.textContent=this.reveal.tick(performance.now());this.updateCue();this.notifyRead();}
  }

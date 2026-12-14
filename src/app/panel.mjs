@@ -62,8 +62,9 @@ async function loadReadingPortrait(character){
  return loadSafeImage(character.url);
 }
 function updateReadingPortrait(beat,mode=sceneModes?.mode){
- if(novel.active&&mode==='compose'){
-  const player=binding?.context.player;
+ const sent=novel.sentReply;
+ if(novel.active&&(mode==='compose'||mode==='reading'&&sent)){
+  const player=sent?{name:sent.speaker,url:sent.avatar}:binding?.context.player;
   void readingPortrait.select({room:identity(binding),character:player?.url?player:null,pageId:'reply'});
   return false;
  }
@@ -228,16 +229,30 @@ async function prepare({action,mode}){
 }
 $('#send').addEventListener('click',async()=>{
  if(!binding||connectionPaused||uncertain!==null||(!novel.active&&!pendingId)||submitting||preparing)return;
- const own=epoch,selected=binding,id=novel.active?crypto.randomUUID():pendingId,text=novel.active?novel.text:gestures.draft.value;submitting=true;$('#send').disabled=true;
+ const reading=novel.active,own=epoch,selected=binding,id=reading?crypto.randomUUID():pendingId;
+ const text=reading?novel.text:gestures.draft.value;
+ submitting=true;$('#send').disabled=true;
+ if(reading)novel.input.readOnly=true;
  let sendRequested=false;
  try{
-  if(novel.active){const staged=await link.bound(selected,{type:'stage',id,text,expected:novel.base});if(own!==epoch)return;binding={...selected,context:staged};novel.accept(staged.draft);novel.sync(staged);}
+  if(reading){
+   const staged=await link.bound(selected,{type:'stage',id,text,expected:novel.base});if(own!==epoch)return;
+   binding={...selected,context:staged};novel.accept(staged.draft);novel.sync(staged);novel.waitForReply();
+  }
   sendRequested=true;
-  if(novel.active)novel.waitForReply();
   const context=await link.bound(selected,{type:'send',id,text});if(own!==epoch)return;
-  pendingId=null;binding={...selected,context};gestures.draft.value=context.draft;novel.accept(context.draft);novel.sent();novel.sync(context);say(isFixture?'예시 답변이 도착했어요.':'보냈어요. 답변은 제타에서 이어져요.');
- }catch(error){novel.waiting=null;if(sendRequested&&!['busy','draft_changed','room_changed','inactive_tab','not_prepared'].includes(error.code))uncertain=text;say(error.message,true);}
- finally{submitting=false;if(binding)update(binding.context);}
+  const player=context.player||binding.context.player;
+  pendingId=null;binding={...selected,context};gestures.draft.value=context.draft;novel.accept(context.draft);
+  novel.sent(text,id,player);novel.sync(context);say(isFixture?'예시 답변이 도착했어요.':'보냈어요. 답변은 제타에서 이어져요.');
+ }catch(error){
+  if(own!==epoch)return;
+  novel.resetReply();novel.render();
+  if(sendRequested&&!['busy','draft_changed','room_changed','inactive_tab','not_prepared'].includes(error.code))uncertain=text;
+  say(error.message,true);
+ }finally{
+  if(reading)novel.input.readOnly=false;
+  submitting=false;if(binding)update(binding.context);
+ }
 });
 $('#connect').addEventListener('click',()=>void sync());
 $('#character').addEventListener('change',()=>{
