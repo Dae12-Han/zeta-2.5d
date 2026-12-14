@@ -19,10 +19,10 @@ function harness(active=true) {
   const calls=[],accepted=[],prepared=[],messages=[],policyCalls=[];
   const nodes={
     '#character':{selectedOptions:[{value:'image-a',textContent:'하루'}]},
-    '#send':{},'#expression-base':{value:'file'},'#expression-joy':{value:'file'}
+    '#send':{},'#appearance-target':{},'#expression-base':{value:'file'},'#expression-joy':{value:'file'}
   };
   const env={
-    epoch:0,characterRevision:0,preparing:false,submitting:false,pendingId:null,
+    epoch:0,characterRevision:0,connectionPaused:false,preparing:false,submitting:false,pendingId:null,
     binding:{tabId:1,url:'room',context:{key:'room',draft:'내 대사',maxLength:5000}},
     interaction:{reset(){}},eyeContact:{reset(){}},sceneModes:{reset(){}},expression:{clear(){}},
     appearance:{bind:async()=>true},appearanceKey,targetedAction,
@@ -43,7 +43,7 @@ function harness(active=true) {
   vm.runInContext(section('async function prepare(','\n$(\'#send\').addEventListener'),env);
   vm.runInContext(source.split('\n').find(line=>line.startsWith("$('#character').addEventListener('change',")),env);
   return {
-    env,calls,accepted,prepared,messages,policyCalls,nativeDraft:()=>nativeDraft,
+    env,calls,accepted,prepared,messages,policyCalls,nativeDraft:()=>nativeDraft,target:()=>nodes['#appearance-target'].textContent,
     start:()=>env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'}),
     select(name) {nodes['#character'].selectedOptions=[{value:'image-'+name,textContent:name}];env.characterChange();},
     finish:()=>resolve({key:'room',draft:nativeDraft,maxLength:5000}),fail:()=>reject(new Error('이전 캐릭터 요청 오류'))
@@ -61,6 +61,7 @@ test('unchanged selection still prepares in both panel modes without automatical
 test('character changes reject late preparation, including an A to B to A selection round trip',async()=>{
   for(const changes of [['봄'],['봄','하루']]) {
     const f=harness(),pending=f.start();for(const name of changes)f.select(name);
+    assert.equal(f.target(),changes.at(-1));
     f.finish();assert.equal(await pending,false);
     assert.deepEqual(f.accepted,[]);assert.deepEqual(f.prepared,[]);assert.equal(f.env.pendingId,null);
     assert.equal(f.calls.length,1);assert.equal(f.nativeDraft(),'*하루의 볼을 살짝 당긴다.*\n내 대사');

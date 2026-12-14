@@ -14,24 +14,48 @@
  <label class="narration-option"><input id="narration-enabled" type="checkbox" checked> 지문에 맞춰 표정·동작 표현</label>
  <p class="narration-note">명확한 지문만 표현해요. 웃음·눈 감기에는 준비한 표정 이미지가 필요해요.</p>
  <section class="appearance-settings" aria-label="장면 이미지 등록">
-  <h2>내 캐릭터를 장면 속으로</h2>
-  <p>제타에서 만든 이미지를 기기에 저장한 뒤 넣어 주세요. 배경이 투명한 전신 이미지가 잘 어울려요.</p>
-  <button id="use-silver" type="button">제타에서 만든 전신 이미지로 체험</button>
-  <p class="appearance-note">기존 은발 캐릭터 외형을 사용해요. 대화 상대는 위에서 선택한 캐릭터로 유지돼요.</p>
-  <label class="file">1. 기본 이미지 (필수) <input id="expression-base" type="file" accept="image/png,image/jpeg,image/webp"></label>
-  <label class="file">2. 같은 캐릭터의 눈 감은 미소 (선택) <input id="expression-joy" type="file" accept="image/png,image/jpeg,image/webp"></label>
-  <p>한 장으로 터치부터 시작할 수 있어요. 표정도 넣으면 미소·눈 감기에 반응해요. 두 장은 얼굴 방향과 구도를 비슷하게 맞춰 주세요.</p>
-  <button id="apply-expressions" type="button">내 이미지 등록·사용</button>
-  <p>정지 PNG·JPEG·WebP · 한 장당 10MB·1,600만 픽셀·한 변 16,384픽셀 이하. 이미지는 이 브라우저에만 저장하며 외부 서버에 보내지 않아요.</p>
-  <p>사용 중: <strong id="appearance-kind">제타 프로필 사진</strong></p>
+  <h2>제타에서 만들어, 내 장면으로</h2>
+  <p class="appearance-target">등록할 캐릭터 <strong id="appearance-target">연결하는 중…</strong></p>
+  <ol class="image-flow" aria-label="이미지 만들고 등록하기">
+   <li>
+    <h3>제타에서 이미지 만들기</h3>
+    <p id="image-maker-hint">제타의 이미지 생성 기능에서 원하는 외형을 만들어 주세요.</p>
+    <a class="image-maker-link" href="https://zeta-ai.io/ko/creator-center" target="_blank" rel="noopener noreferrer" aria-describedby="image-maker-hint">제타 이미지 제작 열기 <span aria-hidden="true">↗</span><span class="sr-only"> (새 탭)</span></a>
+    <details class="image-maker-guide" id="image-maker-guide"><summary>제타에서 어떻게 만드나요?</summary>
+     <ol><li>새 플롯 또는 작성 중인 플롯을 열어요.</li><li><b>캐릭터 이미지 → 이미지 생성하기</b>를 눌러요.</li><li>원하는 모습·그림체로 생성한 뒤 결과의 <b>다운로드</b>를 눌러요.</li><li>이 장면으로 돌아와 저장한 파일을 선택해요.</li></ol>
+     <p>플롯을 발행하기 전에 이미지 결과를 저장할 수 있어요. 생성 비용과 제한은 제타 화면의 안내를 확인해 주세요.</p>
+    </details>
+   </li>
+   <li>
+    <h3>만든 이미지 선택하기</h3>
+    <label class="file">기본 이미지 (필수) <input id="expression-base" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <p>얼굴이 잘 보이는 전신 이미지가 좋아요. 한 장으로 터치부터 시작할 수 있어요.</p>
+    <details class="expression-options"><summary>미소·눈 감기 이미지도 추가하기</summary>
+     <label class="file">같은 캐릭터의 눈 감은 미소 (선택) <input id="expression-joy" type="file" accept="image/png,image/jpeg,image/webp"></label>
+     <p>기본 이미지와 얼굴 방향·구도를 비슷하게 만들어 주세요.</p>
+    </details>
+    <p class="appearance-note">정지 PNG·JPEG·WebP · 한 장당 10MB·1,600만 픽셀·한 변 16,384픽셀 이하</p>
+   </li>
+   <li>
+    <h3>이 캐릭터의 외형으로 등록하기</h3>
+    <button id="apply-expressions" class="image-apply" type="button">선택한 이미지 등록·사용</button>
+    <p>이미지는 이 브라우저에 캐릭터별로 저장돼요. 다음에 장면을 열어도 불러와요.</p>
+   </li>
+  </ol>
+  <p class="appearance-current">사용 중: <strong id="appearance-kind">제타 프로필 사진</strong></p>
   <p id="appearance-status" role="status" aria-live="polite"></p>
   <button id="use-profile" type="button">등록 지우고 프로필로 돌아가기</button>
-  <h2>저장한 외형 옮기기</h2>
+  <details class="appearance-demo"><summary>공통 데모 외형으로 조작 연습하기</summary>
+   <p>준비된 은발 캐릭터 외형으로 조작을 체험해요. 위에서 선택한 캐릭터와는 다른 외형이에요.</p>
+   <button id="use-silver" type="button">공통 은발 데모 사용</button>
+  </details>
+  <details class="appearance-backup"><summary>저장한 외형 백업·가져오기</summary>
   <p>업데이트 전에 외형을 백업할 수 있어요. 이전 설치에서 옮길 때는 백업 파일을 가져와 주세요. 같은 캐릭터의 등록은 백업 내용으로 바뀌어요.</p>
   <button id="export-appearances" type="button">외형 백업 다운로드</button>
   <label class="file">외형 백업 파일 <input id="appearance-backup-file" type="file" accept="application/json,.json"></label>
   <button id="import-appearances" type="button">백업 외형 가져오기</button>
   <p id="appearance-transfer-status" role="status" aria-live="polite"></p>
+  </details>
  </section>
  <p id="portrait-status" role="status"></p><button id="connect" type="button">현재 제타 대화방 연결</button>
 </section>

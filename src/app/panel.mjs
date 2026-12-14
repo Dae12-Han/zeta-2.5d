@@ -26,6 +26,7 @@ root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧
 const gestures=new GestureDemo(root,()=>{},{onAction:prepare});gestures.setLoading();gestures.draft.readOnly=true;
 let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,syncing=false,preparing=false,submitting=false,uncertain=null;
 let readingRevision='',latestReplyId='',sceneModes=null,interaction=null,eyeContact=null;
+let connectionPaused=false;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
 const appearanceStore=createAppearanceStore();
@@ -51,7 +52,7 @@ function say(message,error=false){$('#delivery').textContent=message;document.bo
 function update(context){
  if(!preparing&&!submitting)gestures.draft.value=context.draft;
  if(uncertain!==null&&context.draft!==uncertain)uncertain=null;
- $('#send').disabled=uncertain!==null||preparing||submitting||(novel.active?(!context.editable||!novel.text.trim()):(!pendingId||!context.canSend));
+ $('#send').disabled=connectionPaused||uncertain!==null||preparing||submitting||(novel.active?(!context.editable||!novel.text.trim()):(!pendingId||!context.canSend));
 }
 async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>true}={}){
  sceneModes.reset({keepSheets:true});
@@ -97,7 +98,7 @@ async function choosePortrait(current=()=>true){
 }
 async function presentAppearance(value,current){
  if(!current())return false;
- $('#appearance-kind').textContent=value?.kind==='sample'?'제타에서 제작한 은발 체험 외형':value?.kind==='files'?'내가 등록한 장면 이미지':isFixture?'로컬 데모 기본 외형':'제타 프로필 사진';
+ $('#appearance-kind').textContent=value?.kind==='sample'?'공통 은발 데모 외형':value?.kind==='files'?'내가 등록한 장면 이미지':isFixture?'로컬 데모 기본 외형':'제타 프로필 사진';
  if(!value&&!isFixture)return choosePortrait(current);
  if(!value||value.kind==='sample')return loadPortrait('../../assets/characters/base.webp','../../assets/characters/joy.webp',{prepared:true,current});
  return loadPortrait(value.base,value.joy||null,{prepared:true,current});
@@ -106,16 +107,32 @@ function restoreAppearance(){
  characterRevision++;pendingId=null;
  $('#expression-base').value='';$('#expression-joy').value='';
  const option=$('#character').selectedOptions[0];
+ $('#appearance-target').textContent=option?.textContent||'캐릭터를 먼저 연결해 주세요';
  return appearance.bind(appearanceKey(option?{url:option.value,name:option.textContent}:null));
+}
+function pauseConnection(paused){
+ if(connectionPaused===paused)return;
+ connectionPaused=paused;
+ for(const selector of ['#character','#apply-expressions','#use-silver','#use-profile']){
+  $(selector).disabled=paused;
+ }
 }
 async function sync(){
  if(syncing||preparing||submitting)return;syncing=true;
  try{
-  const next=await link.context();
+  const next=await link.context({preserveFromTabId:binding?.tabId});
+  if(!next){
+   pauseConnection(true);
+   $('#connection').textContent='원래 제타 대화방 탭으로 돌아오면 장면을 이어갈 수 있어요.';
+   $('#send').disabled=true;
+   return;
+  }
+  pauseConnection(false);
   if(isFixture&&!next.context.avatars.length)next.context.avatars=[{name:next.context.story.find(b=>b.kind==='speech')?.speaker||'유찬',url:'local-demo'}];
   const changed=identity(next)!==identity(binding);
   if(changed){
    epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;sceneModes.reset();expression.clear();gestures.setLoading();binding=next;
+   $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
    const avatars=next.context.avatars;$('#character').replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
    $('#character').selectedIndex=avatars.length-1;
    if(avatars.length||isFixture)void restoreAppearance();
@@ -123,21 +140,31 @@ async function sync(){
    say('연결됐어요. 동작을 마치면 제타 입력창에 문장을 준비해요.');
   }else binding=next;
   const avatars=next.context.avatars;
-  if(!changed&&avatars.map(a=>a.url).join('|')!==[...$('#character').options].map(o=>o.value).join('|')){
-   const selected=$('#character').value;$('#character').replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));$('#character').value=selected;
-   if(!$('#character').value){$('#character').selectedIndex=avatars.length-1;void restoreAppearance();}
+  const select=$('#character');
+  if(!changed&&(avatars.length!==select.options.length||avatars.some((avatar,index)=>{
+   const option=select.options[index];
+   return avatar.url!==option.value||avatar.name!==option.textContent;
+  }))){
+   const previous=select.selectedOptions[0];
+   select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
+   select.value=previous?.value||'';
+   if(!select.value)select.selectedIndex=avatars.length-1;
+   const selected=select.selectedOptions[0];
+   if(selected?.value!==previous?.value||selected?.textContent!==previous?.textContent)void restoreAppearance();
   }
   readingRevision=JSON.stringify((next.context.story||[]).map(b=>[b.id,b.kind,b.actor,b.speaker,b.text]));
   latestReplyId=[...(next.context.story||[])].reverse().find(b=>b.kind!=='user')?.messageId||'';
   novel.sync(next.context,changed);
   $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';update(next.context);
  }catch(error){
+  pauseConnection(false);
   if(binding){epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;binding=null;expression.clear();gestures.setLoading();gestures.draft.value='';}
+  $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
   sceneModes.reset();novel.clear();$('#connection').textContent=error.message;$('#send').disabled=true;
  }finally{syncing=false;}
 }
 async function prepare({action,mode}){
- if(!binding||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
+ if(!binding||connectionPaused||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
  if(mode!=='distance')interaction.reset();
  if(mode!=='eye-contact')eyeContact.reset();
  const own=epoch,selection=characterRevision,selected=binding,id=crypto.randomUUID();preparing=true;$('#send').disabled=true;
@@ -163,7 +190,7 @@ async function prepare({action,mode}){
  finally{preparing=false;if(binding)update(binding.context);}
 }
 $('#send').addEventListener('click',async()=>{
- if(!binding||uncertain!==null||(!novel.active&&!pendingId)||submitting||preparing)return;
+ if(!binding||connectionPaused||uncertain!==null||(!novel.active&&!pendingId)||submitting||preparing)return;
  const own=epoch,selected=binding,id=novel.active?crypto.randomUUID():pendingId,text=novel.active?novel.text:gestures.draft.value;submitting=true;$('#send').disabled=true;
  let sendRequested=false;
  try{
