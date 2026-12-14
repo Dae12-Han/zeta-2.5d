@@ -42,3 +42,28 @@ test('explicit line breaks also bound a page without dropping any line',async()=
  const {paginateBeats}=await import('./reading.mjs');const text='한 줄\n'.repeat(40);const pages=paginateBeats([{id:'lines',text}],170);
  assert.ok(pages.length>10);assert.equal(pages.map(p=>p.text).join(''),text);assert.ok(pages.every(p=>(p.text.match(/\n/g)||[]).length<=3));
 });
+
+test('a short paragraph just beyond the narrow panel target stays on one page',async()=>{
+ const {paginateBeats}=await import('./reading.mjs');
+ const text='두 사람은 옅은 안개가 낀 공원을 나란히 걸었다. 나무 사이로 바람이 지나간 뒤, 고개를 들어 서로의 얼굴을 바라보았다. 저 멀리 가로등이 하나씩 켜지기 시작했다.';
+ assert.equal(Array.from(text).length,91);
+ assert.deepEqual(paginateBeats([{id:'action',kind:'narration',text}],84).map(page=>page.text),[text]);
+});
+
+test('long paragraphs prefer sentence endings to the nearest interword space',async()=>{
+ const {paginateBeats}=await import('./reading.mjs');
+ const text='첫 번째 가로등이 켜지자 두 사람은 공원 가장자리에서 잠시 발걸음을 멈추었다. 이어서 천천히 길을 건너고 나무 뒤편의 작은 벤치에 가만히 앉았다가, 난간 아래로 흘러가는 물을 넘겨다보며 가방에서 꺼낸 봉투를 열고 편지의 첫 줄을 천천히 읽었다. 멀리서 마지막 버스가 지나갔다.';
+ const pages=paginateBeats([{id:'long',text}],84);
+ assert.ok(pages.length>1);
+ assert.equal(pages.map(page=>page.text).join(''),text);
+ assert.ok(pages.every(page=>page.text.trimEnd().endsWith('.')));
+});
+
+test('an unusually long sentence still wraps between words without losing the original text',async()=>{
+ const {paginateBeats}=await import('./reading.mjs');
+ const text='🌙 푸른 하늘을 바라보며 '.repeat(24).trimEnd()+'.';
+ const pages=paginateBeats([{id:'long-sentence',text}],84);
+ assert.ok(pages.length>1);
+ assert.equal(pages.map(page=>page.text).join(''),text);
+ assert.ok(pages.slice(0,-1).every(page=>page.text.endsWith(' ')&&Array.from(page.text).length<=84));
+});

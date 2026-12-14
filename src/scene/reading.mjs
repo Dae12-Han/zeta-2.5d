@@ -43,18 +43,44 @@ export function sentReplyParts(text){
  return parts;
 }
 
+const sentences=new Intl.Segmenter('ko',{granularity:'sentence'});
+
+function sentenceEnds(text){
+ const ends=new Set();
+ let offset=0;
+ for(const {segment} of sentences.segment(text)){
+  offset+=Array.from(segment).length;
+  ends.add(offset);
+ }
+ return ends;
+}
+
+function pageEnd(chars,offset,targetSize,maxSize,ends){
+ const target=offset+targetSize;
+ const limit=Math.min(chars.length,offset+maxSize);
+ for(let i=offset,breaks=0;i<limit;i++){
+  if(chars[i]==='\n'&&++breaks===3)return i+1;
+ }
+ if(limit===chars.length)return limit;
+
+ // Give a nearby sentence ending a little room past the preferred page length.
+ for(let end=target;end<=limit;end++)if(ends.has(end))return end;
+ for(let end=target-1;end>offset;end--)if(ends.has(end))return end;
+ for(let end=target;end>offset+targetSize*.6;end--)if(/\s/u.test(chars[end-1]))return end;
+ return target;
+}
+
 // Split without rewriting, dropping whitespace, or splitting a Unicode code point.
 export function paginateBeats(beats,limit=170){
  const size=Math.max(24,Math.floor(limit));
+ const maxSize=size+Math.floor(size/4);
  return (Array.isArray(beats)?beats:[]).flatMap(beat=>{
   if(typeof beat.text!=='string')return [beat];
-  const chars=Array.from(beat.text),pages=[];let offset=0;
+  const chars=Array.from(beat.text),pages=[];
+  const ends=chars.length>maxSize?sentenceEnds(beat.text):new Set();
+  let offset=0;
   while(offset<chars.length){
-   let end=Math.min(chars.length,offset+size),breaks=0;
-   for(let i=offset;i<end;i++)if(chars[i]==='\n'&&++breaks===3){end=i+1;break;}
-   if(end<chars.length){
-    for(let i=end;i>offset+size*.6;i--)if(/[\s.!?。！？]/u.test(chars[i-1])){end=i;break;}
-   }
+   const end=pageEnd(chars,offset,size,maxSize,ends);
    pages.push({...beat,id:pages.length?`${beat.id}/page:${pages.length}`:beat.id,text:chars.slice(offset,end).join(''),sourceId:beat.id,sourceOffset:offset});offset=end;
   }
   return pages.length?pages:[beat];
