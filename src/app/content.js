@@ -5,40 +5,38 @@
  if(globalThis.zetaTouchConnected||!(room()||chatFrame()))return;
  globalThis.zetaTouchConnected=true;
  if(top){
-  let scene=null,handoff=null,sceneRoom=null,resume=null;
+  let scene=null,transfer=null,resume=null;
   // The old launcher can remain in the document after Chrome reloads the extension.
   const existing=[...document.documentElement.children].find(child=>
    child.tagName==='BUTTON'&&child.textContent==='✧ 터치 장면'&&child.style.zIndex==='2147483646');
   existing?.remove();
   const button=document.createElement('button');button.type='button';button.textContent='✧ 터치 장면';
   button.style.cssText='position:fixed;left:18px;bottom:25px;z-index:2147483646;padding:12px 19px;border-radius:30px;border:1px solid #e4c7a888;background:#29212fe8;color:#f5dfbb;font:13px system-ui;cursor:pointer;box-shadow:0 8px 30px #0004';
-  function open(transfer){
+  function open(snapshot){
    if(!room())return false;
-   if(transfer&&scene)return false;
+   if(snapshot&&scene)return false;
    if(!scene){
-    handoff=transfer||null;
-    sceneRoom=transfer?{url:transfer.url,key:transfer.key}:null;
-    const page='src/scene/panel.html?novel=1&scene=1'+(transfer?'&handoff=1':'');
+    transfer=snapshot?{...snapshot,id:crypto.randomUUID(),attached:false}:null;
+    const page='src/scene/panel.html?novel=1&scene=1'+(transfer?'&handoff='+transfer.id:'');
     const url=chrome.runtime.getURL(page);
-    let closing=false;
     scene=ZetaSceneOverlay.mountSceneOverlay(document,{
      url,
      requestClose:transfer?(frame,dispose)=>{
-      if(closing)return;
-      closing=true;
+      // Before the iframe attaches, the original sidebar state is still authoritative.
+      if(!transfer.attached){dispose();return;}
       frame.contentWindow?.postMessage({channel:'zeta-touch-v1',type:'scene-close'},chrome.runtime.getURL('').slice(0,-1));
-      setTimeout(dispose,1500);
      }:null,
      onClose:()=>{
-      if(handoff&&location.href===handoff.url)resume=handoff;
-      scene=null;handoff=null;sceneRoom=null;
+      if(transfer?.url===location.href)resume=transfer;
+      scene=null;transfer=null;
      }
     });
    }
    return true;
   }
-  button.addEventListener('click',open);document.documentElement.append(button);
+  button.addEventListener('click',()=>open());document.documentElement.append(button);
   const refresh=()=>{button.hidden=!room();if(!room()&&scene)scene.close();};refresh();setInterval(refresh,1000);
+  const matchesTransfer=request=>scene&&room()&&transfer?.url===location.href&&transfer.key===request.key&&transfer.id===request.handoff;
   chrome.runtime.onMessage.addListener((request,sender,respond)=>{
    if(sender.id!==chrome.runtime.id||request?.channel!=='zeta-touch-v1')return false;
    if(request.type==='room-location'&&room())respond({ok:true,context:{url:location.href}});
@@ -50,17 +48,15 @@
     }else respond({ok:false,message:'이 대화방의 전체 화면이 이미 열려 있어요.'});
    }
    if(request.type==='scene-handoff'){
-    const matches=scene&&room()&&handoff?.url===location.href&&handoff.key===request.key;
-    const state=matches?handoff.state:null;
-    if(matches)handoff=null;
-    respond({ok:true,context:state});
+    const matches=matchesTransfer(request);
+    if(matches)transfer.attached=true;
+    respond({ok:true,context:matches?transfer.state:null});
    }
    if(request.type==='scene-return'){
-    if(!scene||!room()||sceneRoom?.url!==location.href||sceneRoom.key!==request.key){
+    if(!matchesTransfer(request)){
      respond({ok:false,code:'room_changed',message:'현재 연결된 제타 대화방을 확인해 주세요.'});
     }else{
-     resume={...sceneRoom,state:request.state};
-     handoff=null;
+     if(request.state)transfer.state=request.state;
      const current=scene;
      respond({ok:true,context:{}});
      setTimeout(()=>current.close(),0);

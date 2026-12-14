@@ -17,7 +17,10 @@ import {mergeAction} from '../zeta/draft-policy.mjs';
 import {mountAppearanceBackup} from './appearance-backup.mjs';
 const $=s=>document.querySelector(s),auto=new FaceAuto();
 let api=globalThis.chrome;
-const isFixture=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('fixture');
+const sceneParams=new URLSearchParams(location.search);
+const isFixture=location.hostname==='127.0.0.1'&&sceneParams.has('fixture');
+const isOverlay=sceneParams.has('scene');
+const sceneHandoff=isOverlay?sceneParams.get('handoff'):null;
 if(isFixture){
  api=(await import('../../demos/test-transport.mjs')).testAPI();
 }
@@ -30,6 +33,7 @@ let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,sync
 let readingRevision='',latestReplyId='',sceneModes=null,eyeContact=null;
 let uncertainChoiceTurn=null;
 let connectionPaused=false,awaitingPreferredAvatar=false;
+let transferredBinding=null,lastResumeRoom='',awaitingSceneReturn='',returning=false;
 const portrait=new PortraitView(root.querySelector('.gr-stage'),{touchSheet:root.querySelector('.touch-sheet')});
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
 const appearanceStore=createAppearanceStore();
@@ -191,6 +195,12 @@ function waitForRoom(message){
  $('#connect').hidden=false;
  if(binding)update(binding.context);
 }
+function restoreScene(state,context){
+ novel.timeline.resume(state.position);
+ if(state.draft)novel.restoreDraft(state.draft,{draftKnown:context.draftKnown!==false});
+ if(['reading','compose','touch'].includes(state.mode))sceneModes.enter(state.mode);
+ novel.render();
+}
 async function sync(reconnect=false){
  if(reconnect&&syncing)await syncing;
  if(syncing||preparing||submitting)return;
@@ -204,6 +214,19 @@ async function syncRoom(reconnect){
   if(!next){
    waitForRoom('원래 제타 대화방 탭으로 돌아오면 장면을 이어갈 수 있어요.');
    return;
+  }
+  let transferredState=null;
+  if(sceneHandoff){
+   if(!binding)transferredState=await link.bound(next,{type:'scene-handoff',handoff:sceneHandoff});
+   if(transferredState)transferredBinding=next;
+   if((!binding&&!transferredState)||identity(next)!==identity(transferredBinding)){
+    waitForRoom('전체 화면을 열었던 제타 대화방에서 장면을 이어갈 수 있어요.');
+    return;
+   }
+   if(transferredState?.position&&!next.context.story?.length&&next.context.draftKnown===false){
+    waitForRoom('읽던 장면을 불러오고 있어요.');
+    return;
+   }
   }
   pauseConnection(false);
   if(isFixture&&!next.context.avatars.length)next.context.avatars=[{name:next.context.story.find(b=>b.kind==='speech')?.speaker||'유찬',url:'local-demo'}];
@@ -243,9 +266,21 @@ async function syncRoom(reconnect){
    roomDrafts.delete(room);
   }
   connect.hidden=true;
-  $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';update(next.context);
+  $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';
+  if(transferredState)restoreScene(transferredState,next.context);
+  if(!isOverlay&&!isFixture&&(lastResumeRoom!==room||awaitingSceneReturn===room)){
+   try{
+    const state=await link.bound(next,{type:'scene-resume'});
+    lastResumeRoom=room;
+    if(state){
+     restoreScene(state,next.context);
+     if(awaitingSceneReturn===room)awaitingSceneReturn='';
+    }
+   }catch{}
+  }
+  update(next.context);
  }catch(error){
-  if(error.code==='room_changed'){
+  if(sceneHandoff||error.code==='room_changed'){
    waitForRoom(error.message);
    return;
   }
@@ -370,28 +405,13 @@ $('#use-silver').addEventListener('click',()=>void appearance.apply({kind:'sampl
 $('#apply-expressions').addEventListener('click',()=>{
  void appearance.apply({kind:'files',base:$('#expression-base').files[0],joy:$('#expression-joy').files[0]||null});
 });
-const sceneParams=new URLSearchParams(location.search);
-const isOverlay=sceneParams.has('scene');
 const fullscreenButton=$('#scene-fullscreen'),displayNote=$('[data-scene-display-note]');
-let awaitingSceneReturn=false,returning=false;
 function sceneSnapshot(){
  return {
   position:novel.timeline.position,
   draft:novel.dirty?{text:novel.text,base:novel.base}:null,
   mode:sceneModes.mode
  };
-}
-async function restoreScene(type){
- if(!binding||connectionPaused)return false;
- const selected=binding;
- const state=await link.bound(selected,{type});
- if(!state||identity(binding)!==identity(selected)||connectionPaused)return false;
- novel.timeline.resume(state.position);
- if(state.draft)novel.restoreDraft(state.draft,{draftKnown:selected.context.draftKnown!==false});
- if(['compose','touch'].includes(state.mode))sceneModes.enter(state.mode);
- novel.render();
- update(selected.context);
- return true;
 }
 function showDisplayNote(text=''){
  displayNote.textContent=text;
@@ -410,7 +430,7 @@ fullscreenButton.addEventListener('click',async()=>{
   const selected=binding;
   if(!selected||connectionPaused){showDisplayNote('현재 제타 대화방을 다시 확인해 주세요.');return;}
   await link.bound(selected,{type:'open-scene',url:selected.url,state:sceneSnapshot()});
-  awaitingSceneReturn=true;
+  awaitingSceneReturn=identity(selected);
   if(api.sidePanel?.close){
    try{
     const tab=await api.tabs.get(selected.tabId);
@@ -425,25 +445,24 @@ fullscreenButton.addEventListener('click',async()=>{
 });
 document.body.dataset.scene=String(isOverlay);
 if(sceneParams.has('novel')||!isFixture)$('#novel-mode').click();
-const transferredOverlay=isOverlay&&sceneParams.has('handoff');
-if(transferredOverlay){
+if(sceneHandoff){
  window.addEventListener('message',async event=>{
   if(event.source!==parent||!['https://zeta-ai.io',location.origin].includes(event.origin)||event.data?.channel!=='zeta-touch-v1'||
-     event.data.type!=='scene-close'||!binding||returning)return;
+     event.data.type!=='scene-close'||returning)return;
   returning=true;
-  try{await link.bound(binding,{type:'scene-return',state:sceneSnapshot()});}
-  catch(error){showDisplayNote(error.message);}
+  try{
+   if(syncing)await syncing;
+   if(!transferredBinding){showDisplayNote('제타 대화방에 연결되면 다시 돌아가기를 눌러 주세요.');return;}
+   if(preparing||submitting||uncertain!==null||uncertainChoiceTurn!==null){
+    showDisplayNote('답장 처리가 끝난 뒤 제타로 돌아가 주세요.');return;
+   }
+   await link.request(transferredBinding.tabId,{
+    type:'scene-return',key:transferredBinding.context.key,handoff:sceneHandoff,
+    state:identity(binding)===identity(transferredBinding)?sceneSnapshot():null
+   });
+  }catch{showDisplayNote('장면을 저장하지 못했어요. 제타로 돌아가기를 다시 눌러 주세요.');}
   finally{returning=false;}
  });
 }
 await sync();
-if(!isFixture){
- try{if(transferredOverlay)await restoreScene('scene-handoff');else if(!isOverlay)await restoreScene('scene-resume');}
- catch(error){if(transferredOverlay)showDisplayNote(error.message);}
-}
-setInterval(async()=>{
- await sync();
- if(awaitingSceneReturn&&!preparing&&!submitting){
-  try{if(await restoreScene('scene-resume'))awaitingSceneReturn=false;}catch{}
- }
-},1200);
+setInterval(()=>void sync(),1200);
