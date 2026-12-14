@@ -10,6 +10,9 @@ class Element extends EventTarget{
  get textContent(){return (this.children||[]).map(child=>typeof child==='string'?child:child.textContent).join('');}
  set textContent(text){this.children=[text];}
  replaceChildren(...children){this.children=children;}
+ append(...children){this.children=[...(this.children||[]),...children];}
+ contains(child){return this.children?.includes(child)||false;}
+ get firstElementChild(){return this.children?.[0]||null;}
  setAttribute(key,value){this.attrs[key]=value;}
  focus(){document.focused=this;}
  getBoundingClientRect(){return {width:300,height:300};}
@@ -51,6 +54,79 @@ test('novel action chip and successful send use the same transition owner withou
  f.novel.prepared('*볼을 받쳐 준다.*');assert.equal(f.doc.body.dataset.touchOpen,'false');assert.equal(f.novel.chip.hidden,false);
  f.emit('[data-action-chip]');assert.equal(f.session.mode,'compose');assert.equal(f.doc.focused,f.novel.input);
  f.novel.sent();assert.equal(f.doc.body.dataset.composing,'false');assert.equal(f.novel.input.value,'내가 쓴 대사');
+});
+test('the last scene offers styled choices and direct input in the player reply sheet',t=>{
+ const f=harness(t),reply='*손을 흔든다.* 안녕.',draft='내가 적은 첫 줄';
+ const choices=[{text:reply,parts:[{kind:'narration',text:'손을 흔든다.'},{kind:'speech',text:' 안녕.'}]},
+  {text:'반가워.',parts:[{kind:'speech',text:'반가워.'}]}];
+ const previous={id:'first',messageId:'response',kind:'speech',speaker:'하루',text:'첫 대사'};
+ const last={...previous,id:'last',text:'마지막 대사'};
+ const context={story:[previous,last],player:{name:'또또'},choices,draft:'',editable:false,directEntry:true,maxLength:5000};
+ const options=f.get('[data-reply-options]'),sheet=f.get('[data-reply-choices]'),delivery=f.get('.scene-delivery');
+ f.novel.sync(context,true);
+ f.emit('[data-next]');
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.novel.line.textContent,last.text);
+ f.emit('[data-next]');
+ assert.equal(f.session.mode,'compose');
+ assert.equal(f.novel.replyPlayer.name,'또또');
+ assert.equal(sheet.hidden,false);
+ assert.equal(delivery.hidden,true);
+ const [first,second]=options.children;
+ assert.equal(f.doc.focused,first);
+ assert.equal(first.children[0].tagName,'em');
+ assert.equal(second.textContent,'반가워.');
+ f.novel.sync({...context,choices:structuredClone(choices)});
+ assert.equal(options.firstElementChild,first);
+
+ f.emit('[data-direct-reply]');
+ assert.equal(f.doc.focused,f.novel.input);
+ assert.equal(sheet.hidden,true);
+ assert.equal(delivery.hidden,false);
+ assert.equal(f.novel.text,'');
+ f.novel.input.value=draft;f.novel.input.dispatchEvent(new Event('input'));
+ f.emit('#compose-close');f.emit('[data-next]');
+ options.firstElementChild.dispatchEvent(new Event('click'));
+ assert.equal(f.novel.text,draft+'\n'+reply);
+ assert.equal(f.doc.focused,f.novel.input);
+ f.novel.sync(context);
+ assert.equal(f.novel.text,draft+'\n'+reply);
+});
+
+test('old suggestions are removed when the room or current turn changes',t=>{
+ const f=harness(t),old={id:'old',messageId:'old',kind:'speech',speaker:'하루',text:'마지막 대사'};
+ const suggestions=text=>[{text,parts:[{kind:'speech',text}]}];
+ const context={story:[old],draft:'',maxLength:5000,editable:false,directEntry:true,choices:suggestions('이전 답장')};
+ const options=f.get('[data-reply-options]');
+ f.novel.sync(context);f.emit('[data-next]');
+ const obsolete=options.firstElementChild;
+ const last={...old,id:'new',messageId:'new',text:'새 대사'};
+ f.novel.sync({...context,story:[old,last],choices:suggestions('새 답장')});
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.get('[data-reply-choices]').hidden,true);
+ f.novel.sync({...context,story:[last],choices:suggestions('다른 방 답장')},true);
+ f.emit('[data-next]');
+ obsolete.dispatchEvent(new Event('click'));
+ assert.equal(f.novel.text,'');
+ assert.equal(options.firstElementChild.textContent,'다른 방 답장');
+ f.novel.sync({...context,story:[last],editable:true,directEntry:false,choices:[]});
+ assert.equal(f.get('[data-reply-choices]').hidden,true);
+ assert.equal(f.doc.focused,f.novel.input);
+});
+test('entering the reply while native suggestions are loading still offers them on arrival',t=>{
+ const f=harness(t),choice={text:'반가워.',parts:[{kind:'speech',text:'반가워.'}]};
+ const story=[{id:'last',messageId:'response',kind:'speech',speaker:'하루',text:'마지막 대사'}];
+ const context={story,draft:'',editable:false,directEntry:true,maxLength:5000,choices:[]};
+ const sheet=f.get('[data-reply-choices]'),status=f.get('[data-choices-status]');
+ f.novel.sync(context);f.emit('[data-next]');
+ assert.equal(sheet.hidden,false);assert.equal(status.hidden,false);
+ assert.equal(f.doc.focused,f.get('[data-direct-reply]'));
+ f.novel.sync({...context,choices:[choice]});
+ assert.equal(sheet.hidden,false);assert.equal(status.hidden,true);
+ assert.equal(f.get('[data-reply-options]').firstElementChild.textContent,choice.text);
+ assert.equal(f.doc.focused,f.get('[data-direct-reply]'));
+ f.emit('[data-direct-reply]');f.novel.sync(context);f.novel.sync({...context,choices:[choice]});
+ assert.equal(sheet.hidden,true);assert.equal(f.doc.focused,f.novel.input);
 });
 test('preparing either preview rejects all UI switches and touch input before cancelling or changing focus',async t=>{
  for(const name of ['interaction','eyeContact'])await t.test(name,async t=>{

@@ -15,8 +15,8 @@ export function mountSceneModes({root,novel,gestures,expression,portrait,prepare
   distance:{canCancel:()=>interaction.state.phase!=='preparing',cancel:()=>interaction.cancel(),reset:()=>interaction.reset()},
   'eye-contact':{canCancel:()=>eyeContact.state.phase!=='preparing',cancel:()=>eyeContact.cancel(),reset:()=>eyeContact.reset()},
   touch:{cancel:()=>{gestures.cancel();expression.cancel();}}
- },show:mode=>{modeView?.render(mode);onModeChange(mode);}});
- modeView=new SceneModeView({session,focusCompose:()=>novel.input.focus()});modeView.render('reading');
+ },show:mode=>{if(mode!=='compose')novel.closeChoices();modeView?.render(mode);onModeChange(mode);}});
+ modeView=new SceneModeView({session,focusCompose:()=>novel.focusReply()});modeView.render('reading');
  distanceView=new InteractionView({root,session:interaction,showDistance:value=>portrait.setDistance(value),onOpen:()=>session.enter('distance')});
  eyeView=new EyeContactView({root,session:eyeContact,showLook:value=>portrait.setLook(value),onOpen:()=>session.enter('eye-contact')});
  return {session,interaction,eyeContact};

@@ -81,6 +81,19 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode .compose-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .novel-mode .compose-title h2{margin:0;font:500 17px/1.4 Georgia,'Noto Serif KR',serif;color:#f2d6ae}
 .novel-mode :is(#compose-close,[data-reply-back]){border:0;background:transparent;color:#dbcdb9;font-size:12px;padding:6px 0;white-space:nowrap}
+.novel-mode .reply-choices{display:grid;gap:8px;margin-top:9px}
+.novel-mode .reply-choices-status{margin:0;color:#e9d8be;font-size:12px}
+.novel-mode .reply-options{display:grid;gap:8px;max-height:42dvh;overflow-y:auto;overscroll-behavior:contain;padding:3px}
+.novel-mode .reply-options:empty{display:none}
+.novel-mode .reply-options button{
+ width:100%;min-width:0;padding:10px 13px;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;
+ border:1px solid #d8bc9660;border-radius:8px;background:#17141d70;color:#fff2e4;
+ font:15px/1.55 Georgia,'Noto Serif KR',serif;
+}
+.novel-mode .reply-options em{color:#d8caba}
+.novel-mode [data-direct-reply]{justify-self:end;background:transparent;border-color:#d8bc9660;color:#f2d6ae;min-height:40px}
+.novel-mode .reply-choices button:hover{background:#463749}
+.novel-mode .reply-choices button:focus-visible{outline:2px solid #e3c59a;outline-offset:1px}
 .novel-mode .novel-compose textarea{
  box-sizing:border-box;display:block;resize:vertical;width:100%;
  max-height:clamp(72px,20dvh,160px);margin:8px 0 0;padding:10px 12px;

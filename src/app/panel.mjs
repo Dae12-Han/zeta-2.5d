@@ -83,9 +83,11 @@ function updateReadingPortrait(beat,mode=sceneModes?.mode){
 }
 function say(message,error=false){$('#delivery').textContent=message;document.body.dataset.error=String(error);}
 function update(context){
- if(!preparing&&!submitting)gestures.draft.value=context.draft;
- if(uncertain!==null&&context.draft!==uncertain)uncertain=null;
- $('#send').disabled=connectionPaused||uncertain!==null||preparing||submitting||(novel.active?(!context.editable||!novel.text.trim()):(!pendingId||!context.canSend));
+ if(context.draftKnown!==false){
+  if(!preparing&&!submitting)gestures.draft.value=context.draft;
+  if(uncertain!==null&&context.draft!==uncertain)uncertain=null;
+ }
+ $('#send').disabled=connectionPaused||uncertain!==null||preparing||submitting||(novel.active?(!(context.editable||context.directEntry)||!novel.text.trim()):(!pendingId||!context.canSend));
 }
 async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>true}={}){
  sceneModes.reset({keepSheets:true});

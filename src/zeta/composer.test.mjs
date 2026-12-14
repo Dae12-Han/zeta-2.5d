@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import api from './composer.js';
+import storyAPI from './story.js';
 import {ZetaLink,isZetaRoom,targetedAction} from './link.mjs';
 const {mergeAction,contextKey,imageURL,Composer}=api;
 const action='*볼을 손바닥으로 살며시 받쳐 준다.*';
@@ -32,6 +33,109 @@ function fixture(){
  const doc={visibilityState:'visible',querySelector:()=>input,querySelectorAll:()=>[],defaultView:{HTMLTextAreaElement:Textarea,InputEvent:class{},requestAnimationFrame:cb=>cb()}};
  return {input,send,doc,adapter:new Composer(doc,{},()=>key),changeRoom:()=>{key='room-b';},clicks:()=>clicked,events:()=>inputEvents};
 }
+function choiceFixture(t){
+ const f=fixture(),originalStory=globalThis.ZetaStory;
+ globalThis.ZetaStory=storyAPI;
+ t.after(()=>{if(originalStory===undefined)delete globalThis.ZetaStory;else globalThis.ZetaStory=originalStory;});
+ let directClicks=0,backClicks=0,choiceMode=true,controlsLoading=false;
+ const words=textContent=>({nodeType:3,textContent});
+ const element=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});
+ const direct={textContent:'직접 입력',getClientRects:()=>[{}],click(){directClicks++;choiceMode=false;}};
+ const back={getClientRects:()=>[{}],click(){backClicks++;choiceMode=true;}};
+ const card=(children,visible=true)=>{
+  const choice={getClientRects:()=>visible?[{}]:[],querySelector:selector=>selector==='.chat'?element('DIV',...children):null,
+   click(){assert.fail('a native choice can send immediately');}};
+  return {parentElement:{querySelector:selector=>selector.startsWith(':scope > button')?choice:null}};
+ };
+ const cards=[card([element('P',element('EM',words('고개를 끄덕인다.')),words(' 안녕.')),element('P',words('천천히 이야기해.'))]),
+  card([element('P',words('반가워.'))]),card([element('P',words('숨겨진 선택지'))],false)];
+ const dock={querySelectorAll:selector=>choiceMode&&!controlsLoading?(selector.includes('Edit choice')?cards:[direct]):[],
+  querySelector:selector=>!choiceMode&&selector.includes('Back to choices')?back:null};
+ f.doc.querySelector=selector=>{
+  if(selector.startsWith('textarea'))return choiceMode||controlsLoading?null:f.input;
+  if(selector.includes('chat-bottom-dock'))return dock;
+  if(selector==='[aria-label="Chat messages"]')return {querySelectorAll:()=>[]};
+  return null;
+ };
+ return {...f,direct,back,clearCards:()=>{cards.length=0;},showChoices:()=>{choiceMode=true;},
+  setControlsLoading:loading=>{controlsLoading=loading;},directClicks:()=>directClicks,backClicks:()=>backClicks};
+}
+test('a choice-only chat connects and preserves action emphasis, paragraphs and display order',t=>{
+ const f=choiceFixture(t),context=f.adapter.context();
+ assert.equal(context.editable,false);assert.equal(context.directEntry,true);assert.equal(context.canSend,false);
+ assert.deepEqual(context.choices,[{text:'*고개를 끄덕인다.* 안녕.\n\n천천히 이야기해.',parts:[
+  {kind:'narration',text:'고개를 끄덕인다.'},{kind:'speech',text:' 안녕.'},{kind:'speech',text:'\n\n'},{kind:'speech',text:'천천히 이야기해.'}
+ ]},{text:'반가워.',parts:[{kind:'speech',text:'반가워.'}]}]);
+ f.clearCards();
+ assert.deepEqual(f.adapter.context().choices,[]);
+ assert.equal(f.adapter.context().directEntry,true);
+ assert.equal(f.directClicks(),0);assert.equal(f.clicks(),0);
+});
+test('an explicit send can stage a choice through direct input and return to native choices',async t=>{
+ const f=choiceFixture(t),text=f.adapter.context().choices[0].text;
+ const {draft,directEntry}=await f.adapter.stage({key:'room-a',text,expected:'',id:'choice'});
+ assert.equal(draft,text);assert.equal(directEntry,false);assert.equal(f.directClicks(),1);assert.equal(f.clicks(),0);
+ const reply=await f.adapter.send({key:'room-a',text,id:'choice'});
+ assert.equal(f.clicks(),1);assert.equal(reply.directEntry,true);assert.equal(f.backClicks(),1);
+});
+test('direct entry preserves a native draft and stops when the room changes while opening it',async t=>{
+ const f=choiceFixture(t),request={key:'room-a',text:'선택한 답장',expected:'',id:'choice'};
+ f.input.value='제타에 남긴 글';
+ await assert.rejects(f.adapter.stage(request),{code:'draft_changed'});
+ assert.equal(f.input.value,'제타에 남긴 글');assert.equal(f.events(),0);
+ f.showChoices();
+ const open=f.direct.click;
+ f.direct.click=()=>{open();f.changeRoom();};
+ await assert.rejects(f.adapter.stage(request),{code:'room_changed'});
+ assert.equal(f.input.value,'제타에 남긴 글');assert.equal(f.clicks(),0);
+});
+test('an unconfirmed send keeps direct input open with the draft intact',async t=>{
+ const f=choiceFixture(t),request={key:'room-a',text:'선택한 답장',expected:'',id:'choice'};
+ f.send.click=()=>{};
+ await f.adapter.stage(request);
+ await assert.rejects(f.adapter.send(request),{code:'send_unconfirmed'});
+ assert.equal(f.input.value,request.text);assert.equal(f.backClicks(),0);
+});
+test('a confirmed send and its following poll stay connected while Zeta mounts the next controls',async t=>{
+ const f=choiceFixture(t),request={key:'room-a',text:'선택한 답장',expected:'',id:'choice'};
+ await f.adapter.stage(request);
+ const send=f.send.click;
+ f.send.click=()=>{send();f.showChoices();f.setControlsLoading(true);};
+ const waiting=await f.adapter.send(request);
+ const poll=f.adapter.context();
+ for(const context of [waiting,poll]){
+  assert.equal(context.key,'room-a');assert.equal(context.editable,false);
+  assert.equal(context.canSend,false);assert.equal(context.draftKnown,false);
+ }
+ f.setControlsLoading(false);
+ assert.equal(f.adapter.context().choices.length,2);assert.equal(f.clicks(),1);assert.equal(f.backClicks(),0);
+});
+test('automatic return to choices can briefly hide both native reply controls',async t=>{
+ const f=choiceFixture(t),request={key:'room-a',text:'선택한 답장',expected:'',id:'choice'};
+ await f.adapter.stage(request);
+ const back=f.back.click;
+ f.back.click=()=>{back();f.setControlsLoading(true);};
+ const waiting=await f.adapter.send(request);
+ assert.equal(waiting.editable,false);assert.equal(f.adapter.context().canSend,false);
+ f.setControlsLoading(false);
+ assert.equal(f.adapter.context().choices.length,2);assert.equal(f.clicks(),1);assert.equal(f.backClicks(),1);
+});
+test('switching tabs while direct input opens cannot write over the original native draft',async t=>{
+ const f=choiceFixture(t),request={key:'room-a',text:'선택한 답장',expected:'',id:'choice'};
+ const open=f.direct.click;
+ f.direct.click=()=>{open();f.doc.visibilityState='hidden';};
+ await assert.rejects(f.adapter.stage(request),{code:'inactive_tab'});
+ assert.equal(f.events(),0);assert.equal(f.clicks(),0);assert.equal(f.input.value,'');
+});
+test('stage rejects a remounted native input that did not receive the draft',async t=>{
+ const f=choiceFixture(t),request={key:'room-a',text:'선택한 답장',expected:'',id:'choice'};
+ const query=f.doc.querySelector;
+ const replacement={...f.input,value:'교체된 입력창',closest:f.input.closest};
+ const dispatch=f.input.dispatchEvent;
+ f.input.dispatchEvent=()=>{dispatch();f.doc.querySelector=selector=>selector.startsWith('textarea')?replacement:query(selector);};
+ await assert.rejects(f.adapter.stage(request),{code:'write_rejected'});
+ assert.equal(replacement.value,'교체된 입력창');assert.equal(f.clicks(),0);
+});
 test('the preferred avatar belongs to a character reply even when the player first appeared later',()=>{
  const f=fixture();
  const character='https://image.zeta-ai.io/profile-image/character';

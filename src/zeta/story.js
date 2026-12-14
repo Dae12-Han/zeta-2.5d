@@ -63,5 +63,27 @@
   }
   return groups.reverse().flat();
  }
- return {runs,readStory,readPlayer};
+ function readChoices(dock){
+  const choices=[];
+  for(const edit of dock.querySelectorAll('button[aria-label="Edit choice"]')){
+   const choice=edit.parentElement?.querySelector(':scope > button[type="button"]:not([aria-label="Edit choice"])');
+   const chat=choice?.querySelector('.chat');
+   if(!chat||choice.disabled||!choice.getClientRects().length)continue;
+   const paragraphs=[...chat.childNodes].filter(node=>node.nodeType===1||node.textContent?.trim());
+   const parts=[];
+   for(const paragraph of paragraphs.every(node=>node.tagName==='P')?paragraphs:[chat]){
+    const content=runs(paragraph).filter(run=>run.text);
+    if(!content.some(run=>run.text.trim()))continue;
+    if(parts.length)parts.push({kind:'speech',text:'\n\n'});
+    parts.push(...content);
+   }
+   const text=parts.map(part=>{
+    const action=part.text.trim();
+    return part.kind==='narration'&&action?part.text.replace(action,()=>`*${action}*`):part.text;
+   }).join('').trim();
+   if(text)choices.push({text,parts});
+  }
+  return choices;
+ }
+ return {runs,readStory,readPlayer,readChoices};
 });

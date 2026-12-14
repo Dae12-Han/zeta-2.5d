@@ -46,3 +46,24 @@ test('reconnected scripts add a listener in the chat frame and ignore unrelated 
   assert.equal(other.listeners.length,0);
  }
 });
+
+test('the content listener connects a mounted chat during a reply-control transition',async()=>{
+ const listeners=[],frameURL='https://frame.pingpong.ai/v2/index.html#run=one&host=https%3A%2F%2Fzeta-ai.io';
+ const nodes=new Map([['[data-testid="chat-bottom-dock"]',{querySelectorAll:()=>[]}],
+  ['[aria-label="Chat messages"]',{querySelectorAll:()=>[]}]]);
+ const env=vm.createContext({URL,URLSearchParams,location:new URL(frameURL),window:{top:{}},
+  document:{querySelector:selector=>nodes.get(selector),querySelectorAll:()=>[]},
+  chrome:{runtime:{id:'extension',onMessage:{addListener:listener=>listeners.push(listener)}}}
+ });
+ for(const path of ['../zeta/story.js','../zeta/draft-policy.js','../zeta/composer.js']){
+  vm.runInContext(readFileSync(new URL(path,import.meta.url),'utf8'),env);
+ }
+ vm.runInContext(source,env);
+ const [listen]=listeners,request={channel:'zeta-touch-v1',type:'context'},sender={id:'extension'};
+ const result=await new Promise(resolve=>assert.equal(listen(request,sender,resolve),true));
+ assert.equal(result.ok,true);assert.equal(result.context.key,'frame:one');
+ assert.equal(result.context.draftKnown,false);assert.equal(result.context.canSend,false);
+
+ nodes.delete('[aria-label="Chat messages"]');
+ assert.equal(listen(request,sender,()=>assert.fail('a dock alone cannot claim the chat')),false);
+});
