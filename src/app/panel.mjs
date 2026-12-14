@@ -72,7 +72,7 @@ function updateReadingPortrait(beat,mode=sceneModes?.mode){
   return true;
  }
  const background=beat?.kind==='narration'&&!beat.actor;
- void readingPortrait.select({room:identity(binding),character,mode:background?'narration':'background'});
+ void readingPortrait.select({room:identity(binding),character,mode:background?'narration':'background',pageId:beat?.id});
  return false;
 }
 function say(message,error=false){$('#delivery').textContent=message;document.body.dataset.error=String(error);}

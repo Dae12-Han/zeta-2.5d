@@ -10,17 +10,18 @@ export function readingCharacter(beat,avatars){
 
 export class ReadingPortrait{
  constructor({load,show}){this.load=load;this.show=show;this.request=null;}
- async select({room='',character=null,mode='background'}={}){
+ async select({room='',character=null,mode='background',pageId=''}={}){
   const key=JSON.stringify([room,mode,appearanceKey(character)]);
-  if(this.request?.key===key)return;
-  const request={key};this.request=request;
+  const previous=this.request;
+  if(previous?.key===key&&(!previous.failed||previous.pageId===pageId))return;
+  const request={key,pageId,failed:false};this.request=request;
   this.show(mode,character);
   if(!character)return;
   try{
    const image=await this.load(character);
    if(this.request===request)this.show(mode,character,image);
   }catch{
-   // A missing portrait leaves the current line over its background.
+   request.failed=true;
   }
  }
 }
