@@ -97,7 +97,7 @@ async function choosePortrait(current=()=>true){
 }
 async function presentAppearance(value,current){
  if(!current())return false;
- $('#appearance-kind').textContent=value?.kind==='sample'?'제타에서 제작한 은발 체험 외형':value?.kind==='files'?'내가 등록한 장면 이미지':isFixture?'로컬 데모 기본 외형':'제타 프로필 사진';
+ $('#appearance-kind').textContent=value?.kind==='sample'?'공통 은발 데모 외형':value?.kind==='files'?'내가 등록한 장면 이미지':isFixture?'로컬 데모 기본 외형':'제타 프로필 사진';
  if(!value&&!isFixture)return choosePortrait(current);
  if(!value||value.kind==='sample')return loadPortrait('../../assets/characters/base.webp','../../assets/characters/joy.webp',{prepared:true,current});
  return loadPortrait(value.base,value.joy||null,{prepared:true,current});
@@ -106,6 +106,7 @@ function restoreAppearance(){
  characterRevision++;pendingId=null;
  $('#expression-base').value='';$('#expression-joy').value='';
  const option=$('#character').selectedOptions[0];
+ $('#appearance-target').textContent=option?.textContent||'캐릭터를 먼저 연결해 주세요';
  return appearance.bind(appearanceKey(option?{url:option.value,name:option.textContent}:null));
 }
 async function sync(){
@@ -116,6 +117,7 @@ async function sync(){
   const changed=identity(next)!==identity(binding);
   if(changed){
    epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;sceneModes.reset();expression.clear();gestures.setLoading();binding=next;
+   $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
    const avatars=next.context.avatars;$('#character').replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
    $('#character').selectedIndex=avatars.length-1;
    if(avatars.length||isFixture)void restoreAppearance();
@@ -133,6 +135,7 @@ async function sync(){
   $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';update(next.context);
  }catch(error){
   if(binding){epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;binding=null;expression.clear();gestures.setLoading();gestures.draft.value='';}
+  $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
   sceneModes.reset();novel.clear();$('#connection').textContent=error.message;$('#send').disabled=true;
  }finally{syncing=false;}
 }

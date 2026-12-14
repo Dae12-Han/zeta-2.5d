@@ -14,7 +14,7 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode #novel-mode{font-size:10px;padding:5px 9px;margin-left:8px;background:#18172355;border-color:#fff3}
 .novel-mode #scene-settings{display:block;position:fixed;top:23px;right:175px;pointer-events:auto;border:0;background:transparent;color:#f8eed8a6;font-size:11px;padding:7px 10px}
 .novel-mode[data-scene=false] #scene-settings{right:22px}.novel-mode[data-scene=false] #novel-mode{display:none}.novel-mode[data-scene=true] #novel-mode{display:none}
-.novel-mode .portrait-settings{display:none;position:fixed;right:24px;top:75px;width:min(310px,calc(100vw - 72px));padding:22px;border:1px solid #e8d3b533;border-radius:14px;background:#25212eee;backdrop-filter:blur(24px);z-index:9;box-shadow:0 20px 60px #08091155}
+.novel-mode .portrait-settings{display:none;position:fixed;right:24px;top:75px;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 125px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:22px;border:1px solid #e8d3b533;border-radius:14px;background:#25212eee;backdrop-filter:blur(24px);z-index:9;box-shadow:0 20px 60px #08091155}
 .novel-mode[data-settings-open=true] .portrait-settings{display:block}.novel-mode .portrait-settings>strong{display:block;font-size:13px;font-weight:500;color:#e6d2b6}
 .novel-mode .file{font-size:11px;color:#dacbb5}.novel-mode .file input{max-width:100%;font-size:11px}.novel-mode #connect{font-size:11px;padding:8px 12px}.novel-mode #portrait-status{color:#e7dac9;font-size:11px}
 .novel-mode #touch-mount{position:fixed;inset:0;z-index:0;overflow:hidden}
@@ -89,7 +89,6 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode #gesture-demo[data-expression=true] .expression-contact{display:block;width:15px;height:15px;border:1px solid #fff9;border-radius:50%;box-shadow:0 0 0 8px #f8e3cc20,0 0 18px #ffe9d060;background:#fff8}
 .novel-mode #gesture-demo .gr-modes .expression-replay{flex-basis:100%;background:#ffffff08;font-size:10px}
 .novel-mode #gesture-demo .gr-modes [data-expression-mode][aria-pressed=true]{background:#e4c79f;color:#31222c}
-.novel-mode .portrait-settings{max-height:calc(100dvh - 125px);overflow:auto}
 .expression-settings{margin-top:14px;padding-top:12px;border-top:1px solid #fff2;font-size:11px}
 .expression-settings summary{cursor:pointer;color:#e7cda8}.expression-settings p{font-size:11px;line-height:1.7;color:#bfb2c4}
 .expression-settings button{font-size:11px;margin:10px 4px 0 0;padding:7px 9px}
