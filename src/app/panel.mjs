@@ -237,17 +237,22 @@ async function prepare({action,mode}){
  try{
   const name=$('#character').selectedOptions[0]?.textContent;
   const targeted=targetedAction(action,mode,name);
+  const draftAtRequest=novel.active?novel.text:null;
   let request={type:'prepare',action:targeted,id};
-  if(novel.active){
-   const draft=mergeAction(novel.text,targeted,selected.context.maxLength);
+  if(draftAtRequest!==null){
+   const draft=mergeAction(draftAtRequest,targeted,selected.context.maxLength);
    request={type:'stage',text:draft,expected:novel.base,id};
   }
   const context=await link.bound(selected,request);
   if(own!==epoch)return false;
   if(selection!==characterRevision){say(changedCharacterMessage,true);return false;}
   pendingId=id;binding={...selected,context};gestures.draft.value=context.draft;
-  if(novel.active){novel.accept(context.draft);novel.prepared(targeted);}
-  novel.sync(context);say(novel.active?'행동을 준비했어요. 내 대사를 덧붙인 뒤 전송해 주세요.':'제타 입력창에 넣었어요. 대사를 덧붙인 뒤 전송해 주세요.');return true;
+  const draftEdited=draftAtRequest!==null&&novel.text!==draftAtRequest&&novel.text!==context.draft;
+  if(draftAtRequest!==null&&!draftEdited){novel.accept(context.draft);novel.prepared(targeted);}
+  novel.sync(context,false,{preserveDraft:draftEdited});
+  if(draftEdited)say('준비 중에 수정한 답장을 유지했어요. 원래 제타 입력창과 내용이 달라요.',true);
+  else say(draftAtRequest!==null?'행동을 준비했어요. 내 대사를 덧붙인 뒤 전송해 주세요.':'제타 입력창에 넣었어요. 대사를 덧붙인 뒤 전송해 주세요.');
+  return true;
  }catch(error){
   if(own!==epoch)return false;
   pendingId=null;say(selection!==characterRevision?changedCharacterMessage:error.message,true);return false;

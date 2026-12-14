@@ -104,16 +104,17 @@ export class NovelView {
   if(text===this.latest){this.accept(text);return;}
   this.input.value=text;
   this.base=base;
-  this.dirty=text!==base;
+  this.dirty=true;
   this.renderConflict();
  }
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
- sync(context,reset=false){
+ sync(context,reset=false,{preserveDraft=false}={}){
   this.story=context.story||[];
   this.player=resolvePlayer(context.player,reset?null:this.player);
   if(reset){this.timeline.reset();this.chip.hidden=true;this.resetReply();this.compose(false);}
   if(reset||context.draftKnown!==false){
    this.latest=context.draft;
+   if(preserveDraft)this.dirty=this.text!==this.latest;
    if(reset||!this.dirty)this.accept(context.draft);
   }
   this.directEntry=context.directEntry===true;

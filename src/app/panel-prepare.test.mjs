@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import {targetedAction} from '../zeta/link.mjs';
 import {appearanceKey} from '../character/appearance-session.mjs';
 import {mergeAction} from '../zeta/draft-policy.mjs';
+import {NovelView} from '../scene/novel.mjs';
 
 // Execute the actual panel adapter and selection handler with a deferred transport.
 // The native draft deliberately changes before the reply arrives, like stage().
@@ -21,6 +22,15 @@ function harness(active=true) {
     '#character':{selectedOptions:[{value:'image-a',textContent:'하루'}]},
     '#send':{},'#appearance-target':{},'#expression-base':{value:'file'},'#expression-joy':{value:'file'}
   };
+  const conflict={hidden:true};
+  const novel=Object.assign(Object.create(NovelView.prototype),{
+    input:{value:nativeDraft},base:nativeDraft,latest:nativeDraft,dirty:false,
+    root:{querySelector:()=>conflict},chip:{hidden:true},replySpeaker:{},timeline:{update(){}},render(){},
+    accept(text){accepted.push(text);NovelView.prototype.accept.call(this,text);},
+    prepared(text){prepared.push(text);NovelView.prototype.prepared.call(this,text);}
+  });
+  Object.defineProperty(novel,'active',{value:active});
+  const context=()=>({key:'room',draft:nativeDraft,maxLength:5000,editable:true});
   const env={
     epoch:0,characterRevision:0,connectionPaused:false,awaitingPreferredAvatar:false,preparing:false,submitting:false,pendingId:null,
     binding:{tabId:1,url:'room',context:{key:'room',draft:'내 대사',maxLength:5000}},
@@ -28,7 +38,7 @@ function harness(active=true) {
     appearance:{bind:async()=>true},appearanceKey,targetedAction,
     mergeAction(...args) {policyCalls.push(args);return mergeAction(...args);},
     gestures:{draft:{value:'내 대사'}},
-    novel:{active,text:'내 대사',base:'내 대사',accept:text=>accepted.push(text),prepared:text=>prepared.push(text),sync(){}},
+    novel,
     crypto:{randomUUID:()=> 'request-id'},say:message=>messages.push(message),update(){},
     $:selector=>nodes[selector],
     link:{bound(binding,request) {
@@ -43,10 +53,11 @@ function harness(active=true) {
   vm.runInContext(section('async function prepare(','\n$(\'#send\').addEventListener'),env);
   vm.runInContext(section("$('#character').addEventListener('change',", "$('#narration-enabled').addEventListener"),env);
   return {
-    env,calls,accepted,prepared,messages,policyCalls,nativeDraft:()=>nativeDraft,target:()=>nodes['#appearance-target'].textContent,
+    env,novel,conflict,calls,accepted,prepared,messages,policyCalls,nativeDraft:()=>nativeDraft,target:()=>nodes['#appearance-target'].textContent,
     start:()=>env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'}),
+    edit(text){novel.input.value=text;novel.dirty=text!==novel.base;},
     select(name) {nodes['#character'].selectedOptions=[{value:'image-'+name,textContent:name}];env.characterChange();},
-    finish:()=>resolve({key:'room',draft:nativeDraft,maxLength:5000}),fail:()=>reject(new Error('이전 캐릭터 요청 오류'))
+    finish:()=>resolve(context()),poll:()=>novel.sync(context()),fail:()=>reject(new Error('이전 캐릭터 요청 오류'))
   };
 }
 test('unchanged selection still prepares in both panel modes without automatically sending',async()=>{
@@ -57,6 +68,33 @@ test('unchanged selection still prepares in both panel modes without automatical
     assert.equal(f.nativeDraft(),'*하루의 볼을 살짝 당긴다.*\n내 대사');
     assert.equal(f.env.pendingId,'request-id');assert.equal(f.prepared.length,active?1:0);
   }
+});
+test('late preparation leaves new edits in the scene and exposes the native draft conflict',async()=>{
+  const f=harness(),pending=f.start(),edited='내 대사\n응답을 기다리면서 추가한 문장';
+  f.edit(edited);
+  f.finish();assert.equal(await pending,true);
+  f.poll();
+  assert.equal(f.novel.text,edited);
+  assert.equal(f.novel.latest,'*하루의 볼을 살짝 당긴다.*\n내 대사');
+  assert.equal(f.conflict.hidden,false);
+  assert.deepEqual(f.prepared,[]);
+  assert.deepEqual(f.calls.map(request=>request.type),['stage']);
+  assert.match(f.messages.at(-1),/수정한 답장/);
+});
+test('reverting an unsaved draft while preparing survives polling and restoration',async()=>{
+  const f=harness(),original=f.novel.base;
+  f.edit('미리 수정한 초안');
+  const pending=f.start();
+  f.edit(original);
+  f.finish();assert.equal(await pending,true);
+  assert.equal(f.novel.dirty,true);
+  const saved={text:f.novel.text,base:f.novel.base};
+  f.novel.accept(f.nativeDraft());
+  f.novel.restoreDraft(saved);
+  f.poll();
+  assert.equal(f.novel.text,original);
+  assert.equal(f.conflict.hidden,false);
+  assert.deepEqual(f.calls.map(request=>request.type),['stage']);
 });
 test('character changes reject late preparation, including an A to B to A selection round trip',async()=>{
   for(const changes of [['봄'],['봄','하루']]) {
