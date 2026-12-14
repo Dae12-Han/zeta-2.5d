@@ -15,8 +15,8 @@ function section(start,end) {
   assert.ok(begin>=0&&finish>begin);
   return source.slice(begin,finish);
 }
-function harness(active=true) {
-  let resolve,reject,nativeDraft='내 대사';
+function harness(active=true,initialDraft='내 대사') {
+  let resolve,reject,nativeDraft=initialDraft;
   const calls=[],accepted=[],prepared=[],messages=[],policyCalls=[];
   const nodes={
     '#character':{selectedOptions:[{value:'image-a',textContent:'하루'}]},
@@ -33,11 +33,11 @@ function harness(active=true) {
   const context=()=>({key:'room',draft:nativeDraft,maxLength:5000,editable:true});
   const env={
     epoch:0,characterRevision:0,connectionPaused:false,awaitingPreferredAvatar:false,preparing:false,submitting:false,pendingId:null,
-    binding:{tabId:1,url:'room',context:{key:'room',draft:'내 대사',maxLength:5000}},
+    binding:{tabId:1,url:'room',context:context()},
     eyeContact:{reset(){}},sceneModes:{reset(){}},expression:{clear(){}},
     appearance:{bind:async()=>true},appearanceKey,targetedAction,
     mergeAction(...args) {policyCalls.push(args);return mergeAction(...args);},
-    gestures:{draft:{value:'내 대사'}},
+    gestures:{draft:{value:initialDraft}},
     novel,
     crypto:{randomUUID:()=> 'request-id'},say:message=>messages.push(message),update(){},
     $:selector=>nodes[selector],
@@ -55,9 +55,10 @@ function harness(active=true) {
   return {
     env,novel,conflict,calls,accepted,prepared,messages,policyCalls,nativeDraft:()=>nativeDraft,target:()=>nodes['#appearance-target'].textContent,
     start:()=>env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'}),
-    edit(text){novel.input.value=text;novel.dirty=text!==novel.base;},
+    edit(text){novel.input.value=text;novel.markDraftEdited();},
     select(name) {nodes['#character'].selectedOptions=[{value:'image-'+name,textContent:name}];env.characterChange();},
-    finish:()=>resolve(context()),poll:()=>novel.sync(context()),fail:()=>reject(new Error('이전 캐릭터 요청 오류'))
+    finish:()=>resolve(context()),poll:overrides=>novel.sync({...context(),...overrides}),
+    fail:(error=new Error('이전 캐릭터 요청 오류'))=>reject(error)
   };
 }
 test('unchanged selection still prepares in both panel modes without automatically sending',async()=>{
@@ -95,6 +96,62 @@ test('reverting an unsaved draft while preparing survives polling and restoratio
   assert.equal(f.novel.text,original);
   assert.equal(f.conflict.hidden,false);
   assert.deepEqual(f.calls.map(request=>request.type),['stage']);
+});
+test('clearing the draft during a preparation timeout stays empty when the native write is discovered',async()=>{
+  const f=harness(true,'');
+  f.edit('지우려던 초안');
+  const pending=f.start();
+  f.edit('');
+  f.fail(Object.assign(new Error('준비 응답 시간 초과'),{code:'no_connection'}));
+  assert.equal(await pending,false);
+
+  f.poll({draft:'',draftKnown:false,editable:false});
+  assert.equal(f.novel.text,'');
+  f.edit('잠시 입력한 문장');f.edit('');
+  f.poll();f.poll();
+
+  assert.equal(f.novel.text,'');
+  assert.equal(f.novel.latest,'*하루의 볼을 살짝 당긴다.*\n지우려던 초안');
+  assert.equal(f.conflict.hidden,false);
+  assert.equal(f.env.pendingId,null);
+  assert.deepEqual(f.prepared,[]);
+  assert.deepEqual(f.calls.map(request=>request.type),['stage']);
+});
+test('a timeout leaves no draft conflict if the next known native draft matches the scene',async()=>{
+  const f=harness(true,'');
+  f.edit('지우려던 초안');
+  const pending=f.start();
+  f.edit('');
+  f.fail(Object.assign(new Error('준비 응답 시간 초과'),{code:'no_connection'}));
+  assert.equal(await pending,false);
+
+  f.poll({draft:''});
+  assert.equal(f.conflict.hidden,true);
+  f.poll({draft:'제타에서 새로 쓴 대사'});
+  assert.equal(f.novel.text,'제타에서 새로 쓴 대사');
+});
+test('the first edit after a timeout stays authoritative until the native draft is known',async()=>{
+  const f=harness(true,''),pending=f.start();
+  f.fail(Object.assign(new Error('준비 응답 시간 초과'),{code:'no_connection'}));
+  assert.equal(await pending,false);
+
+  f.edit('잠시 입력한 문장');
+  f.edit('');
+  f.poll();
+
+  assert.equal(f.novel.text,'');
+  assert.equal(f.conflict.hidden,false);
+  assert.deepEqual(f.calls.map(request=>request.type),['stage']);
+});
+test('the next native draft is adopted if the scene stays unedited through a timeout',async()=>{
+  const f=harness(),pending=f.start();
+  f.fail(Object.assign(new Error('준비 응답 시간 초과'),{code:'no_connection'}));
+  assert.equal(await pending,false);
+
+  f.poll();
+
+  assert.equal(f.novel.text,f.nativeDraft());
+  assert.equal(f.conflict.hidden,true);
 });
 test('character changes reject late preparation, including an A to B to A selection round trip',async()=>{
   for(const changes of [['봄'],['봄','하루']]) {

@@ -440,6 +440,26 @@ test('native send preserves an independently edited draft when only its words ma
  assert.equal(f.get('#novel').dataset.awaiting,'true');
 });
 
+test('observing a native send with the composer hidden keeps a cleared scene draft pending',t=>{
+ const f=harness(t);
+ const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};
+ const sent={id:'send',messageId:'send',kind:'user',text:'제타에서 보낸 대사'};
+ const context={story:[old],draft:'',editable:true,maxLength:5000};
+ f.novel.sync(context,false,{mode:'reading'});
+ f.emit('[data-next]');
+ f.novel.keepDraftUntilSync(false);
+ f.novel.input.value='잠시 입력한 문장';f.emit('textarea','input');
+ f.novel.input.value='';f.emit('textarea','input');
+
+ const story=[old,sent];
+ assert.equal(f.novel.sync({...context,story,draftKnown:false,editable:false},false,{mode:f.session.mode}),true);
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+ f.novel.sync({...context,story,draft:'나중에 확인된 준비 문장'},false,{mode:f.session.mode});
+
+ assert.equal(f.novel.text,'');
+ assert.equal(f.get('[data-conflict]').hidden,false);
+});
+
 test('native send keeps the edited choice when its stored direct draft was sent',t=>{
  const f=harness(t);
  const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};

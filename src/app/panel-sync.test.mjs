@@ -5,11 +5,13 @@ import vm from 'node:vm';
 import {AppearanceSession, appearanceKey} from '../character/appearance-session.mjs';
 import {NovelView} from '../scene/novel.mjs';
 import {SceneModeSession} from '../scene/scene-mode-session.mjs';
-import {ZetaLink} from '../zeta/link.mjs';
+import {ZetaLink, targetedAction} from '../zeta/link.mjs';
+import {mergeAction} from '../zeta/draft-policy.mjs';
 
 const panel = readFileSync(new URL('./panel.mjs', import.meta.url), 'utf8');
 const updateCode = panel.slice(panel.indexOf('function update(context)'), panel.indexOf('async function loadPortrait('));
 const syncCode = panel.slice(panel.indexOf('function restoreAppearance()'), panel.indexOf('async function prepare('));
+const prepareCode = panel.slice(panel.indexOf('async function prepare('), panel.indexOf('async function submitReply('));
 const connectCode = panel.slice(panel.indexOf("$('#connect').addEventListener"), panel.indexOf("$('#character').addEventListener('change',"));
 const characterChangeStart = panel.indexOf("$('#character').addEventListener('change',");
 const characterChangeCode = panel.slice(characterChangeStart, panel.indexOf("$('#narration-enabled').addEventListener", characterChangeStart));
@@ -84,6 +86,7 @@ function makePanel({initiallyConnected=true}={}) {
  const sceneModes = new SceneModeSession({participants: {}});
  const env = vm.createContext({
   Option, link, appearance, appearanceKey, novel, sceneModes, isFixture: false,
+  crypto:{randomUUID:()=> 'request-id'}, eyeContact:{reset(){}}, targetedAction, mergeAction,
   identity: binding => binding ? [binding.tabId, binding.url, binding.context.key].join('|') : '',
   $: id => controls.get(id), document: {body: {dataset: {}}},
   binding: null, pendingId: null, uncertain: null, uncertainChoiceTurn: null, epoch: 0, characterRevision: 0, portraitEpoch: 0,
@@ -93,6 +96,7 @@ function makePanel({initiallyConnected=true}={}) {
  });
  vm.runInContext(updateCode, env);
  vm.runInContext(syncCode, env);
+ vm.runInContext(prepareCode, env);
  vm.runInContext(connectCode, env);
  vm.runInContext(characterChangeCode, env);
  return {env, context, select, controls, requests, saved,
@@ -132,6 +136,51 @@ test('a missing native input is not mistaken for a cleared draft or send result'
  await f.env.sync();
  assert.equal(f.env.uncertain,null);
  assert.equal(f.env.novel.text,f.context.draft);
+});
+
+test('a cleared scene draft survives reconnecting before the native input is visible',async()=>{
+ const f=makePanel(),novel=f.env.novel;
+ f.context.draft='';
+ f.context.preferredAvatar=firstAvatar.url;
+ await f.env.sync();
+ novel.input.value='지우려던 초안';
+ novel.markDraftEdited();
+
+ const {tabs}=f.env.link.api,sendMessage=tabs.sendMessage;
+ let stageWritten,rejectStage,loseNextPoll=false;
+ const staged=new Promise(resolve=>{stageWritten=resolve;});
+ tabs.sendMessage=async(id,message)=>{
+  if(message.type==='stage'){
+   f.context.draft=message.text;
+   return new Promise((_,reject)=>{rejectStage=reject;stageWritten();});
+  }
+  if(loseNextPoll){
+   loseNextPoll=false;
+   throw new Error('Receiving end does not exist.');
+  }
+  return sendMessage(id,message);
+ };
+ const pending=f.env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'});
+ await staged;
+ novel.input.value='';
+ novel.markDraftEdited();
+ rejectStage(new Error('Message port closed before a response was received.'));
+ assert.equal(await pending,false);
+
+ const nativeDraft=f.context.draft;
+ loseNextPoll=true;
+ await f.env.sync();
+ assert.equal(f.env.binding,null);
+ Object.assign(f.context,{draft:'',draftKnown:false,editable:false});
+ await f.controls.get('#connect').click();
+ assert.equal(novel.text,'');
+ Object.assign(f.context,{draft:nativeDraft,draftKnown:true,editable:true});
+ await f.env.sync();
+
+ assert.equal(novel.text,'');
+ assert.equal(novel.latest,'*하루의 볼을 살짝 당긴다.*\n지우려던 초안');
+ assert.equal(novel.base,'');
+ assert.equal(novel.dirty,true);
 });
 
 for (const outcome of ['switch during injection', 'late failure', 'late success']) {

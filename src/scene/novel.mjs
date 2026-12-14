@@ -28,7 +28,7 @@ function replyKey(parts){
 export class NovelView {
  constructor({onChange,onChoice=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
-  this.base='';this.dirty=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
+  this.base='';this.dirty=false;this.awaitingDraftSync=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
   this.observedMessages=new Set();
   this.onMode=onMode;this.onPrepared=onPrepared;this.onChoice=onChoice;
   this.choiceNotice='';
@@ -171,15 +171,26 @@ export class NovelView {
   else this.focusReply();
   this.onChange();
  }
+ keepDraftUntilSync(edited=true){
+  this.awaitingDraftSync=true;
+  this.dirty ||= edited;
+ }
  markDraftEdited(){
-  if(this.text===this.latest){this.accept(this.latest);return;}
+  if(!this.awaitingDraftSync&&this.text===this.latest){this.accept(this.latest);return;}
   const hasConflict=this.dirty&&this.latest!==this.base;
-  this.dirty=hasConflict||this.text!==this.base;
+  this.dirty=this.awaitingDraftSync||hasConflict||this.text!==this.base;
   this.renderConflict();
  }
- accept(text=''){this.base=text;this.input.value=text;this.dirty=false;if(!text)this.chip.hidden=true;this.renderConflict();}
- restoreDraft({text,base}){
-  if(text===this.latest){this.accept(text);return;}
+ accept(text=''){
+  this.base=text;this.input.value=text;this.dirty=false;this.awaitingDraftSync=false;
+  if(!text)this.chip.hidden=true;this.renderConflict();
+ }
+ restoreDraft({text,base},{draftKnown=true}={}){
+  if(!draftKnown){
+   this.latest=base;
+   this.keepDraftUntilSync();
+  }
+  if(!this.awaitingDraftSync&&text===this.latest){this.accept(text);return;}
   this.input.value=text;
   this.base=base;
   this.dirty=true;
@@ -204,6 +215,7 @@ export class NovelView {
   if(outgoing.length)this.reconcileSentDraft(context,exactParts);
   else if(reset||context.draftKnown!==false){
    this.latest=context.draft;
+   this.awaitingDraftSync=false;
    if(preserveDraft)this.dirty=this.text!==this.latest;
    if(reset||!this.dirty||this.text===this.latest)this.accept(context.draft);
   }
@@ -264,6 +276,10 @@ export class NovelView {
   const retained=drafts.find(draft=>draft&&(draft.dirty||draft.text.trim())&&!matches(draft.text));
   // Closing the choice editor must keep the draft selected for this send.
   if(editor)editor.previous=null;
+  if(retained&&this.awaitingDraftSync&&context.draftKnown===false){
+   this.restoreDraft(retained);
+   return;
+  }
   const native=context.draftKnown===false?'':context.draft||'';
   this.latest=native;
   this.accept(native);
