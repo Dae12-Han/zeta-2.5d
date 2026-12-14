@@ -63,7 +63,7 @@
   }
   return groups.reverse().flat();
  }
- function readChoices(dock){
+ function choiceEntries(dock){
   const choices=[];
   for(const edit of dock.querySelectorAll('button[aria-label="Edit choice"]')){
    const choice=edit.parentElement?.querySelector(':scope > button[type="button"]:not([aria-label="Edit choice"])');
@@ -81,9 +81,12 @@
     const action=part.text.trim();
     return part.kind==='narration'&&action?part.text.replace(action,()=>`*${action}*`):part.text;
    }).join('').trim();
-   if(text)choices.push({text,parts});
+   if(text)choices.push({button:choice,text,parts});
   }
   return choices;
  }
- return {runs,readStory,readPlayer,readChoices};
+ function readChoices(dock){
+  return choiceEntries(dock).map(({text,parts})=>({text,parts}));
+ }
+ return {runs,readStory,readPlayer,readChoices,choiceEntries};
 });

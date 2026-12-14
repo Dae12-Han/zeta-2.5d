@@ -124,6 +124,38 @@
    if(this.check(key).input.value!==text)fail('write_rejected','입력창이 변경을 반영하지 못했어요. 다시 확인해 주세요.');
    this.pending={key,id};return this.context();
   }
+  async sendChoice({key,text,index,turnId}){
+   this.checkRoom(key);
+   this.checkVisible();
+   if(this.sending||this.choiceAttempt?.key===key&&this.choiceAttempt.turnId===turnId){
+    fail('busy','이미 선택지를 전송했어요. 제타 대화창을 확인해 주세요.');
+   }
+   const dock=this.doc.querySelector(CHAT_DOCK),story=globalThis.ZetaStory?.readStory(this.doc)||[];
+   const choices=dock&&this.directInput(dock)&&!this.composer()?globalThis.ZetaStory?.choiceEntries(dock):[];
+   const choice=Number.isInteger(index)&&index>=0?choices?.[index]:null;
+   const last=story.at(-1);
+   if(!choice||choice.text!==text||!turnId||last?.messageId!==turnId||last.kind==='user'){
+    fail('choices_changed','제타 선택지가 바뀌었어요. 현재 선택지를 다시 확인해 주세요.');
+   }
+   this.sending=true;
+   this.choiceAttempt={key,turnId};
+   this.pending=null;
+   const seen=new Set(story.map(beat=>beat.messageId));
+   try{
+    choice.button.click();
+    await this.settle();
+    for(const delay of [0,100,250,450]){
+     if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+     this.checkRoom(key);
+     const context=this.context({confirmedRoom:key});
+     // A virtualized history window can show older rows after the click.
+     const turnIndex=context.story.findLastIndex(beat=>beat.messageId===turnId);
+     if(turnIndex<0)continue;
+     if(context.story.slice(turnIndex+1).some(beat=>beat.kind==='user'&&!seen.has(beat.messageId)))return context;
+    }
+    fail('send_unconfirmed','선택지 전송을 확인하지 못했어요. 제타 대화창에서 확인해 주세요.');
+   }finally{this.sending=false;}
+  }
   async send({key,text,id}){
    const {input,send}=this.check(key);
    this.checkVisible();

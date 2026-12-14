@@ -27,6 +27,7 @@ root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧
 const gestures=new GestureDemo(root,()=>{},{onAction:prepare});gestures.setLoading();gestures.draft.readOnly=true;
 let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,syncing=null,preparing=false,submitting=false,uncertain=null;
 let readingRevision='',latestReplyId='',sceneModes=null,eyeContact=null;
+let uncertainChoiceTurn=null;
 let connectionPaused=false,awaitingPreferredAvatar=false;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
@@ -42,7 +43,7 @@ const narration=new NarrationSession({present:cue=>{
  if(text){if(feedback.textContent!==text)feedback.textContent=text;feedback.hidden=false;}
  return applied;
 },clear:()=>{expression.clearNarration();feedback.hidden=true;}});
-const novel=new NovelView({onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onRead:frame=>{
+const novel=new NovelView({onChoice:submitReply,onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onRead:frame=>{
  const targetVisible=updateReadingPortrait(frame.beat);
  const target=$('#character').selectedOptions[0]?.textContent||'',story=binding?.context.story||[];
  const participants=[...(binding?.context.avatars||[]).map(a=>a.name),...story.flatMap(b=>[b.actor,b.speaker])].filter(Boolean);
@@ -64,7 +65,7 @@ function updateReadingPortrait(beat,mode=sceneModes?.mode){
  const sent=novel.sentReply;
  if(novel.active&&(mode==='compose'||mode==='reading'&&sent)){
   const player=novel.replyPlayer;
-  const pageId=sent?.id||(novel.choicePage?'reply-choices':'reply');
+  const pageId=sent?.id||(novel.choicePage&&!novel.choiceEditor?'reply-choices':'reply');
   void readingPortrait.select({room:identity(binding),character:player?.url?player:null,pageId});
   return false;
  }
@@ -87,7 +88,11 @@ function update(context){
   if(!preparing&&!submitting)gestures.draft.value=context.draft;
   if(uncertain!==null&&context.draft!==uncertain)uncertain=null;
  }
- $('#send').disabled=connectionPaused||uncertain!==null||preparing||submitting||(novel.active?(!(context.editable||context.directEntry)||!novel.text.trim()):(!pendingId||!context.canSend));
+ const turnId=context.story?.at(-1)?.messageId;
+ if(uncertainChoiceTurn&&turnId&&uncertainChoiceTurn!==turnId)uncertainChoiceTurn=null;
+ const blocked=connectionPaused||uncertain!==null||uncertainChoiceTurn!==null||preparing||submitting;
+ novel.setChoiceControlsDisabled(blocked);
+ $('#send').disabled=blocked||(novel.active?(!(context.editable||context.directEntry)||!novel.text.trim()):(!pendingId||!context.canSend));
 }
 async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>true}={}){
  sceneModes.reset({keepSheets:true});
@@ -157,13 +162,15 @@ function pauseConnection(paused){
 }
 const roomDrafts=new Map();
 function rememberDraft(){
- if(binding&&novel.dirty)roomDrafts.set(identity(binding),{text:novel.text,base:novel.base});
+ if(!binding)return;
+ novel.closeChoices();
+ if(novel.dirty)roomDrafts.set(identity(binding),{text:novel.text,base:novel.base});
 }
 function waitForRoom(message){
  pauseConnection(true);
  $('#connection').textContent=message;
  $('#connect').hidden=false;
- $('#send').disabled=true;
+ if(binding)update(binding.context);
 }
 async function sync(reconnect=false){
  if(reconnect&&syncing)await syncing;
@@ -185,7 +192,7 @@ async function syncRoom(reconnect){
   const avatars=next.context.avatars,select=$('#character');
   if(changed){
    rememberDraft();
-   epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;sceneModes.reset();expression.clear();gestures.setLoading();binding=next;
+   epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;uncertainChoiceTurn=null;sceneModes.reset();expression.clear();gestures.setLoading();binding=next;
    $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
    select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
    selectDefaultAvatar(select,next.context);
@@ -232,7 +239,7 @@ async function syncRoom(reconnect){
 async function prepare({action,mode}){
  if(!binding||connectionPaused||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
  if(mode!=='eye-contact')eyeContact.reset();
- const own=epoch,selection=characterRevision,selected=binding,id=crypto.randomUUID();preparing=true;$('#send').disabled=true;
+ const own=epoch,selection=characterRevision,selected=binding,id=crypto.randomUUID();preparing=true;update(selected.context);
  const changedCharacterMessage='캐릭터가 바뀌어 이전 행동의 준비 결과를 적용하지 않았어요. 원래 제타 입력창을 확인해 주세요.';
  try{
   const name=$('#character').selectedOptions[0]?.textContent;
@@ -259,32 +266,48 @@ async function prepare({action,mode}){
  }
  finally{preparing=false;if(binding)update(binding.context);}
 }
-$('#send').addEventListener('click',async()=>{
- if(!binding||connectionPaused||uncertain!==null||(!novel.active&&!pendingId)||submitting||preparing)return;
+async function submitReply(choice=null){
+ if(!binding||connectionPaused||uncertain!==null||uncertainChoiceTurn!==null||(!novel.active&&!pendingId)||submitting||preparing)return;
  const reading=novel.active,own=epoch,selected=binding,id=reading?crypto.randomUUID():pendingId;
- const text=reading?novel.text:gestures.draft.value;
- submitting=true;$('#send').disabled=true;
+ const text=choice?.text??(reading?novel.text:gestures.draft.value),expected=novel.base;
+ submitting=true;update(selected.context);
  if(reading)novel.input.readOnly=true;
+ if(choice)novel.setChoiceNotice('제타에 선택지를 보내는 중…');
  let sendRequested=false;
  try{
-  if(reading){
-   const staged=await link.bound(selected,{type:'stage',id,text,expected:novel.base});if(own!==epoch)return;
-   binding={...selected,context:staged};novel.accept(staged.draft);novel.sync(staged);novel.waitForReply();
+  if(syncing)await syncing;
+  if(own!==epoch)return;
+  if(connectionPaused){
+   if(choice)novel.setChoiceNotice('제타 대화방 탭으로 돌아온 뒤 다시 시도해 주세요.');
+   return;
+  }
+  let request={type:'send',id,text};
+  if(choice){
+   novel.waitForReply();
+   request={type:'sendChoice',...choice};
+  }else if(reading){
+   const staged=await link.bound(selected,{type:'stage',id,text,expected});if(own!==epoch)return;
+   binding={...selected,context:staged};novel.sync(staged);novel.accept(staged.draft);novel.waitForReply();
   }
   sendRequested=true;
-  const context=await link.bound(selected,{type:'send',id,text});if(own!==epoch)return;
+  const context=await link.bound(selected,request);if(own!==epoch)return;
   pendingId=null;binding={...selected,context};gestures.draft.value=context.draft;novel.accept(context.draft);
   novel.sent(text,id,context.player);novel.sync(context);say(isFixture?'예시 답변이 도착했어요.':'보냈어요. 답변은 제타에서 이어져요.');
  }catch(error){
   if(own!==epoch)return;
   novel.resetReply();novel.render();
-  if(sendRequested&&!['busy','draft_changed','room_changed','inactive_tab','not_prepared'].includes(error.code))uncertain=text;
+  if(sendRequested&&!['busy','choices_changed','draft_changed','room_changed','inactive_tab','not_prepared'].includes(error.code)){
+   if(choice)uncertainChoiceTurn=choice.turnId;
+   else uncertain=text;
+  }
+  if(choice)novel.setChoiceNotice(error.message);
   say(error.message,true);
  }finally{
   if(reading)novel.input.readOnly=false;
   submitting=false;if(binding)update(binding.context);
  }
-});
+}
+$('#send').addEventListener('click',()=>submitReply());
 $('#connect').addEventListener('click',async()=>{
  const button=$('#connect'),label=button.textContent;
  button.disabled=true;button.textContent='연결하는 중…';

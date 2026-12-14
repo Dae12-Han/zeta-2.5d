@@ -78,7 +78,7 @@ function makePanel({initiallyConnected=true}={}) {
  });
  const novel = Object.assign(Object.create(NovelView.prototype), {
   input: {value: ''}, replySpeaker: {}, root: {dataset: {}}, chip: {hidden: true}, timeline: {reset() {}, update() {}},
-  compose() {}, render() {}, renderConflict() {}
+  compose() {}, render() {}, renderConflict() {}, setChoiceControlsDisabled() {}
  });
  Object.defineProperty(novel,'active',{value:true});
  const sceneModes = new SceneModeSession({participants: {}});
@@ -86,7 +86,7 @@ function makePanel({initiallyConnected=true}={}) {
   Option, link, appearance, appearanceKey, novel, sceneModes, isFixture: false,
   identity: binding => binding ? [binding.tabId, binding.url, binding.context.key].join('|') : '',
   $: id => controls.get(id), document: {body: {dataset: {}}},
-  binding: null, pendingId: null, uncertain: null, epoch: 0, characterRevision: 0, portraitEpoch: 0,
+  binding: null, pendingId: null, uncertain: null, uncertainChoiceTurn: null, epoch: 0, characterRevision: 0, portraitEpoch: 0,
   readingRevision: '', latestReplyId: '', syncing: false, preparing: false, submitting: false,
   connectionPaused: false, awaitingPreferredAvatar: false, say() {}, expression: {clear() {}},
   gestures: {setLoading() {}, draft: {}}
@@ -206,6 +206,28 @@ test('connecting a different active room keeps the original draft and its native
  assert.equal(f.env.novel.base, '제타 입력');
  assert.equal(f.env.novel.latest, '원래 제타 입력창에서 수정');
  assert.equal(f.env.novel.dirty, true);
+});
+
+test('changing rooms while editing a choice remembers the original direct draft',async()=>{
+ const f=makePanel(),novel=f.env.novel;
+ await f.env.sync();
+ Object.assign(novel,{
+  choicePage:'last',
+  choiceEditor:{previous:{text:'내가 쓴 초안',base:novel.base}},
+  line:{focus(){}},
+  replyOptions:{replaceChildren(){}},
+  replyChoices:{},replyEditor:{},choicesBack:{},delivery:{},choicesStatus:{}
+ });
+ novel.input.value='고친 선택지';
+ novel.dirty=true;
+
+ f.activate(second);
+ await f.env.sync();
+ assert.equal(novel.text,'다른 방 입력');
+ f.activate(original);
+ await f.env.sync();
+ assert.equal(novel.text,'내가 쓴 초안');
+ assert.equal(novel.dirty,true);
 });
 
 test('initial connection uses the latest reply avatar instead of the last participant first seen', async () => {

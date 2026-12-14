@@ -6,10 +6,11 @@ function resolvePlayer(player,previous){
 }
 
 export class NovelView {
- constructor({onChange,onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
+ constructor({onChange,onChoice=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
   this.base='';this.dirty=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
-  this.onMode=onMode;this.onPrepared=onPrepared;
+  this.onMode=onMode;this.onPrepared=onPrepared;this.onChoice=onChoice;
+  this.choiceNotice='';
   this.root=document.querySelector('#novel');this.input=this.root.querySelector('textarea');
   this.line=this.root.querySelector('[data-line]');this.raf=0;this.pageSize=innerWidth<650?84:170;
   this.next=this.root.querySelector('[data-next]');this.cue=this.root.querySelector('[data-read-cue]');
@@ -25,7 +26,9 @@ export class NovelView {
   this.choicesStatus=this.root.querySelector('[data-choices-status]');
   this.replyEditor=this.root.querySelector('[data-reply-editor]');
   this.directReply=this.root.querySelector('[data-direct-reply]');
-  this.directReply.addEventListener('click',()=>this.pickReply());
+  this.directReply.addEventListener('click',()=>this.editReply());
+  this.choicesBack=this.root.querySelector('[data-choices-back]');
+  this.choicesBack.addEventListener('click',()=>this.returnToChoices());
   this.delivery=delivery;
   const originalSendLabel=send.textContent;
   const deliveryParent=delivery.parentNode,deliveryNext=delivery.nextSibling;
@@ -61,42 +64,90 @@ export class NovelView {
   return Boolean(beat&&beat.kind!=='user'&&!this.hasNext&&!this.waiting&&!this.input.disabled);
  }
  compose(open){return this.onMode?.(open?'compose':'reading')!==false;}
- focusReply(){(this.choicePage?this.replyOptions.firstElementChild||this.directReply:this.input).focus();}
+ focusReply(){(this.choicePage&&!this.choiceEditor?this.replyOptions.firstElementChild?.firstElementChild||this.directReply:this.input).focus();}
+ setChoiceControlsDisabled(disabled){
+  if(this.choicesLocked===disabled)return;
+  this.choicesLocked=disabled;
+  for(const button of this.replyOptions.querySelectorAll('button'))button.disabled=disabled;
+  this.directReply.disabled=disabled;
+ }
+ setChoiceNotice(message){
+  this.choiceNotice=message;
+  this.renderChoiceStatus();
+ }
+ renderChoiceStatus(){
+  const status=this.choiceNotice||(this.choices?.length?'':'제타 선택지를 기다리는 중…');
+  if(this.choicesStatus.textContent!==status)this.choicesStatus.textContent=status;
+  this.choicesStatus.hidden=!status;
+ }
  showChoices(choices){
-  const buttons=choices.map(choice=>{
-   const button=document.createElement('button');button.type='button';
-   button.append(...choice.parts.map(part=>{
+  const rows=choices.map((choice,index)=>{
+   const row=document.createElement('div');row.className='reply-option';
+   const send=document.createElement('button');send.type='button';
+   send.append(...choice.parts.map(part=>{
     if(part.kind!=='narration')return part.text;
     const action=document.createElement('em');action.textContent=part.text;return action;
    }));
-   button.addEventListener('click',()=>{
-    if(this.replyOptions.contains(button))this.pickReply(choice.text);
+   const edit=document.createElement('button');edit.type='button';edit.className='reply-option-edit';
+   edit.textContent='✎';
+   edit.setAttribute('aria-label',(index+1)+'번 선택지 수정');
+   edit.title='선택지 수정';
+   send.disabled=edit.disabled=Boolean(this.choicesLocked);
+   send.addEventListener('click',()=>{
+    if(!this.replyChoices.hidden&&!this.choicesLocked&&this.replyOptions.contains(row)){
+     this.onChoice({text:choice.text,index,turnId:this.timeline.current.messageId});
+    }
    });
-   return button;
+   edit.addEventListener('click',()=>{
+    if(!this.replyChoices.hidden&&!this.choicesLocked&&this.replyOptions.contains(row))this.editReply(choice.text,edit);
+   });
+   row.append(send,edit);
+   return row;
   });
-  this.replyOptions.replaceChildren(...buttons);
-  this.choicesStatus.hidden=choices.length>0;
-  this.replyChoices.hidden=false;
-  this.replyEditor.hidden=true;
-  this.delivery.hidden=true;
+  this.replyOptions.replaceChildren(...rows);
+  this.renderChoiceStatus();
+  this.renderChoiceView();
+ }
+ renderChoiceView(){
+  const list=Boolean(this.choicePage&&!this.choiceEditor);
+  this.replyChoices.hidden=!list;
+  this.replyEditor.hidden=list;
+  this.choicesBack.hidden=!this.choiceEditor;
+  this.delivery.hidden=list;
  }
  closeChoices(){
   if(!this.choicePage)return;
   this.choicePage=null;
+  this.restoreChoiceDraft();
   this.replyOptions.replaceChildren();
-  this.replyChoices.hidden=true;
-  this.replyEditor.hidden=false;
-  this.delivery.hidden=false;
+  this.renderChoiceView();
+  this.setChoiceNotice('');
  }
- pickReply(choice=''){
-  if(!this.choicePage)return;
-  this.closeChoices();
-  const draft=this.text;
-  if(choice&&draft!==choice&&!draft.endsWith('\n'+choice)){
-   this.input.value=draft?(draft.endsWith('\n')?draft:draft+'\n')+choice:choice;
+ restoreChoiceDraft(){
+  const previous=this.choiceEditor?.previous;
+  this.choiceEditor=null;
+  if(previous)this.restoreDraft(previous);
+ }
+ editReply(choice,trigger=this.directReply){
+  if(!this.choicePage||this.replyChoices.hidden||this.choicesLocked)return;
+  this.choiceEditor={trigger,key:this.choiceKey,previous:choice===undefined?null:{text:this.text,base:this.base}};
+  if(choice!==undefined){
+   this.input.value=choice;
    this.markDraftEdited();
   }
+  this.renderChoiceView();
   this.render();this.focusReply();this.onChange();
+ }
+ returnToChoices(){
+  if(!this.choiceEditor||this.input.readOnly)return;
+  const {trigger,key}=this.choiceEditor;
+  this.restoreChoiceDraft();
+  if(key!==this.choiceKey)this.showChoices(this.choices);
+  else this.renderChoiceView();
+  this.render();
+  if(trigger===this.directReply||this.replyOptions.contains(trigger))trigger.focus();
+  else this.focusReply();
+  this.onChange();
  }
  markDraftEdited(){
   if(this.text===this.latest){this.accept(this.latest);return;}
@@ -133,7 +184,7 @@ export class NovelView {
     this.closeChoices();this.compose(false);this.line.focus();
    }else if(!this.directEntry){
     this.closeChoices();this.focusReply();
-   }else if(this.choiceKey!==choiceKey){
+   }else if(!this.choiceEditor&&this.choiceKey!==choiceKey){
     const focusWasOnChoice=this.replyOptions.contains(document.activeElement);
     this.showChoices(choices);
     if(focusWasOnChoice)this.focusReply();
