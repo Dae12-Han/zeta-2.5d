@@ -78,8 +78,14 @@
    <div class="scene-actions"><button type="button" data-eye-open aria-expanded="false" hidden disabled>눈맞춤에 답하기</button><button type="button" data-distance-open aria-expanded="false" disabled>거리로 답하기</button><button type="button" id="scene-touch" aria-expanded="false">너에게 닿기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
   </div>
   <div class="compose-sheet"><div class="compose-title"><h2 data-reply-speaker>나</h2><button id="compose-close" type="button">읽기로 돌아가기</button></div>
-   <label class="novel-compose"><span class="sr-only">답장 입력</span><textarea rows="3" placeholder="내 대사를 입력해 주세요."></textarea></label>
-   <p data-conflict hidden>원래 입력창도 수정됐어요. 내 문장을 먼저 복사해 주세요. <button type="button" data-refresh-draft>최신 입력으로 교체</button></p>
+   <section class="reply-choices" data-reply-choices aria-label="답장 선택지" hidden>
+    <div class="reply-options" data-reply-options></div>
+    <button type="button" data-direct-reply>직접 입력</button>
+   </section>
+   <div data-reply-editor>
+    <label class="novel-compose"><span class="sr-only">답장 입력</span><textarea rows="3" placeholder="내 대사를 입력해 주세요."></textarea></label>
+    <p data-conflict hidden>원래 입력창도 수정됐어요. 내 문장을 먼저 복사해 주세요. <button type="button" data-refresh-draft>최신 입력으로 교체</button></p>
+   </div>
   </div>
  </article>
  <section class="distance-sheet" data-distance-sheet hidden aria-label="거리로 답하기">
