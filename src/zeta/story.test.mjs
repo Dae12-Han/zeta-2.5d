@@ -46,21 +46,70 @@ test('the divider and only a real Zeta intro image identify a room opening and b
  const log={scrollTop:0,querySelector:()=>null,
   querySelectorAll:selector=>selector.includes('intro-info')?introActions:selector.startsWith('button')?images:rows};
  const doc={querySelector:()=>log};
- assert.deepEqual(readRoomOpening(doc),{atStart:true,backdrop:image});
+ assert.deepEqual(readRoomOpening(doc),{atStart:true,backdrop:image,introKeys:['intro-info','message-intro']});
  log.scrollTop=-30;
- assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image});
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image,introKeys:['intro-info','message-intro']});
  log.scrollTop=0;
  rows.push(row('message-reply'));
- assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image});
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image,introKeys:['intro-info','message-intro']});
  images.pop();
- assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:null});
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:null,introKeys:['intro-info','message-intro']});
  introActions.push({textContent:'첫 장면 없이 시작',getClientRects:()=>[{}]});
  assert.equal(readRoomOpening(doc).atStart,false);
  rows.splice(-2);
  assert.equal(readRoomOpening(doc).atStart,true);
- log.querySelector=()=>({}); // An outgoing or streaming row is present.
+ log.querySelector=()=>({}); // A streaming response is present.
  assert.equal(readRoomOpening(doc).atStart,false);
 });
+test('a scripted player line before the divider does not skip the first scene or count as a sent reply',()=>{
+ const intro=fixtureMessage('message-intro-0',['오늘도 평화로운 아침..이었다']);
+ intro.querySelectorAll()[0].parentElement.querySelector=()=>null;
+ const messages=[intro,
+  fixtureMessage('message-intro-1',['오늘도 나오겠지?']),
+  fixtureMessage('message-intro-2',['저.. 현월도련, 다 들리옵니다'],true),
+  fixtureMessage('message-intro-3',['!!!!!!!']),
+  fixtureMessage('message-intro-4',['받아 그냥!!'])];
+ const divider={getAttribute:()=> 'player-character-divider'};
+ const rows=[...messages,divider];
+ const log={scrollTop:0,querySelector:selector=>selector.includes('.bg-bubble-user')?{}:null,
+  querySelectorAll:selector=>{
+   if(selector==='[data-index][data-key]')return rows;
+   return selector.startsWith('[data-key^="message-"]')?messages:[];
+  }};
+ const doc={querySelector:()=>log};
+ const opening=readRoomOpening(doc);
+ assert.equal(opening.atStart,true);
+
+ const view=Object.assign(Object.create(NovelView.prototype),{
+  timeline:new Timeline(),input:{},replySpeaker:{},root:{dataset:{}},chip:{},
+  accept(){},compose(){},renderConflict(){},render(){}
+ });
+ Object.defineProperty(view,'active',{value:true});
+ const sync=reset=>view.sync({...readRoomOpening(doc),story:readStory(doc,readRoomOpening(doc)),
+  messageOrder:readMessageOrder(doc),draft:'',editable:true},reset,{mode:'reading'});
+ sync(true);
+ assert.equal(view.timeline.current.text,'오늘도 평화로운 아침..이었다');
+ assert.equal(view.timeline.current.kind,'narration');
+ assert.deepEqual(view.timeline.beats.map(beat=>beat.text),[
+  '오늘도 평화로운 아침..이었다','오늘도 나오겠지?','저.. 현월도련, 다 들리옵니다','!!!!!!!','받아 그냥!!'
+ ]);
+ assert.equal(view.timeline.beats[2].kind,'user');
+ assert.equal(view.timeline.beats[2].intro,true);
+ view.timeline.step(2);
+ sync(false);
+ assert.equal(view.timeline.current.text,'저.. 현월도련, 다 들리옵니다');
+ assert.equal(view.sentReply,null);
+
+ view.timeline.step(2);
+ const firstNew=fixtureMessage('message-first-live',['첫 답변이 도착했다.']);
+ rows.push(firstNew);
+ messages.push(firstNew);
+ assert.equal(readRoomOpening(doc).atStart,false);
+ sync(false);
+ assert.equal(view.timeline.current.text,'첫 답변이 도착했다.');
+ assert.equal(view.sentReply,null);
+});
+
 test('a shared virtual row preserves each speaker and leaves an unowned narration unattributed',()=>{
  const makeRow=name=>{
   const img=name?{getAttribute:key=>key==='alt'?name:''}:null;

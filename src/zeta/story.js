@@ -23,24 +23,27 @@
  function readMessageOrder(doc){return messageRows(doc).map(messageKey);}
  function readRoomOpening(doc){
   const log=doc.querySelector('[aria-label="Chat messages"]');
-  if(!log)return {atStart:false,backdrop:null};
+  if(!log)return {atStart:false,backdrop:null,introKeys:[]};
   const rows=[...log.querySelectorAll('[data-index][data-key]')];
-  const divider=rows.find(row=>messageKey(row)==='player-character-divider');
+  const divider=rows.findIndex(row=>messageKey(row)==='player-character-divider');
   // A long opening image can keep the divider unmounted. Zeta's intro action
   // still identifies a new chat while the first message area is visible.
   const introAction=[...log.querySelectorAll('[data-key="intro-info"] button:not([disabled])')].some(button=>
    button.textContent?.trim()==='첫 장면 없이 시작'&&button.getClientRects().length>0);
-  const opening=divider ? divider===rows.at(-1)&&(introAction||Math.abs(log.scrollTop)<2) : introAction;
-  const atStart=opening&&!log.querySelector('.bg-bubble-user, [data-key^="local-reply-"]');
+  const opening=divider>=0?divider===rows.length-1&&(introAction||Math.abs(log.scrollTop)<2):introAction;
+  // Scripted dialogue before the divider can include the player's own bubble.
+  const atStart=opening&&!log.querySelector('[data-key^="local-reply-"]');
+  const introRows=divider>=0?rows.slice(0,divider):atStart?rows:[];
+  const introKeys=introRows.map(messageKey);
   for(const img of log.querySelectorAll('button[aria-label="View image"] img')){
    try{
     const url=new URL(img.getAttribute('src'));
     if(url.origin==='https://image.zeta-ai.io'&&!url.username&&!url.password&&url.pathname.startsWith('/plot-intro-image/')){
-     return {atStart,backdrop:url.href};
+     return {atStart,backdrop:url.href,introKeys};
     }
    }catch{}
   }
-  return {atStart,backdrop:null};
+  return {atStart,backdrop:null,introKeys};
  }
  function chatAvatar(chat,message){
   // A virtual row can wrap several speakers. Look for the avatar beside this bubble.
@@ -60,10 +63,12 @@
   }
   return null;
  }
- function readStory(doc){
-  const messages=messageRows(doc).slice(-3).reverse(),groups=[];
+ function readStory(doc,{atStart=false,introKeys=[]}={}){
+  const rows=messageRows(doc),intro=new Set(introKeys),groups=[];
+  const messages=atStart?rows:rows.slice(-3).reverse();
   let budget=MAX_STORY_TEXT,remaining=MAX_STORY_BEATS;
   for(const message of messages){
+   if(budget<=0||remaining<=0)break;
    const messageId=messageKey(message);
    const beats=[];
    const chats=[...message.querySelectorAll('.chat')];
@@ -77,6 +82,7 @@
       const text=run.text.trim();if(!text||budget<=0||remaining<=0)continue;
       const kind=user?'user':name?run.kind:'narration';
       const beat={id:`${messageId}:${chatIndex}:${index++}`,messageId,kind,speaker:kind==='narration'?'':name,actor:user?'':name,text:text.slice(0,budget),avatar};
+      if(intro.has(messageId))beat.intro=true;
       if(user&&run.kind==='narration')beat.isAction=true;
       if(user&&index===1){
        const parts=replyParts(chat);
@@ -90,7 +96,8 @@
    });
    groups.push(beats);
   }
-  return groups.reverse().flat();
+  if(!atStart)groups.reverse();
+  return groups.flat();
  }
  function replyParts(chat){
   const paragraphs=[...chat.childNodes].filter(node=>node.nodeType===1||node.textContent?.trim());

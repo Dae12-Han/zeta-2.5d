@@ -2,10 +2,11 @@
 export class Timeline {
  constructor(){this.reset();}
  reset(){this.beats=[];this.index=0;}
- update(beats){
+ update(beats,{fromBeginning=false}={}){
   const previous=this.current?.id;this.beats=Array.isArray(beats)?beats:[];
   const found=this.beats.findIndex(b=>b.id===previous);
   if(found>=0)this.index=found;
+  else if(fromBeginning)this.index=0;
   else{const latest=[...this.beats].reverse().find(b=>b.kind!=='user')?.messageId||this.beats.at(-1)?.messageId;this.index=Math.max(0,this.beats.findIndex(b=>b.messageId===latest));}
   return this.current;
  }
