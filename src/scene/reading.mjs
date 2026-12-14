@@ -17,6 +17,16 @@ export class Timeline {
  }
  step(delta){this.index=Math.max(0,Math.min(this.beats.length-1,this.index+delta));return this.current;}
  get current(){return this.beats[this.index]||null;}
+ get position(){
+  const beat=this.current;
+  return beat?{sourceId:beat.sourceId||beat.id,offset:beat.sourceOffset||0}:null;
+ }
+ resume(position){
+  if(!position)return;
+  const found=this.beats.findLastIndex(beat=>
+   (beat.sourceId||beat.id)===position.sourceId&&(beat.sourceOffset||0)<=position.offset);
+  if(found>=0)this.index=found;
+ }
 }
 export class TextReveal {
  constructor(speed=38){this.speed=speed;this.id=null;this.text='';this.visible=0;this.started=0;this.offset=0;}

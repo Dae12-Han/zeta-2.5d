@@ -7,7 +7,11 @@
 <header>
  <div class="brand"><h1>너와, <i>다음 장면</i></h1><span class="scene-edition">우리 이야기, 이번엔 조금 더 가까이</span><button id="novel-mode" type="button" aria-pressed="false">장면 모드</button></div>
  <p id="connection" role="status">제타 대화방에 연결하는 중…</p>
- <button id="scene-settings" type="button" aria-expanded="false">장면 설정</button>
+ <div class="scene-header-actions">
+  <button id="scene-fullscreen" type="button" hidden><span aria-hidden="true">⛶</span> 전체 화면</button>
+  <button id="scene-settings" type="button" aria-expanded="false">장면 설정</button>
+ </div>
+ <p class="scene-display-note" data-scene-display-note role="status" hidden></p>
 </header>
 <section class="portrait-settings" aria-label="장면 설정">
  <strong>장면에 함께할 캐릭터</strong><label class="character">캐릭터 <select id="character" aria-label="터치할 캐릭터"></select></label>
@@ -80,7 +84,7 @@
     <button type="button" data-opening-write>직접 입력</button>
     <p data-opening-note role="status"></p>
    </div>
-   <div class="scene-actions" data-scene-actions><button type="button" data-eye-open aria-expanded="false" hidden disabled>눈맞춤에 답하기</button><button type="button" id="scene-touch" aria-expanded="false">너에게 닿기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
+   <div class="scene-actions" data-scene-actions><button type="button" data-eye-open aria-expanded="false" hidden disabled>눈맞춤에 답하기</button><button type="button" id="scene-touch" aria-controls="touch-sheet" aria-expanded="false">너에게 닿기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
   </div>
   <div class="compose-sheet"><div class="compose-title"><h2 data-reply-speaker>나</h2><button id="compose-close" type="button">읽기로 돌아가기</button></div>
    <section class="reply-choices" data-reply-choices aria-label="답장 선택지" hidden>

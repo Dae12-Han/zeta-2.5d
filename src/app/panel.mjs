@@ -30,7 +30,7 @@ let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,sync
 let readingRevision='',latestReplyId='',sceneModes=null,eyeContact=null;
 let uncertainChoiceTurn=null;
 let connectionPaused=false,awaitingPreferredAvatar=false;
-const portrait=new PortraitView(root.querySelector('.gr-stage'));
+const portrait=new PortraitView(root.querySelector('.gr-stage'),{touchSheet:root.querySelector('.touch-sheet')});
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
 const appearanceStore=createAppearanceStore();
 const backdropCanvas=$('[data-room-backdrop]');
@@ -68,7 +68,7 @@ const novel=new NovelView({onChoice:submitReply,onStart:startOpening,onMode:mode
  narration.read({...frame,active:frame.active&&targetVisible&&$('#narration-enabled').checked,roomKey:identity(binding),target,participants});
  eyeContact.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
 }});
-({session:sceneModes,eyeContact}=mountSceneModes({root:$('#novel'),novel,gestures,expression,portrait,prepare,onModeChange:mode=>updateReadingPortrait(novel.timeline.current,mode)}));
+({session:sceneModes,eyeContact}=mountSceneModes({root:$('#novel'),novel,gestures,expression,portrait,prepare,onModeChange:mode=>{updateReadingPortrait(novel.timeline.current,mode);portrait.layout();}}));
 const identity=b=>b?`${b.tabId}|${b.url}|${b.context.key}`:'';
 async function loadReadingPortrait(character){
  let saved;
@@ -370,6 +370,80 @@ $('#use-silver').addEventListener('click',()=>void appearance.apply({kind:'sampl
 $('#apply-expressions').addEventListener('click',()=>{
  void appearance.apply({kind:'files',base:$('#expression-base').files[0],joy:$('#expression-joy').files[0]||null});
 });
-document.body.dataset.scene=String(new URLSearchParams(location.search).has('scene'));
-if(new URLSearchParams(location.search).has('novel')||!isFixture)$('#novel-mode').click();
-await sync();setInterval(()=>void sync(),1200);
+const sceneParams=new URLSearchParams(location.search);
+const isOverlay=sceneParams.has('scene');
+const fullscreenButton=$('#scene-fullscreen'),displayNote=$('[data-scene-display-note]');
+let awaitingSceneReturn=false,returning=false;
+function sceneSnapshot(){
+ return {
+  position:novel.timeline.position,
+  draft:novel.dirty?{text:novel.text,base:novel.base}:null,
+  mode:sceneModes.mode
+ };
+}
+async function restoreScene(type){
+ if(!binding||connectionPaused)return false;
+ const selected=binding;
+ const state=await link.bound(selected,{type});
+ if(!state||identity(binding)!==identity(selected)||connectionPaused)return false;
+ novel.timeline.resume(state.position);
+ if(state.draft)novel.restoreDraft(state.draft,{draftKnown:selected.context.draftKnown!==false});
+ if(['compose','touch'].includes(state.mode))sceneModes.enter(state.mode);
+ novel.render();
+ update(selected.context);
+ return true;
+}
+function showDisplayNote(text=''){
+ displayNote.textContent=text;
+ displayNote.hidden=!text;
+}
+fullscreenButton.hidden=isOverlay||isFixture;
+fullscreenButton.addEventListener('click',async()=>{
+ if(!binding||connectionPaused){showDisplayNote('제타 대화방을 먼저 연결해 주세요.');return;}
+ if(preparing||submitting||uncertain!==null||uncertainChoiceTurn!==null){
+  showDisplayNote('답장 처리가 끝난 뒤 전체 화면을 열어 주세요.');return;
+ }
+ fullscreenButton.disabled=true;
+ showDisplayNote();
+ try{
+  if(syncing)await syncing;
+  const selected=binding;
+  if(!selected||connectionPaused){showDisplayNote('현재 제타 대화방을 다시 확인해 주세요.');return;}
+  await link.bound(selected,{type:'open-scene',url:selected.url,state:sceneSnapshot()});
+  awaitingSceneReturn=true;
+  if(api.sidePanel?.close){
+   try{
+    const tab=await api.tabs.get(selected.tabId);
+    await link.checkActive(selected);
+    await api.sidePanel.close({windowId:tab.windowId});
+    return;
+   }catch{}
+  }
+  showDisplayNote('제타 탭에 장면을 열었어요. 사이드패널을 닫으면 화면이 더 넓어져요.');
+ }catch(error){showDisplayNote(error.message);}
+ finally{fullscreenButton.disabled=false;}
+});
+document.body.dataset.scene=String(isOverlay);
+if(sceneParams.has('novel')||!isFixture)$('#novel-mode').click();
+const transferredOverlay=isOverlay&&sceneParams.has('handoff');
+if(transferredOverlay){
+ window.addEventListener('message',async event=>{
+  if(event.source!==parent||!['https://zeta-ai.io',location.origin].includes(event.origin)||event.data?.channel!=='zeta-touch-v1'||
+     event.data.type!=='scene-close'||!binding||returning)return;
+  returning=true;
+  try{await link.bound(binding,{type:'scene-return',state:sceneSnapshot()});}
+  catch(error){showDisplayNote(error.message);}
+  finally{returning=false;}
+ });
+}
+await sync();
+if(!isFixture){
+ try{if(transferredOverlay)await restoreScene('scene-handoff');else if(!isOverlay)await restoreScene('scene-resume');}
+ catch(error){if(transferredOverlay)showDisplayNote(error.message);}
+}
+setInterval(async()=>{
+ await sync();
+ if(awaitingSceneReturn&&!preparing&&!submitting){
+  try{if(await restoreScene('scene-resume'))awaitingSceneReturn=false;}catch{}
+ }
+},1200);

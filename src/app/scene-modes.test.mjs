@@ -164,6 +164,33 @@ test('real scene assembly switches eye, touch, settings and compose with matchin
  f.emit('#compose-close');assert.equal(f.session.mode,'reading');assert.equal(f.doc.body.dataset.composing,'false');
  f.emit('#scene-touch');f.emit('#scene-touch');assert.equal(f.doc.body.dataset.touchOpen,'false');
 });
+test('exiting the touch sheet restores focus and keeps the draft and page',t=>{
+ const f=harness(t);
+ const story=[
+  {id:'scene-one',messageId:'scene',kind:'narration',text:'첫 장면'},
+  {id:'scene-two',messageId:'scene',kind:'narration',text:'다음 장면'}
+ ];
+ f.novel.sync({story,draft:'작성 중인 대사',editable:true,maxLength:5000},true,{mode:'reading'});
+ f.emit('[data-next]');
+ assert.equal(f.novel.timeline.current.id,'scene-two');
+
+ f.emit('#scene-touch');
+ assert.equal(f.doc.focused,f.get('[data-touch-close]'));
+ f.emit('[data-touch-close]');
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.doc.focused,f.get('#scene-touch'));
+
+ f.emit('#scene-touch');
+ const escape=new Event('keydown',{cancelable:true});
+ Object.assign(escape,{key:'Escape'});
+ f.doc.dispatchEvent(escape);
+ assert.equal(escape.defaultPrevented,true);
+ assert.equal(f.doc.body.dataset.touchOpen,'false');
+ assert.equal(f.doc.focused,f.get('#scene-touch'));
+ assert.equal(f.novel.timeline.current.id,'scene-two');
+ assert.equal(f.novel.text,'작성 중인 대사');
+});
+
 test('novel action chip and successful send use the same transition owner without discarding text',t=>{
  const f=harness(t);f.novel.input.value='내가 쓴 대사';f.emit('#scene-touch');
  f.novel.prepared('*볼을 받쳐 준다.*');assert.equal(f.doc.body.dataset.touchOpen,'false');assert.equal(f.novel.chip.hidden,false);
