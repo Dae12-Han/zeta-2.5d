@@ -91,7 +91,7 @@ function update(context){
  const turnId=context.story?.at(-1)?.messageId;
  if(uncertainChoiceTurn&&turnId&&uncertainChoiceTurn!==turnId)uncertainChoiceTurn=null;
  const blocked=connectionPaused||uncertain!==null||uncertainChoiceTurn!==null||preparing||submitting;
- novel.setChoiceControlsDisabled(blocked);
+ novel.setChoiceControlsDisabled(blocked||!context.directEntry);
  $('#send').disabled=blocked||(novel.active?(!(context.editable||context.directEntry)||!novel.text.trim()):(!pendingId||!context.canSend));
 }
 async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>true}={}){
@@ -216,10 +216,10 @@ async function syncRoom(reconnect){
   }
   readingRevision=JSON.stringify((next.context.story||[]).map(b=>[b.id,b.kind,b.actor,b.speaker,b.text]));
   latestReplyId=[...(next.context.story||[])].reverse().find(b=>b.kind!=='user')?.messageId||'';
-  novel.sync(next.context,changed);
+  if(novel.sync(next.context,changed,{mode:sceneModes.mode}))pendingId=null;
   const savedDraft=roomDrafts.get(room);
   if(savedDraft){
-   novel.restoreDraft(savedDraft);
+   novel.restoreDraft(savedDraft,{draftKnown:next.context.draftKnown!==false});
    roomDrafts.delete(room);
   }
   connect.hidden=true;
@@ -263,8 +263,8 @@ async function prepare({action,mode}){
  }catch(error){
   if(own!==epoch)return false;
   // The native UI may have applied the draft before the transport failed.
-  if(error.code==='no_connection'&&selection===characterRevision&&draftAtRequest!==null&&novel.text!==draftAtRequest)
-   novel.keepDraftUntilSync();
+  if(error.code==='no_connection'&&selection===characterRevision&&draftAtRequest!==null)
+   novel.keepDraftUntilSync(novel.text!==draftAtRequest);
   pendingId=null;say(selection!==characterRevision?changedCharacterMessage:error.message,true);return false;
  }
  finally{preparing=false;if(binding)update(binding.context);}

@@ -130,6 +130,29 @@ test('a timeout leaves no draft conflict if the next known native draft matches 
   f.poll({draft:'제타에서 새로 쓴 대사'});
   assert.equal(f.novel.text,'제타에서 새로 쓴 대사');
 });
+test('the first edit after a timeout stays authoritative until the native draft is known',async()=>{
+  const f=harness(true,''),pending=f.start();
+  f.fail(Object.assign(new Error('준비 응답 시간 초과'),{code:'no_connection'}));
+  assert.equal(await pending,false);
+
+  f.edit('잠시 입력한 문장');
+  f.edit('');
+  f.poll();
+
+  assert.equal(f.novel.text,'');
+  assert.equal(f.conflict.hidden,false);
+  assert.deepEqual(f.calls.map(request=>request.type),['stage']);
+});
+test('the next native draft is adopted if the scene stays unedited through a timeout',async()=>{
+  const f=harness(),pending=f.start();
+  f.fail(Object.assign(new Error('준비 응답 시간 초과'),{code:'no_connection'}));
+  assert.equal(await pending,false);
+
+  f.poll();
+
+  assert.equal(f.novel.text,f.nativeDraft());
+  assert.equal(f.conflict.hidden,true);
+});
 test('character changes reject late preparation, including an A to B to A selection round trip',async()=>{
   for(const changes of [['봄'],['봄','하루']]) {
     const f=harness(),pending=f.start();for(const name of changes)f.select(name);
