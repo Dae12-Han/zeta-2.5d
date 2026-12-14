@@ -8,6 +8,7 @@ if(output===path.resolve(root,'dist/extension'))await rm(output,{recursive:true,
 const files=[
   "src/app/background.js",
   "src/app/scene-modes.mjs",
+  "src/app/appearance-backup.mjs",
   "src/scene/overlay.js",
   "src/scene/reading.mjs",
   "src/scene/narration.mjs",
@@ -25,6 +26,7 @@ const files=[
   "src/character/expression-pack.mjs",
   "src/character/appearance-session.mjs",
   "src/character/appearance-store.mjs",
+  "src/character/appearance-backup.mjs",
   "src/character/image-safety.mjs",
   "src/character/image-loader.mjs",
   "src/touch/expression-touch.mjs",
@@ -77,7 +79,10 @@ for(const asset of assets){
 }
 await mkdir(output,{recursive:true});
 for(const relative of files){await mkdir(path.dirname(path.join(output,relative)),{recursive:true});await copyFile(path.join(root,relative),path.join(output,relative));}
-await copyFile(path.join(root,'extension/manifest.json'),path.join(output,'manifest.json'));
+const manifest=JSON.parse(await readFile(path.join(root,'extension/manifest.json'),'utf8'));
+// One-time migration: rebuild in the SAME pre-key installation folder, export, then use the normal build.
+if(process.argv.includes('--legacy-id'))delete manifest.key;
+await writeFile(path.join(output,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 const usage=await readFile(path.join(root,"docs/INSTALLATION.md"),'utf8');
 await writeFile(path.join(output,'README.md'),usage.replace(/\]\(\.\.\//g,']('));
 console.log('로컬 확장 폴더: '+output);

@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash,createPublicKey} from 'node:crypto';
+test('unpacked updates use a fixed public key and retain the extension storage origin',async()=>{
+ const manifest=JSON.parse(await readFile(new URL('./manifest.json',import.meta.url)));
+ const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url)));assert.equal(manifest.version,pkg.version);
+ const bytes=Buffer.from(manifest.key,'base64');
+ assert.equal(createPublicKey({key:bytes,format:'der',type:'spki'}).asymmetricKeyType,'rsa');
+ const id=[...createHash('sha256').update(bytes).digest('hex').slice(0,32)].map(c=>String.fromCharCode(97+parseInt(c,16))).join('');
+ assert.equal(id,'pkifhdilgnbhmbbinobfhkhibcaojkel');
+ assert.deepEqual(manifest.permissions,['sidePanel','activeTab']);
+});

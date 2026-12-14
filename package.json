@@ -1,6 +1,6 @@
 {
   "name": "zeta-miyeonsi",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "제타 웹 대화를 인터랙티브 비주얼 노벨로 펼치는 크롬 확장",
   "engines": {
@@ -10,6 +10,7 @@
     "assets": "node scripts/prepare-assets.mjs",
     "assets:verify": "node scripts/prepare-assets.mjs --verify",
     "build": "node scripts/build.mjs dist/extension",
+    "build:legacy": "node scripts/build.mjs dist/extension --legacy-id",
     "build:pages": "node scripts/build-pages.mjs",
     "test": "node scripts/test.mjs",
     "demo": "python3 -m http.server 8799 --bind 127.0.0.1",
