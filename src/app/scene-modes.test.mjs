@@ -31,19 +31,25 @@ function harness(t,prepare=async()=>true){
  t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
  let mounted,touchCancelled=0,expressionCancelled=0;
  const novel=new NovelView({onChange:()=>{},onSpeaker:()=>{},onMode:mode=>mounted.session.enter(mode),onPrepared:()=>mounted.session.complete('touch')});
- const portrait={distance:0,look:0,setDistance(value){this.distance=value;},setLook(value){this.look=value;}};
+ const portrait={look:0,setLook(value){this.look=value;}};
  mounted=mountSceneModes({root,novel,portrait,prepare,gestures:{cancel(){touchCancelled++;}},expression:{cancel(){expressionCancelled++;}}});
  const source={id:'beat',messageId:'reply',kind:'narration',actor:'하루',text:'그는 당신과 눈을 맞췄다.'};
- const read=(change={})=>{const frame={roomKey:'room',target:'하루',beat:source,source,visibleText:source.text,revision:'v1',latestId:'reply',ready:true,active:true,...change};mounted.interaction.read(frame);mounted.eyeContact.read(frame);};
+ const read=(change={})=>{const frame={roomKey:'room',target:'하루',beat:source,source,visibleText:source.text,revision:'v1',latestId:'reply',ready:true,active:true,...change};mounted.eyeContact.read(frame);};
  read();
  const emit=(selector,type='click',props={})=>{const event=new Event(type,{cancelable:true});Object.assign(event,props);get(selector).dispatchEvent(event);return event;};
  return {...mounted,novel,doc,get,emit,read,portrait,cancelled:()=>[touchCancelled,expressionCancelled]};
 }
-test('real scene assembly switches eye, distance, touch, settings and compose with matching ARIA and focus',t=>{
+test('the scene no longer exposes or opens the retired distance reply mode',t=>{
+ const panel=readFileSync(new URL('../scene/panel.html',import.meta.url),'utf8');
+ assert.doesNotMatch(panel,/data-distance-|거리로 답하기/);
+ const f=harness(t);
+ assert.equal(f.session.enter('distance'),false);
+ assert.equal(f.session.mode,'reading');
+});
+test('real scene assembly switches eye, touch, settings and compose with matching ARIA and focus',t=>{
  const f=harness(t);
  f.emit('[data-eye-open]');f.eyeContact.move(1);assert.equal(f.portrait.look,1);
- f.emit('[data-distance-open]');assert.equal(f.eyeContact.state.phase,'idle');assert.equal(f.portrait.look,0);assert.equal(f.interaction.state.phase,'preview');
- f.interaction.move(1);f.emit('#scene-touch');assert.equal(f.interaction.state.phase,'idle');assert.equal(f.portrait.distance,0);
+ f.emit('#scene-touch');assert.equal(f.eyeContact.state.phase,'idle');assert.equal(f.portrait.look,0);
  assert.equal(f.doc.body.dataset.touchOpen,'true');assert.equal(f.get('#scene-touch').attrs['aria-expanded'],'true');
  f.emit('#scene-settings');assert.equal(f.doc.body.dataset.touchOpen,'false');assert.equal(f.doc.body.dataset.settingsOpen,'true');
  f.emit('#compose-open');assert.equal(f.doc.body.dataset.settingsOpen,'false');assert.equal(f.doc.body.dataset.composing,'true');assert.equal(f.doc.focused,f.novel.input);
@@ -129,16 +135,14 @@ test('entering the reply while native suggestions are loading still offers them 
  f.emit('[data-direct-reply]');f.novel.sync(context);f.novel.sync({...context,choices:[choice]});
  assert.equal(sheet.hidden,true);assert.equal(f.doc.focused,f.novel.input);
 });
-test('preparing either preview rejects all UI switches and touch input before cancelling or changing focus',async t=>{
- for(const name of ['interaction','eyeContact'])await t.test(name,async t=>{
-  let resolve;const f=harness(t,()=>new Promise(done=>{resolve=done;}));
-  f.emit(name==='interaction'?'[data-distance-open]':'[data-eye-open]');f[name].move(1);
-  const pending=f[name].confirm(),before=f.cancelled(),focused=f.doc.focused,mode=f.session.mode;
-  for(const selector of ['#scene-touch','#scene-settings','#compose-open','[data-distance-open]','[data-eye-open]'])f.emit(selector);
-  const input=f.emit('#touch-mount','pointerdown');assert.equal(input.defaultPrevented,true);
-  assert.equal(f[name].state.phase,'preparing');assert.equal(f.session.mode,mode);assert.equal(f.doc.focused,focused);assert.deepEqual(f.cancelled(),before);
-  resolve(true);assert.equal(await pending,true);assert.equal(f[name].state.phase,'idle');assert.equal(f.session.mode,'reading');
- });
+test('preparing eye contact rejects UI switches and touch input before cancelling or changing focus',async t=>{
+ let resolve;const f=harness(t,()=>new Promise(done=>{resolve=done;}));
+ f.emit('[data-eye-open]');f.eyeContact.move(1);
+ const pending=f.eyeContact.confirm(),before=f.cancelled(),focused=f.doc.focused,mode=f.session.mode;
+ for(const selector of ['#scene-touch','#scene-settings','#compose-open','[data-eye-open]'])f.emit(selector);
+ const input=f.emit('#touch-mount','pointerdown');assert.equal(input.defaultPrevented,true);
+ assert.equal(f.eyeContact.state.phase,'preparing');assert.equal(f.session.mode,mode);assert.equal(f.doc.focused,focused);assert.deepEqual(f.cancelled(),before);
+ resolve(true);assert.equal(await pending,true);assert.equal(f.eyeContact.state.phase,'idle');assert.equal(f.session.mode,'reading');
 });
 test('preview cancellation on blur, hidden document and touch never prepares an action or closes a draft',t=>{
  const actions=[],f=harness(t,value=>{actions.push(value);return true;});
@@ -152,13 +156,12 @@ test('preview cancellation on blur, hidden document and touch never prepares an 
  f.emit('#compose-open');f.novel.input.value='보존할 대사';window.dispatchEvent(new Event('blur'));
  assert.equal(f.doc.body.dataset.composing,'true');assert.equal(f.novel.input.value,'보존할 대사');assert.deepEqual(actions,[]);
 });
-test('pointer cancellation retains each preview semantics: distance recenters, eye closes',t=>{
- const f=harness(t);
- for(const [launch,surface,session]of [['[data-distance-open]','[data-distance-pad]','interaction'],['[data-eye-open]','[data-eye-surface]','eyeContact']]){
-  f.emit(launch);f.emit(surface,'pointerdown',{button:0,pointerId:7,clientX:0,clientY:0});f[session].move(1);f.emit(surface,'pointercancel',{pointerId:7});
-  assert.equal(f[session].state.offset,0);assert.equal(f.get(surface).capture,null);
-  assert.equal(f[session].state.phase,session==='interaction'?'preview':'idle');
- }
+test('pointer cancellation closes eye contact and releases the pointer',t=>{
+ const f=harness(t),surface='[data-eye-surface]';
+ f.emit('[data-eye-open]');f.emit(surface,'pointerdown',{button:0,pointerId:7,clientX:0});
+ f.eyeContact.move(1);f.emit(surface,'pointercancel',{pointerId:7});
+ assert.equal(f.eyeContact.state.offset,0);assert.equal(f.get(surface).capture,null);
+ assert.equal(f.eyeContact.state.phase,'idle');
 });
 test('forced context reset invalidates pending preparation while appearance reset keeps its settings sheet',async t=>{
  let resolve;const f=harness(t,()=>new Promise(done=>{resolve=done;}));
@@ -169,10 +172,10 @@ test('forced context reset invalidates pending preparation while appearance rese
  f.session.reset();assert.equal(f.doc.body.dataset.settingsOpen,'false');assert.equal(f.portrait.look,0);
 });
 test('failed preparation remains recoverable, cancellation is explicit and unavailable launch has no side effects',async t=>{
- const f=harness(t,async()=>false);f.emit('[data-distance-open]');f.interaction.move(1);
- assert.equal(await f.interaction.confirm(),false);assert.equal(f.session.mode,'distance');assert.equal(f.interaction.state.failed,true);
- f.emit('[data-distance-cancel]');assert.equal(f.session.mode,'reading');
- f.read({active:false});f.emit('#scene-settings');const before=f.cancelled();f.emit('[data-eye-open]');f.emit('[data-distance-open]');
+ const f=harness(t,async()=>false);f.emit('[data-eye-open]');f.eyeContact.move(1);
+ assert.equal(await f.eyeContact.confirm(),false);assert.equal(f.session.mode,'eye-contact');assert.equal(f.eyeContact.state.failed,true);
+ f.emit('[data-eye-cancel]');assert.equal(f.session.mode,'reading');
+ f.read({active:false});f.emit('#scene-settings');const before=f.cancelled();f.emit('[data-eye-open]');
  assert.equal(f.doc.body.dataset.settingsOpen,'true');assert.deepEqual(f.cancelled(),before);
 });
 

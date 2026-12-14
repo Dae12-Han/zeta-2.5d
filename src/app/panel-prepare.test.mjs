@@ -24,7 +24,7 @@ function harness(active=true) {
   const env={
     epoch:0,characterRevision:0,connectionPaused:false,awaitingPreferredAvatar:false,preparing:false,submitting:false,pendingId:null,
     binding:{tabId:1,url:'room',context:{key:'room',draft:'내 대사',maxLength:5000}},
-    interaction:{reset(){}},eyeContact:{reset(){}},sceneModes:{reset(){}},expression:{clear(){}},
+    eyeContact:{reset(){}},sceneModes:{reset(){}},expression:{clear(){}},
     appearance:{bind:async()=>true},appearanceKey,targetedAction,
     mergeAction(...args) {policyCalls.push(args);return mergeAction(...args);},
     gestures:{draft:{value:'내 대사'}},

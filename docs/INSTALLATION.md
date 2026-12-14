@@ -44,15 +44,6 @@ npm run build
 이 기능은 플레이어의 2D 시점 이동입니다. 기존 `시선 따라오기`처럼 캐릭터의 눈을 움직이거나 새 표정을 만들지 않습니다.
 원본 한 장으로 동작하며 실행 중 추가 AI API는 사용하지 않습니다. [로컬 검증과 한계](../docs/EYE_CONTACT_VALIDATION.md)를 참고합니다.
 
-## 거리로 답하기
-
-1. 얼굴을 불러온 최신 답변 장면에서 `거리로 답하기`를 누릅니다.
-2. 위·아래 드래그, 방향키 또는 `한 발 다가가기`·`한 발 물러서기`로 거리를 미리 봅니다. 취소하거나 슬라이더에서 Escape를 누르면 입력은 바뀌지 않습니다.
-3. `행동 준비`로 문장을 작성창에 넣고, `대답하기`에서 확인한 뒤 직접 전송합니다.
-
-명확한 접근 지문은 완독한 페이지에서만 사진이 가까워지고 다음 대사에서는 기본 배치로 돌아갑니다.
-원본 한 장으로 동작하며 표정 두 장·추가 AI API는 필요 없습니다. 자동 접근 연출은 기존 지문 연출 설정을 따릅니다.
-
 ## 내 장면 이미지 넣기
 
 - **ChatGPT·Gemini 등에서 준비:** 이미지를 만들어 PNG·JPEG·WebP로 저장합니다. 가지고 있는 파일도 사용할 수 있습니다.
@@ -92,8 +83,6 @@ npm run build
 `http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&narration=smile`
 
 [눈맞춤 데모](http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&interaction=eye-contact)를 제공합니다.
-
-[거리 조작 데모](http://127.0.0.1:8799/demos/novel-demo.html?sample=prepared&interaction=distance)도 제공합니다.
 
 `narration`은 `eyes`, `bow`, `other`, `negated`, `conditional`도 지원합니다.
 답변은 직접 작성한 고정 예시이며 실제 제타 전송·AI 응답 검증을 대신하지 않습니다.

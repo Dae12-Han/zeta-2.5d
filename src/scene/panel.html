@@ -75,7 +75,7 @@
    <button id="connect" type="button" hidden>현재 대화방 연결하기</button>
    <p data-reply-status role="status"></p>
    <button type="button" data-reply-back hidden>읽기로 돌아가기</button>
-   <div class="scene-actions"><button type="button" data-eye-open aria-expanded="false" hidden disabled>눈맞춤에 답하기</button><button type="button" data-distance-open aria-expanded="false" disabled>거리로 답하기</button><button type="button" id="scene-touch" aria-expanded="false">너에게 닿기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
+   <div class="scene-actions"><button type="button" data-eye-open aria-expanded="false" hidden disabled>눈맞춤에 답하기</button><button type="button" id="scene-touch" aria-expanded="false">너에게 닿기</button><button type="button" id="compose-open" aria-expanded="false">대답하기 ↗</button></div>
   </div>
   <div class="compose-sheet"><div class="compose-title"><h2 data-reply-speaker>나</h2><button id="compose-close" type="button">읽기로 돌아가기</button></div>
    <section class="reply-choices" data-reply-choices aria-label="답장 선택지" hidden>
@@ -89,13 +89,6 @@
    </div>
   </div>
  </article>
- <section class="distance-sheet" data-distance-sheet hidden aria-label="거리로 답하기">
-  <div class="distance-heading"><strong>지금, 우리 사이의 거리</strong><button type="button" data-distance-cancel>취소</button></div>
-  <p data-distance-note role="status">위로 끌면 다가가고, 아래로 끌면 물러나요.</p>
-  <div class="distance-pad" data-distance-pad role="slider" tabindex="0" aria-label="거리 조작" aria-orientation="vertical" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0" aria-valuetext="현재 거리"><span>가까이</span><i aria-hidden="true"></i><span>멀리</span></div>
-  <div class="distance-choices"><button type="button" data-distance-near>한 발 다가가기</button><button type="button" data-distance-far>한 발 물러서기</button></div>
-  <button type="button" data-distance-confirm disabled>행동 준비</button>
- </section>
  <section class="eye-sheet" data-eye-sheet hidden aria-label="눈맞춤에 답하기">
   <div class="eye-heading"><span>말 대신, 시선으로</span><button type="button" data-eye-cancel>취소</button></div>
   <ol class="eye-steps" aria-label="내가 한 행동"><li data-eye-step>눈맞춤</li><li data-eye-step>시선 피하기</li><li data-eye-step>다시 마주 보기</li></ol>

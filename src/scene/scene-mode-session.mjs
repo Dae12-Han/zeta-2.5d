@@ -1,6 +1,6 @@
 // Application coordination. Participants expose synchronous cancellation contracts;
 // pointer mechanics and DOM updates remain in their own adapters.
-const modes=new Set(['reading','distance','eye-contact','touch','settings','compose']);
+const modes=new Set(['reading','eye-contact','touch','settings','compose']);
 export class SceneModeSession{
  constructor({participants,show=()=>{}}){this.participants=participants;this.show=show;this.mode='reading';}
  cancelOthers(next){
@@ -19,7 +19,7 @@ export class SceneModeSession{
  }
  interrupt(owner){
   if(!this.cancelOthers(owner))return false;
-  if(this.mode==='distance'||this.mode==='eye-contact')this.complete(this.mode);
+  if(this.mode==='eye-contact')this.complete(this.mode);
   return true;
  }
  complete(mode){if(this.mode!==mode)return;this.mode='reading';this.show(this.mode);}

@@ -94,14 +94,13 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 | 공유 정보 | 소유 파일 |
 | --- | --- |
 | 눈맞춤 위치 분류 | [eye-contact-cues.mjs](../src/scene/eye-contact-cues.mjs) |
-| 거리 선택·확정·확대 | [interaction-cues.mjs](../src/scene/interaction-cues.mjs) |
 | 행동과 초안 합성 | [draft-policy.js](../src/zeta/draft-policy.js), ES 모듈 연결은 [draft-policy.mjs](../src/zeta/draft-policy.mjs) |
 | 터치 이름·안내·행동·대상 부위·요구 능력 | [gesture-catalog.mjs](../src/touch/gesture-catalog.mjs) |
 | 기능 전환·취소 정책 | [scene-mode-session.mjs](../src/scene/scene-mode-session.mjs) |
 | 이미지 용량·해상도·다운로드 시간 제한 | [image-safety.mjs](../src/character/image-safety.mjs) |
 | SDK 실행 자산의 경로·URL·크기·해시 | [runtime-assets.json](../scripts/runtime-assets.json) |
 
-비슷해 보여도 판정 목적이 다른 지문 규칙, 거리와 눈맞춤의 이력, 포인터별 완료·취소 방식은 차이를 확인한 뒤 공통화합니다. 중앙화로 다른 기능의 인식 범위나 안전 조건을 묵시적으로 넓히지 않습니다.
+비슷해 보여도 판정 목적이 다른 지문 규칙, 눈맞춤의 이력, 포인터별 완료·취소 방식은 차이를 확인한 뒤 공통화합니다. 중앙화로 다른 기능의 인식 범위나 안전 조건을 묵시적으로 넓히지 않습니다.
 
 ## 상태·데이터·전송
 

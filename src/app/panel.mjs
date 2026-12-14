@@ -26,7 +26,7 @@ $('#touch-mount').append(root);root.querySelector('h2').textContent='손길로 �
 root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧붙여 주세요. 터치만으로 자동 전송하지 않아요.';
 const gestures=new GestureDemo(root,()=>{},{onAction:prepare});gestures.setLoading();gestures.draft.readOnly=true;
 let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,syncing=null,preparing=false,submitting=false,uncertain=null;
-let readingRevision='',latestReplyId='',sceneModes=null,interaction=null,eyeContact=null;
+let readingRevision='',latestReplyId='',sceneModes=null,eyeContact=null;
 let connectionPaused=false,awaitingPreferredAvatar=false;
 const portrait=new PortraitView(root.querySelector('.gr-stage'));
 const expression=new ExpressionTouch({stage:root.querySelector('.gr-stage'),root,...window.ZetaReaction,Reaction:window.ZetaReaction.TouchReaction,Renderer:window.ZetaFaceRenderer,onAction:prepare,onActivate:()=>gestures.cancel()});
@@ -47,10 +47,9 @@ const novel=new NovelView({onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sc
  const target=$('#character').selectedOptions[0]?.textContent||'',story=binding?.context.story||[];
  const participants=[...(binding?.context.avatars||[]).map(a=>a.name),...story.flatMap(b=>[b.actor,b.speaker])].filter(Boolean);
  narration.read({...frame,active:frame.active&&targetVisible&&$('#narration-enabled').checked,roomKey:identity(binding),target,participants});
- interaction.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,enabled:$('#narration-enabled').checked,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
  eyeContact.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
 }});
-({session:sceneModes,interaction,eyeContact}=mountSceneModes({root:$('#novel'),novel,gestures,expression,portrait,prepare,onModeChange:mode=>updateReadingPortrait(novel.timeline.current,mode)}));
+({session:sceneModes,eyeContact}=mountSceneModes({root:$('#novel'),novel,gestures,expression,portrait,prepare,onModeChange:mode=>updateReadingPortrait(novel.timeline.current,mode)}));
 const identity=b=>b?`${b.tabId}|${b.url}|${b.context.key}`:'';
 async function loadReadingPortrait(character){
  let saved;
@@ -232,7 +231,6 @@ async function syncRoom(reconnect){
 }
 async function prepare({action,mode}){
  if(!binding||connectionPaused||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
- if(mode!=='distance')interaction.reset();
  if(mode!=='eye-contact')eyeContact.reset();
  const own=epoch,selection=characterRevision,selected=binding,id=crypto.randomUUID();preparing=true;$('#send').disabled=true;
  const changedCharacterMessage='캐릭터가 바뀌어 이전 행동의 준비 결과를 적용하지 않았어요. 원래 제타 입력창을 확인해 주세요.';
