@@ -65,7 +65,8 @@ function updateReadingPortrait(beat,mode=sceneModes?.mode){
  const sent=novel.sentReply;
  if(novel.active&&(mode==='compose'||mode==='reading'&&sent)){
   const player=novel.replyPlayer;
-  void readingPortrait.select({room:identity(binding),character:player?.url?player:null,pageId:'reply'});
+  const pageId=sent?.id||(novel.choicePage?'reply-choices':'reply');
+  void readingPortrait.select({room:identity(binding),character:player?.url?player:null,pageId});
   return false;
  }
  if(!novel.active||mode!=='reading'){
