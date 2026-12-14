@@ -52,7 +52,9 @@
      for(const run of runs(paragraph)){
       const text=run.text.trim();if(!text||budget<=0||remaining<=0)continue;
       const kind=user?'user':name?run.kind:'narration';
-      beats.push({id:`${messageId}:${chatIndex}:${index++}`,messageId,kind,speaker:kind==='narration'?'':name,actor:user?'':name,text:text.slice(0,budget),avatar});
+      const beat={id:`${messageId}:${chatIndex}:${index++}`,messageId,kind,speaker:kind==='narration'?'':name,actor:user?'':name,text:text.slice(0,budget),avatar};
+      if(user&&run.kind==='narration')beat.isAction=true;
+      beats.push(beat);
       budget-=text.length;remaining--;
      }
     }

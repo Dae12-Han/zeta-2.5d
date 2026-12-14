@@ -52,7 +52,10 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode [data-speaker]{font:500 17px/1.4 Georgia,'Noto Serif KR',serif;letter-spacing:.08em;color:#f2d6ae}
 .novel-mode [data-progress]{font:9px/1.4 ui-monospace,monospace;letter-spacing:.13em;color:#d7c9b66e}
 .novel-mode [data-line]{font:400 clamp(16px,1.65vw,22px)/1.95 Georgia,'Noto Serif KR',serif;letter-spacing:.025em;min-height:65px;max-height:25vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:13px 0 15px;cursor:pointer;color:#fff8ee}
-.novel-mode [data-line][data-kind=narration]{color:#e5d9c7;font-size:clamp(15px,1.45vw,19px);font-style:normal;line-height:2}
+.novel-mode [data-line][data-action=true]{
+ color:#d8caba;font-size:clamp(15px,1.45vw,19px);font-style:italic;line-height:2;
+ border-inline-start:2px solid #d8b78570;padding-inline-start:12px;
+}
 .novel-mode [data-line]:focus-visible{outline:1px solid #e2c49b;outline-offset:7px;border-radius:3px}
 .novel-mode .dialogue-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .novel-mode .dialogue-bottom:has(#connect:not([hidden])) :is(nav,.scene-actions){display:none}
@@ -120,7 +123,7 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode .story-reaction{margin:0 0 8px 2px;font-size:10px;color:#e4c8a2}
 .novel-mode .action-chip{display:block;max-width:100%;text-align:left;margin:0 0 13px;padding:7px 12px;border-radius:8px;background:#bfa47a15;border:1px solid #e3c99c40;color:#ebd8b9;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .novel-mode[data-composing=true] .action-chip{display:none}
-@media(max-height:620px){.novel-mode .dialogue{padding:12px 20px;min-height:0}.novel-mode [data-line],.novel-mode [data-line][data-kind=narration]{font-size:14px;line-height:1.65;min-height:42px;margin:5px 0}.novel-mode #novel{bottom:30px}.novel-mode .scene-help{bottom:6px}.novel-mode header{padding:14px 20px}.novel-mode #connection{margin-top:6px}.novel-mode #gesture-demo .gr-status{top:65px}.novel-mode .action-chip{margin-bottom:6px}.novel-mode #gesture-demo .gr-modes{bottom:210px}}
+@media(max-height:620px){.novel-mode .dialogue{padding:12px 20px;min-height:0}.novel-mode [data-line],.novel-mode [data-line][data-action=true]{font-size:14px;line-height:1.65;min-height:42px;margin:5px 0}.novel-mode #novel{bottom:30px}.novel-mode .scene-help{bottom:6px}.novel-mode header{padding:14px 20px}.novel-mode #connection{margin-top:6px}.novel-mode #gesture-demo .gr-status{top:65px}.novel-mode .action-chip{margin-bottom:6px}.novel-mode #gesture-demo .gr-modes{bottom:210px}}
 
 .novel-mode #gesture-demo:not([data-ready=true]) [data-hotspot]{display:none}
 

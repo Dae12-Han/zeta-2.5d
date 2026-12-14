@@ -145,7 +145,8 @@ export class NovelView {
   this.composeButton.hidden=this.nextIsReply;
   this.composeButton.disabled=this.input.disabled||Boolean(this.waiting);
   const text=b?.text||'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.';
-  this.line.dataset.kind=b?.kind||'narration';this.line.setAttribute('aria-label',text);
+  this.line.dataset.action=String(b?.kind==='narration'||b?.isAction===true);
+  this.line.setAttribute('aria-label',text);
   this.reveal.set(b?.id||'empty',text,performance.now());
   if(sent||matchMedia('(prefers-reduced-motion: reduce)').matches)this.reveal.finish();
   if(!this.raf)this.paint();
