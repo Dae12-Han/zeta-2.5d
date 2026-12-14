@@ -1,9 +1,10 @@
 const cacheKey='zeta-room-backdrops';
 const roomLimit=32;
+const RETRY_DELAY_MS=5000;
 
 export class RoomBackdrop {
- constructor({load,show,storage}){
-  Object.assign(this,{load,show,storage});
+ constructor({load,show,storage,now=()=>performance.now()}){
+  Object.assign(this,{load,show,storage,now});
  }
 
  cached(){
@@ -28,8 +29,9 @@ export class RoomBackdrop {
   }
   if(!room)return;
   const url=source||this.request?.url||this.cached().get(room);
-  if(typeof url!=='string'||!url||this.request?.url===url)return;
-  const request={url};
+  if(typeof url!=='string'||!url)return;
+  if(this.request?.url===url&&this.now()<this.request.retryAt)return;
+  const request={url,retryAt:Infinity};
   this.request=request;
   this.show(null);
   try{
@@ -38,7 +40,7 @@ export class RoomBackdrop {
    this.show(image);
    this.remember(room,url);
   }catch{
-   // Leave the default background visible and retry only when the room or URL changes.
+   if(request===this.request)request.retryAt=this.now()+RETRY_DELAY_MS;
   }
  }
 }

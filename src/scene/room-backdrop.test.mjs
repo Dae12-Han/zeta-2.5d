@@ -41,3 +41,29 @@ test('a late backdrop cannot replace the current room and a failed load leaves t
  await backdrop.select('new','second');
  assert.deepEqual(loaded,['first','second']);
 });
+
+test('a transient backdrop failure retries the same URL after a cooldown',async()=>{
+ let now=0,loads=0;
+ const painted=[];
+ const backdrop=new RoomBackdrop({
+  now:()=>now,
+  show:image=>painted.push(image),
+  storage:()=>({getItem:()=>null,setItem(){}}),
+  load:async()=>{
+   if(++loads===1)throw new Error('temporary timeout');
+   return 'loaded ballroom';
+  }
+ });
+
+ await backdrop.select('ballroom','ballroom.webp');
+ assert.equal(painted.at(-1),null);
+ now=100;
+ await backdrop.select('ballroom','ballroom.webp');
+ assert.equal(loads,1);
+
+ now=30_000;
+ await backdrop.select('ballroom');
+ assert.equal(painted.at(-1),'loaded ballroom');
+ await backdrop.select('ballroom','ballroom.webp');
+ assert.equal(loads,2);
+});

@@ -73,6 +73,27 @@ test('opening a new room offers direct entry and only moves on when the first re
  assert.equal(f.get('[data-scene-actions]').hidden,false);
 });
 
+test('an opening that returns to the ready state leaves the waiting view and can be started again',t=>{
+ let starts=0;
+ const f=harness(t,undefined,undefined,()=>{starts++;});
+ const intro={id:'intro',messageId:'intro',kind:'narration',text:'연회장 문이 열렸다.'};
+ const context={story:[intro],messageOrder:['intro'],draft:'',atStart:true,editable:true,canStart:true};
+ f.novel.sync(context,true,{mode:'reading'});
+ f.emit('[data-opening-start]');
+ f.novel.waitForOpening(new Set(['intro']));
+ f.novel.sync({...context,canStart:false});
+ assert.equal(f.get('[data-opening-actions]').hidden,true);
+
+ f.novel.sync(context,false,{mode:'reading'});
+ f.novel.setOpeningControls({canStart:true,editable:true,blocked:false});
+ assert.equal(f.get('[data-reply-status]').textContent,'');
+ assert.equal(f.get('[data-opening-actions]').hidden,false);
+ assert.match(f.get('[data-opening-note]').textContent,/다시/);
+ assert.equal(starts,1);
+ f.emit('[data-opening-start]');
+ assert.equal(starts,2);
+});
+
 test('a first response started in Zeta also advances the opening past a poll without controls',t=>{
  const f=harness(t);
  const intro={id:'intro',messageId:'intro',kind:'narration',text:'연회장 문이 열렸다.'};

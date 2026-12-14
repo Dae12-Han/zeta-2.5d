@@ -287,6 +287,9 @@ export class NovelView {
     this.timeline.index=next;
     this.resetReply();
     this.root.dataset.replyArrived='true';
+   }else if(this.waiting.opening&&context.canStart){
+    this.resetReply();
+    this.openingNote.textContent='제타에서 첫 장면을 시작하지 못했어요. 다시 눌러 주세요.';
    }
   }
   this.renderConflict();this.render();

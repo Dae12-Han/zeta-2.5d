@@ -3,6 +3,7 @@
  const {mergeAction}=policy;
  const CHAT_DOCK='[data-testid="chat-bottom-dock"]';
  const CHAT_MESSAGES='[aria-label="Chat messages"]';
+ const OPENING_RETRY_MS=800;
  function fail(code,message){const error=new Error(message);error.code=code;throw error;}
  function contextKey(location){
   if(location.origin==='https://frame.pingpong.ai'){
@@ -54,13 +55,25 @@
    const draft=input?.value||'',editable=Boolean(input&&!input.disabled&&!input.readOnly);
    const opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc);
    const atStart=opening?.atStart===true;
+   const openingReady=atStart&&editable&&!draft&&!send.disabled&&send.getClientRects().length>0;
    const attempt=this.openingAttempts.get(key);
-   if(attempt&&!atStart){
-    const anchor=messageOrder.findLastIndex(id=>attempt.has(id));
-    const following=new Set(messageOrder.slice(anchor+1));
-    if(anchor>=0&&story.some(beat=>beat.kind!=='user'&&following.has(beat.messageId)))this.openingAttempts.delete(key);
+   if(attempt){
+    const sameOpening=openingReady&&messageOrder.length===attempt.order.length&&
+     messageOrder.every((id,index)=>id===attempt.order[index]);
+    if(sameOpening){
+     const now=Date.now();
+     attempt.readySince??=now;
+     if(now-attempt.readySince>=OPENING_RETRY_MS)this.openingAttempts.delete(key);
+    }else{
+     attempt.readySince=null;
+     if(!atStart){
+      const anchor=messageOrder.findLastIndex(id=>attempt.order.includes(id));
+      const following=new Set(messageOrder.slice(anchor+1));
+      if(anchor>=0&&story.some(beat=>beat.kind!=='user'&&following.has(beat.messageId)))this.openingAttempts.delete(key);
+     }
+    }
    }
-   const canStart=atStart&&editable&&!draft&&!send.disabled&&send.getClientRects().length>0&&!this.openingAttempts.has(key);
+   const canStart=openingReady&&!this.openingAttempts.has(key);
    return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder,atStart,canStart,backdrop:opening?.backdrop||null};
   }
   noComposer(){fail('no_composer','제타 대화방의 입력창을 열어 주세요.');}
@@ -142,13 +155,21 @@
    const context=this.context();
    if(!context.canStart)fail('opening_changed','제타에서 바로 시작할 수 있는 상태가 아니에요.');
    this.sending=true;
-   this.openingAttempts.set(key,new Set(context.messageOrder));
+   const attempt={order:context.messageOrder,readySince:null};
+   this.openingAttempts.set(key,attempt);
    this.pending=null;
    try{
     send.click();
     await this.settle();
     this.checkRoom(key);
-    return this.context({confirmedRoom:key});
+    const afterClick=this.context({confirmedRoom:key});
+    if(attempt.readySince===null)return afterClick;
+    // Allow Zeta to enter its loading state before treating an unchanged opening as retryable.
+    await new Promise(resolve=>setTimeout(resolve,OPENING_RETRY_MS));
+    this.checkRoom(key);
+    const confirmed=this.context({confirmedRoom:key});
+    if(confirmed.canStart)fail('opening_unconfirmed','제타에서 첫 장면을 시작하지 못했어요. 다시 눌러 주세요.');
+    return confirmed;
    }finally{this.sending=false;}
   }
   async sendChoice({key,text,index,turnId}){
