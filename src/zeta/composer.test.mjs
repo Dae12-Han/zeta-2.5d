@@ -161,6 +161,31 @@ test('the preferred avatar belongs to a character reply even when the player fir
   else globalThis.ZetaStory=originalStory;
  }
 });
+test('the player portrait from a chat profile reaches the reply and user lines without becoming a conversation target',t=>{
+ const f=choiceFixture(t);
+ const makeMessage=(id,name,src,user)=>{
+  const avatar={getAttribute:attr=>attr==='alt'?name:src};
+  const bubble={nodeType:1,tagName:'DIV',childNodes:[{nodeType:3,textContent:'안녕.'}],
+   closest:selector=>user&&selector==='.bg-bubble-user',parentElement:{querySelector:()=>avatar}};
+  const message={getAttribute:()=>id,querySelectorAll:()=>[bubble]};
+  bubble.parentElement.parentElement=message;
+  return {avatar,message};
+ };
+ const player=makeMessage('message-user','나','https://image.zeta-ai.io/user-plot-chat-profile-image/player.png?w=64',true);
+ const character=makeMessage('message-character','하루','https://image.zeta-ai.io/profile-image/character.png?w=64',false);
+ const query=f.doc.querySelector;
+ f.doc.querySelector=selector=>selector==='[aria-label="Chat messages"]'
+  ?{querySelectorAll:()=>[player.message,character.message]}:query(selector);
+ f.doc.querySelectorAll=()=>[player.avatar,character.avatar];
+
+ const context=f.adapter.context();
+ const url='https://image.zeta-ai.io/user-plot-chat-profile-image/player.png?w=768';
+ assert.equal(context.directEntry,true);
+ assert.deepEqual(context.player,{name:'나',url});
+ assert.equal(context.story.find(beat=>beat.kind==='user').avatar,url);
+ assert.equal(context.preferredAvatar,'https://image.zeta-ai.io/profile-image/character.png?w=768');
+ assert.deepEqual(context.avatars,[{name:'하루',url:context.preferredAvatar}]);
+});
 test('native setter plus input event updates a controlled composer and preserves its draft',async()=>{
  const f=fixture();f.input.value='今の話の続き';
  const context=await f.adapter.prepare({key:'room-a',action,id:'one'});

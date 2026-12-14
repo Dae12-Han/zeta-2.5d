@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {mountSceneModes} from './scene-modes.mjs';
 import {NovelView} from '../scene/novel.mjs';
+import {ReadingPortrait} from '../scene/reading-portrait.mjs';
 
 class Element extends EventTarget{
  constructor(){super();this.dataset={};this.style={setProperty(){}};this.attrs={};this.hidden=false;this.value='';this.capture=null;}
@@ -367,6 +368,42 @@ test('panel keeps the player portrait through stage and send with incomplete pro
  assert.equal(f.get('#novel').dataset.awaiting,'true');
  assert.equal(stagedPortrait,player.url);
  assert.equal(portrait(),player.url);
+});
+
+test('opening the reply editor retries a failed player portrait from the choice sheet',async t=>{
+ const f=harness(t),frames=[];
+ const player={name:'나',url:'https://image.zeta-ai.io/user-plot-chat-profile-image/player.png?w=768'};
+ const story=[{id:'last',messageId:'reply',kind:'speech',speaker:'하루',text:'마지막 대사'}];
+ const choices=[{text:'반가워.',parts:[{kind:'speech',text:'반가워.'}]}];
+ const context={story,player,choices,draft:'',editable:false,directEntry:true,maxLength:5000};
+ let attempts=0;
+ const readingPortrait=new ReadingPortrait({
+  load:async()=>{if(++attempts===1)throw new Error('temporary image error');return 'decoded portrait';},
+  show:(...frame)=>frames.push(frame)
+ });
+ const env=vm.createContext({novel:f.novel,sceneModes:f.session,binding:{context},readingPortrait,identity:()=> 'room'});
+ const panel=readFileSync(new URL('./panel.mjs',import.meta.url),'utf8');
+ vm.runInContext(panel.slice(panel.indexOf('function updateReadingPortrait('),panel.indexOf('function say(')),env);
+ f.novel.onMode=mode=>{
+  const entered=f.session.enter(mode);
+  if(entered&&mode==='compose')env.updateReadingPortrait(f.novel.timeline.current);
+  return entered;
+ };
+ f.novel.onRead=({beat})=>{if(f.session.mode==='compose')env.updateReadingPortrait(beat);};
+ f.novel.sync(context);
+ f.emit('[data-next]');
+ await new Promise(setImmediate);
+ f.novel.sync(context);
+ assert.equal(attempts,1);
+ assert.deepEqual(frames.at(-1),['background',player]);
+
+ f.emit('[data-direct-reply]');
+ await new Promise(setImmediate);
+ assert.equal(f.doc.focused,f.novel.input);
+ assert.equal(attempts,2);
+ assert.deepEqual(frames.at(-1),['background',player,'decoded portrait']);
+ f.novel.sync(context);
+ assert.equal(attempts,2);
 });
 
 test('a missing sent portrait can resolve later without borrowing a different player or room portrait',t=>{

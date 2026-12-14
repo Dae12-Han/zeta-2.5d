@@ -13,8 +13,14 @@
   if(location.origin==='https://zeta-ai.io'&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(location.pathname))return location.origin+location.pathname;
   return null;
  }
- function imageURL(value){
-  try{const url=new URL(value);if(url.origin!=='https://image.zeta-ai.io'||!url.pathname.startsWith('/profile-image/'))return null;url.searchParams.set('w','768');return url.href;}catch{return null;}
+ function imageURL(value,{player=false}={}){
+  try{
+   const url=new URL(value);
+   const allowedPath=url.pathname.startsWith('/profile-image/')||player&&url.pathname.startsWith('/user-plot-chat-profile-image/');
+   if(url.origin!=='https://image.zeta-ai.io'||url.username||url.password||!allowedPath)return null;
+   url.searchParams.set('w','768');
+   return url.href;
+  }catch{return null;}
  }
  class Composer{
   constructor(doc,location,getContext=()=>contextKey(location)){this.doc=doc;this.getContext=getContext;this.pending=null;this.used=new Set();this.sending=false;this.directRoom=null;}
@@ -37,12 +43,12 @@
    for(const img of this.doc.querySelectorAll(`${CHAT_MESSAGES} button img[alt]`)){
     const url=imageURL(img.getAttribute('src'));if(url)avatars.set(url,{name:img.getAttribute('alt'),url});
    }
-   const story=(globalThis.ZetaStory?.readStory(this.doc)||[]).map(beat=>({...beat,avatar:imageURL(beat.avatar)||''}));
+   const story=(globalThis.ZetaStory?.readStory(this.doc)||[]).map(beat=>({...beat,avatar:imageURL(beat.avatar,{player:beat.kind==='user'})||''}));
    const reply=story.findLast(beat=>beat.kind!=='user'&&beat.actor&&beat.avatar);
    const replyAvatar=reply?.avatar;
    const preferredAvatar=avatars.has(replyAvatar)?replyAvatar:null;
    const author=globalThis.ZetaStory?.readPlayer?.(this.doc);
-   const player=author?{name:author.name,url:imageURL(author.avatar)||''}:null;
+   const player=author?{name:author.name,url:imageURL(author.avatar,{player:true})||''}:null;
    const choices=direct?globalThis.ZetaStory?.readChoices?.(dock)||[]:[];
    const draft=input?.value||'',editable=Boolean(input&&!input.disabled&&!input.readOnly);
    return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story};

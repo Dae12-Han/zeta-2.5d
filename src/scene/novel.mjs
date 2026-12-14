@@ -97,7 +97,7 @@ export class NovelView {
    this.dirty=this.text!==this.base;
    this.renderConflict();
   }
-  this.focusReply();this.onChange();
+  this.render();this.focusReply();this.onChange();
  }
  accept(text=''){this.base=text;this.input.value=text;this.dirty=false;if(!text)this.chip.hidden=true;this.renderConflict();}
  restoreDraft({text,base}){
