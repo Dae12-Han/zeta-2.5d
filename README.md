@@ -52,7 +52,15 @@ npm run check:build
 
 1. 제타를 사용할 Chrome 프로필에서 `chrome://extensions`를 열어요.
 2. **개발자 모드 → 압축해제된 확장 프로그램을 로드합니다**를 눌러요.
-3. 방금 만든 **`zeta-miyeonsi/dist/extension` 폴더**를 선택해요.
+3. 폴더 선택 창에서 클론한 `zeta-miyeonsi` 폴더를 열어요. 그 안의 `dist`를 열고 **`extension` 폴더**를 선택해요.
+
+   ```text
+   zeta-miyeonsi/
+   ├── dist/
+   │   └── extension/  ← Chrome에서 선택할 폴더
+   └── extension/      ← 빌드에 쓰는 소스 폴더
+   ```
+
 4. 확장 목록에 **너와, 다음 장면**이 나타나는지 확인해요.
 
 ### 3. 제타에서 만나기
