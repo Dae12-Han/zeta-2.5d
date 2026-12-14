@@ -113,6 +113,21 @@ test('old suggestions are removed when the room or current turn changes',t=>{
  assert.equal(f.get('[data-reply-choices]').hidden,true);
  assert.equal(f.doc.focused,f.novel.input);
 });
+test('entering the reply while native suggestions are loading still offers them on arrival',t=>{
+ const f=harness(t),choice={text:'반가워.',parts:[{kind:'speech',text:'반가워.'}]};
+ const story=[{id:'last',messageId:'response',kind:'speech',speaker:'하루',text:'마지막 대사'}];
+ const context={story,draft:'',editable:false,directEntry:true,maxLength:5000,choices:[]};
+ const sheet=f.get('[data-reply-choices]'),status=f.get('[data-choices-status]');
+ f.novel.sync(context);f.emit('[data-next]');
+ assert.equal(sheet.hidden,false);assert.equal(status.hidden,false);
+ assert.equal(f.doc.focused,f.get('[data-direct-reply]'));
+ f.novel.sync({...context,choices:[choice]});
+ assert.equal(sheet.hidden,false);assert.equal(status.hidden,true);
+ assert.equal(f.get('[data-reply-options]').firstElementChild.textContent,choice.text);
+ assert.equal(f.doc.focused,f.get('[data-direct-reply]'));
+ f.emit('[data-direct-reply]');f.novel.sync(context);f.novel.sync({...context,choices:[choice]});
+ assert.equal(sheet.hidden,true);assert.equal(f.doc.focused,f.novel.input);
+});
 test('preparing either preview rejects all UI switches and touch input before cancelling or changing focus',async t=>{
  for(const name of ['interaction','eyeContact'])await t.test(name,async t=>{
   let resolve;const f=harness(t,()=>new Promise(done=>{resolve=done;}));

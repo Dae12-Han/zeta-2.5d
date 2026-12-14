@@ -8,6 +8,7 @@ import {SceneModeSession} from '../scene/scene-mode-session.mjs';
 import {ZetaLink} from '../zeta/link.mjs';
 
 const panel = readFileSync(new URL('./panel.mjs', import.meta.url), 'utf8');
+const updateCode = panel.slice(panel.indexOf('function update(context)'), panel.indexOf('async function loadPortrait('));
 const syncCode = panel.slice(panel.indexOf('function restoreAppearance()'), panel.indexOf('async function prepare('));
 const connectCode = panel.slice(panel.indexOf("$('#connect').addEventListener"), panel.indexOf("$('#character').addEventListener('change',"));
 const characterChangeStart = panel.indexOf("$('#character').addEventListener('change',");
@@ -79,6 +80,7 @@ function makePanel({initiallyConnected=true}={}) {
   input: {value: ''}, replySpeaker: {}, root: {dataset: {}}, chip: {hidden: true}, timeline: {reset() {}, update() {}},
   compose() {}, render() {}, renderConflict() {}
  });
+ Object.defineProperty(novel,'active',{value:true});
  const sceneModes = new SceneModeSession({participants: {}});
  const env = vm.createContext({
   Option, link, appearance, appearanceKey, novel, sceneModes, isFixture: false,
@@ -86,9 +88,10 @@ function makePanel({initiallyConnected=true}={}) {
   $: id => controls.get(id), document: {body: {dataset: {}}},
   binding: null, pendingId: null, uncertain: null, epoch: 0, characterRevision: 0, portraitEpoch: 0,
   readingRevision: '', latestReplyId: '', syncing: false, preparing: false, submitting: false,
-  connectionPaused: false, awaitingPreferredAvatar: false, say() {}, update() {}, expression: {clear() {}},
+  connectionPaused: false, awaitingPreferredAvatar: false, say() {}, expression: {clear() {}},
   gestures: {setLoading() {}, draft: {}}
  });
+ vm.runInContext(updateCode, env);
  vm.runInContext(syncCode, env);
  vm.runInContext(connectCode, env);
  vm.runInContext(characterChangeCode, env);
@@ -111,6 +114,24 @@ test('the panel connects an already open room on demand while a context poll is 
  assert.deepEqual(f.requests,[
   [original.id,'context'],[original.id,'context'],[original.id,'context'],[original.id,'inject'],[original.id,'context']
  ]);
+});
+
+test('a missing native input is not mistaken for a cleared draft or send result',async()=>{
+ const f=makePanel();
+ await f.env.sync();
+ const draft=f.context.draft;
+ f.env.uncertain=draft;
+ Object.assign(f.context,{draft:'',draftKnown:false,editable:false});
+ await f.env.sync();
+ assert.equal(f.env.novel.text,draft);
+ assert.equal(f.env.gestures.draft.value,draft);
+ assert.equal(f.env.uncertain,draft);
+ assert.equal(f.controls.get('#send').disabled,true);
+
+ Object.assign(f.context,{draft:'제타에서 확인한 새 초안',draftKnown:true,editable:true});
+ await f.env.sync();
+ assert.equal(f.env.uncertain,null);
+ assert.equal(f.env.novel.text,f.context.draft);
 });
 
 for (const outcome of ['switch during injection', 'late failure', 'late success']) {

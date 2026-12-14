@@ -22,6 +22,7 @@ export class NovelView {
   const delivery=document.querySelector('.scene-delivery'),send=document.querySelector('#send');
   this.replyChoices=this.root.querySelector('[data-reply-choices]');
   this.replyOptions=this.root.querySelector('[data-reply-options]');
+  this.choicesStatus=this.root.querySelector('[data-choices-status]');
   this.replyEditor=this.root.querySelector('[data-reply-editor]');
   this.directReply=this.root.querySelector('[data-direct-reply]');
   this.directReply.addEventListener('click',()=>this.pickReply());
@@ -74,6 +75,7 @@ export class NovelView {
    return button;
   });
   this.replyOptions.replaceChildren(...buttons);
+  this.choicesStatus.hidden=choices.length>0;
   this.replyChoices.hidden=false;
   this.replyEditor.hidden=true;
   this.delivery.hidden=true;
@@ -109,10 +111,13 @@ export class NovelView {
  sync(context,reset=false){
   this.story=context.story||[];
   this.player=resolvePlayer(context.player,reset?null:this.player);
-  if(reset){this.timeline.reset();this.chip.hidden=true;this.accept(context.draft);this.resetReply();this.compose(false);}
-  this.latest=context.draft;
-  if(!this.dirty)this.accept(context.draft);
-  this.input.disabled=!(context.editable||context.directEntry);this.input.maxLength=context.maxLength;
+  if(reset){this.timeline.reset();this.chip.hidden=true;this.resetReply();this.compose(false);}
+  if(reset||context.draftKnown!==false){
+   this.latest=context.draft;
+   if(reset||!this.dirty)this.accept(context.draft);
+  }
+  this.directEntry=context.directEntry===true;
+  this.input.disabled=!(context.editable||this.directEntry);this.input.maxLength=context.maxLength;
   this.replySpeaker.textContent=this.player?.name||'나';
   this.timeline.update(paginateBeats(context.story,this.pageSize));
   const choices=context.choices||[],choiceKey=JSON.stringify(choices);
@@ -120,10 +125,12 @@ export class NovelView {
   if(this.choicePage){
    if(!this.nextIsReply||this.timeline.current.id!==this.choicePage){
     this.closeChoices();this.compose(false);this.line.focus();
-   }else if(!choices.length){
+   }else if(!this.directEntry){
     this.closeChoices();this.focusReply();
    }else if(this.choiceKey!==choiceKey){
-    this.showChoices(choices);this.focusReply();
+    const focusWasOnChoice=this.replyOptions.contains(document.activeElement);
+    this.showChoices(choices);
+    if(focusWasOnChoice)this.focusReply();
    }
   }
   this.choiceKey=choiceKey;
@@ -160,7 +167,7 @@ export class NovelView {
   this.root.dataset.replyArrived='false';
  }
  clear(){
-  this.closeChoices();this.choices=[];this.story=[];this.player=null;
+  this.closeChoices();this.directEntry=false;this.choices=[];this.story=[];this.player=null;
   this.latest='';this.accept();this.timeline.reset();this.resetReply();
   this.input.disabled=true;this.render();
  }
@@ -174,7 +181,7 @@ export class NovelView {
   if(this.sentReply)return;
   if(!this.reveal.complete){this.line.textContent=this.reveal.finish();this.updateCue();this.notifyRead();return;}
   if(this.nextIsReply){
-   if(this.choices?.length){
+   if(this.directEntry){
     this.choicePage=this.timeline.current.id;
     this.showChoices(this.choices);
    }
