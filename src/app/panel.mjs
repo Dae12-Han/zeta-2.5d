@@ -62,7 +62,12 @@ async function loadReadingPortrait(character){
  return loadSafeImage(character.url);
 }
 function updateReadingPortrait(beat,mode=sceneModes?.mode){
- if(!novel.active||(mode!=='reading'&&mode!=='compose')){
+ if(novel.active&&mode==='compose'){
+  const player=binding?.context.player;
+  void readingPortrait.select({room:identity(binding),character:player?.url?player:null,pageId:'reply'});
+  return false;
+ }
+ if(!novel.active||mode!=='reading'){
   void readingPortrait.select({mode:'target'});
   return true;
  }

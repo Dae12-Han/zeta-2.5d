@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import api from './story.js';
 import {Timeline} from '../scene/reading.mjs';
 import {NovelView} from '../scene/novel.mjs';
-const {runs,readStory}=api;
+const {runs,readStory,readPlayer}=api;
 const text=value=>({nodeType:3,textContent:value});
 const node=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});
 test('mixed narration, speech, breaks and literal markup retain their original order',()=>{
@@ -56,7 +56,7 @@ test('a waiting scene follows a keyed reply with no ID, ignores the user row and
    if(selector.startsWith('[id'))return messages.filter(m=>m.id);
    return messages.filter(m=>!m.getAttribute('data-key')?.startsWith('local-reply-')||selector.includes('local-reply-'));
   }})};
-  const view=Object.assign(Object.create(NovelView.prototype),{timeline:new Timeline(),input:{},dirty:false,accept(){},renderConflict(){},render(){}});
+  const view=Object.assign(Object.create(NovelView.prototype),{timeline:new Timeline(),input:{},replySpeaker:{},dirty:false,accept(){},renderConflict(){},render(){}});
   const sync=()=>view.sync({story:readStory(doc),draft:'',editable:true,maxLength:5000});
   sync();view.waitForReply();messages.push(fixtureMessage('message-user',['새 질문'],true));sync();
   assert.ok(view.waiting);assert.equal(view.timeline.current.text,'이전 답변');
@@ -107,4 +107,13 @@ test('DOM extraction bounds the amount of conversation returned',()=>{
  const bounded=readStory(legacy([message,recent]));
  assert.equal(bounded.at(-1).text,'최신 답변');assert.equal(bounded.reduce((sum,b)=>sum+b.text.length,0),30000);
 
+});
+
+test('player profile comes from the latest visible user row, even outside the reading window',()=>{
+ const player=fixtureMessage('message-user',['내 대사'],true);
+ const messages=[player,...['a','b','c'].map(id=>fixtureMessage('message-'+id,['상대 대사']))];
+ const doc={querySelector:()=>({querySelectorAll:()=>messages})};
+ assert.equal(readStory(doc).some(beat=>beat.kind==='user'),false);
+ assert.deepEqual(readPlayer(doc),{name:'나',avatar:''});
+ assert.equal(readPlayer({querySelector:()=>({querySelectorAll:()=>messages.slice(1)})}),null);
 });

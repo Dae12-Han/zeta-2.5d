@@ -13,12 +13,12 @@ class Element extends EventTarget{
  querySelectorAll(){return [];}
 }
 function harness(t,prepare=async()=>true){
- const previous=new Map(['document','window','innerWidth'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+ const previous=new Map(['document','window','innerWidth','matchMedia'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
  const elements=new Map(),get=selector=>{if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);};
  const root=get('#novel');root.querySelector=get;root.querySelectorAll=selector=>selector==='[data-eye-step]'?[get('step1'),get('step2'),get('step3')]:[get('[data-eye-away]'),get('[data-eye-return]')];
  get('[data-eye-sheet]').querySelectorAll=root.querySelectorAll;
  const doc=Object.assign(new EventTarget(),{querySelector:get,body:{dataset:{},classList:{contains:()=>true}}});
- Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280});
+ Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280,matchMedia:()=>({matches:true})});
  t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
  let mounted,touchCancelled=0,expressionCancelled=0;
  const novel=new NovelView({onChange:()=>{},onSpeaker:()=>{},onMode:mode=>mounted.session.enter(mode),onPrepared:()=>mounted.session.complete('touch')});
@@ -92,4 +92,46 @@ test('failed preparation remains recoverable, cancellation is explicit and unava
  f.emit('[data-distance-cancel]');assert.equal(f.session.mode,'reading');
  f.read({active:false});f.emit('#scene-settings');const before=f.cancelled();f.emit('[data-eye-open]');f.emit('[data-distance-open]');
  assert.equal(f.doc.body.dataset.settingsOpen,'true');assert.deepEqual(f.cancelled(),before);
+});
+
+test('the next page after the last reply opens the player turn and going back preserves the draft',t=>{
+ const f=harness(t);
+ const context={story:[{id:'first',messageId:'reply',kind:'speech',speaker:'하루',text:'첫 번째 대사'},
+  {id:'last',messageId:'reply',kind:'narration',text:'마지막 지문'}],player:{name:'내 페르소나'},draft:'기존 초안',editable:true,maxLength:5000};
+ f.novel.sync(context);
+ f.emit('[data-next]');
+ assert.equal(f.novel.timeline.current.id,'last');
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.get('#compose-open').hidden,true);
+ assert.equal(f.get('[data-next]').disabled,false);
+
+ f.novel.reveal.visible=0;
+ f.emit('[data-next]');
+ assert.equal(f.session.mode,'reading');
+ f.emit('[data-next]');
+ assert.equal(f.session.mode,'compose');
+ assert.equal(f.get('[data-reply-speaker]').textContent,'내 페르소나');
+ assert.equal(f.doc.focused,f.novel.input);
+ assert.equal(f.novel.text,'기존 초안');
+
+ f.novel.input.value='직접 추가한 대사';f.emit('textarea','input');
+ f.emit('#compose-close');f.novel.sync(context);
+ assert.equal(f.session.mode,'reading');
+ assert.equal(f.novel.timeline.current.id,'last');
+ assert.equal(f.doc.focused,f.novel.line);
+ f.emit('[data-line]','keydown',{key:'Enter'});
+ assert.equal(f.session.mode,'compose');
+ assert.equal(f.novel.text,'직접 추가한 대사');
+});
+
+test('the final next control stays closed while waiting or when Zeta only has a user turn',t=>{
+ const f=harness(t);
+ const context={story:[{id:'last',messageId:'reply',kind:'speech',speaker:'하루',text:'마지막'}],
+  draft:'',editable:true,maxLength:5000};
+ f.novel.sync(context);
+ f.novel.waitForReply();f.novel.sync(context);
+ assert.equal(f.get('[data-next]').disabled,true);
+ f.novel.waiting=null;
+ f.novel.sync({...context,story:[{...context.story[0],kind:'user'}]});
+ assert.equal(f.get('[data-next]').disabled,true);
 });

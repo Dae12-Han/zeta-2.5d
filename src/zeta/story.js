@@ -12,24 +12,39 @@
   }
   return result;
  }
- function readStory(doc){
+ function messageRows(doc){
   const container=doc.querySelector('[aria-label="Chat messages"]');if(!container)return [];
-  // Virtualized rows keep data-key even when the latest reply has no inner id.
-  // A live answer uses local-reply until Zeta replaces it with a persisted row.
-  // Prefer those outer rows so nested legacy ids cannot duplicate a message.
+  // Prefer the outer virtualized rows, including replies that do not yet have an inner id.
   const keyed=[...container.querySelectorAll('[data-key^="message-"], [data-key^="local-reply-"]')];
-  const messages=(keyed.length?keyed:[...container.querySelectorAll('[id^="message-"]')]).slice(-3).reverse(),groups=[];
+  return keyed.length?keyed:[...container.querySelectorAll('[id^="message-"]')];
+ }
+ function chatAvatar(chat,message){
+  // A virtual row can wrap several speakers. Look for the avatar beside this bubble.
+  for(let row=chat.parentElement;row;row=row.parentElement){
+   const img=row.querySelector(':scope > button img[alt]');
+   if(img||row===message)return img;
+  }
+  return null;
+ }
+ function isUserChat(chat){return !!chat.closest('.bg-bubble-user');}
+ function readPlayer(doc){
+  for(const message of messageRows(doc).reverse()){
+   const chat=[...message.querySelectorAll('.chat')].findLast(isUserChat);
+   if(!chat)continue;
+   const img=chatAvatar(chat,message),name=img?.getAttribute('alt');
+   return name?{name,avatar:img.getAttribute('src')||''}:null;
+  }
+  return null;
+ }
+ function readStory(doc){
+  const messages=messageRows(doc).slice(-3).reverse(),groups=[];
   let budget=30000,remaining=120;
   for(const message of messages){
    const messageId=message.getAttribute('data-key')||message.id;
    const beats=[];
    const chats=[...message.querySelectorAll('.chat')];
    chats.forEach((chat,chatIndex)=>{
-    // Outer virtual rows can wrap multiple speakers. Find this bubble's own
-    // avatar row rather than taking the first portrait from the shared wrapper.
-    let row=chat.parentElement,img=null;
-    while(row){img=row.querySelector(':scope > button img[alt]');if(img||row===message)break;row=row.parentElement;}
-    const user=!!chat.closest('.bg-bubble-user');
+    const img=chatAvatar(chat,message),user=isUserChat(chat);
     const name=img?.getAttribute('alt')||'',avatar=img?.getAttribute('src')||'';
     const paragraphs=[...(chat.childNodes||[])].filter(c=>c.nodeType===1||c.textContent?.trim());
     let index=0;
@@ -46,5 +61,5 @@
   }
   return groups.reverse().flat();
  }
- return {runs,readStory};
+ return {runs,readStory,readPlayer};
 });
