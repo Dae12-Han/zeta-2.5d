@@ -22,7 +22,7 @@ function harness(active=true) {
     '#send':{},'#appearance-target':{},'#expression-base':{value:'file'},'#expression-joy':{value:'file'}
   };
   const env={
-    epoch:0,characterRevision:0,preparing:false,submitting:false,pendingId:null,
+    epoch:0,characterRevision:0,connectionPaused:false,preparing:false,submitting:false,pendingId:null,
     binding:{tabId:1,url:'room',context:{key:'room',draft:'내 대사',maxLength:5000}},
     interaction:{reset(){}},eyeContact:{reset(){}},sceneModes:{reset(){}},expression:{clear(){}},
     appearance:{bind:async()=>true},appearanceKey,targetedAction,
