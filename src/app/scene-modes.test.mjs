@@ -120,6 +120,28 @@ test('choice text sends directly while its pencil and direct input can return to
  assert.equal(sheet.hidden,false);
 });
 
+test('leaving pencil editing for reading restores the original direct draft',t=>{
+ const requests=[],f=harness(t,undefined,request=>requests.push(request));
+ const story=[{id:'last',messageId:'turn',kind:'speech',speaker:'하루',text:'마지막 대사'}];
+ const choice={text:'반가워.',parts:[{kind:'speech',text:'반가워.'}]};
+ const draft='  전에 쓴 대사\n두 번째 줄  ';
+ f.novel.sync({story,draft:'',draftKnown:false,editable:false,directEntry:true,choices:[choice],maxLength:5000});
+ f.emit('[data-next]');
+ f.emit('[data-direct-reply]');
+ f.novel.input.value=draft;f.novel.input.dispatchEvent(new Event('input'));
+ f.emit('[data-choices-back]');
+ f.get('[data-reply-options]').firstElementChild.children[1].dispatchEvent(new Event('click'));
+ f.novel.input.value='고친 선택지';f.novel.input.dispatchEvent(new Event('input'));
+ f.emit('#compose-close');
+ assert.equal(f.session.mode,'reading');
+ f.emit('[data-next]');
+ f.emit('[data-direct-reply]');
+ assert.equal(f.novel.text,draft);
+ assert.equal(f.novel.base,'');
+ assert.equal(f.novel.dirty,true);
+ assert.deepEqual(requests,[]);
+});
+
 test('old suggestions are removed when the room or current turn changes',t=>{
  const requests=[],f=harness(t,undefined,request=>requests.push(request)),old={id:'old',messageId:'old',kind:'speech',speaker:'하루',text:'마지막 대사'};
  const suggestions=text=>[{text,parts:[{kind:'speech',text}]}];

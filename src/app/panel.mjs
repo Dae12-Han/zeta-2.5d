@@ -162,7 +162,9 @@ function pauseConnection(paused){
 }
 const roomDrafts=new Map();
 function rememberDraft(){
- if(binding&&novel.dirty)roomDrafts.set(identity(binding),{text:novel.text,base:novel.base});
+ if(!binding)return;
+ novel.closeChoices();
+ if(novel.dirty)roomDrafts.set(identity(binding),{text:novel.text,base:novel.base});
 }
 function waitForRoom(message){
  pauseConnection(true);
@@ -280,7 +282,7 @@ async function submitReply(choice=null){
    request={type:'sendChoice',...choice};
   }else if(reading){
    const staged=await link.bound(selected,{type:'stage',id,text,expected});if(own!==epoch)return;
-   binding={...selected,context:staged};novel.accept(staged.draft);novel.sync(staged);novel.waitForReply();
+   binding={...selected,context:staged};novel.sync(staged);novel.accept(staged.draft);novel.waitForReply();
   }
   sendRequested=true;
   const context=await link.bound(selected,request);if(own!==epoch)return;

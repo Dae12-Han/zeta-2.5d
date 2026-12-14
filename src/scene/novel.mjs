@@ -117,10 +117,16 @@ export class NovelView {
  }
  closeChoices(){
   if(!this.choicePage)return;
-  this.choicePage=null;this.choiceEditor=null;
+  this.choicePage=null;
+  this.restoreChoiceDraft();
   this.replyOptions.replaceChildren();
   this.renderChoiceView();
   this.setChoiceNotice('');
+ }
+ restoreChoiceDraft(){
+  const previous=this.choiceEditor?.previous;
+  this.choiceEditor=null;
+  if(previous)this.restoreDraft(previous);
  }
  editReply(choice,trigger=this.directReply){
   if(!this.choicePage||this.replyChoices.hidden||this.choicesLocked)return;
@@ -135,9 +141,8 @@ export class NovelView {
  }
  returnToChoices(){
   if(!this.choiceEditor||this.input.readOnly)return;
-  const {trigger,key,previous}=this.choiceEditor;
-  this.choiceEditor=null;
-  if(previous)this.restoreDraft(previous);
+  const {trigger,key}=this.choiceEditor;
+  this.restoreChoiceDraft();
   if(key!==this.choiceKey)this.showChoices(this.choices);
   else this.renderChoiceView();
   this.render();
