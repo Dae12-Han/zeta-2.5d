@@ -9,6 +9,8 @@ import {ZetaLink} from '../zeta/link.mjs';
 
 const panel = readFileSync(new URL('./panel.mjs', import.meta.url), 'utf8');
 const syncCode = panel.slice(panel.indexOf('function restoreAppearance()'), panel.indexOf('async function prepare('));
+const characterChangeStart = panel.indexOf("$('#character').addEventListener('change',");
+const characterChangeCode = panel.slice(characterChangeStart, panel.indexOf("$('#narration-enabled').addEventListener", characterChangeStart));
 const origin = 'https://zeta-ai.io';
 const original = {id: 1, url: origin + '/ko/rooms/first'};
 const creator = {id: 2}; // Chrome can omit the URL when the extension has no access to it.
@@ -40,6 +42,7 @@ function makePanel() {
  const select = {
   options: [],
   selectedIndex: -1,
+  addEventListener(type, handler) { assert.equal(type, 'change'); this.onChange = handler; },
   get selectedOptions() { return [this.options[this.selectedIndex]].filter(Boolean); },
   replaceChildren(...options) { this.options = options; this.selectedIndex = options.length ? 0 : -1; },
   get value() { return this.selectedOptions[0]?.value ?? ''; },
@@ -70,20 +73,67 @@ function makePanel() {
   $: id => controls.get(id), document: {body: {dataset: {}}},
   binding: null, pendingId: null, uncertain: null, epoch: 0, characterRevision: 0, portraitEpoch: 0,
   readingRevision: '', latestReplyId: '', syncing: false, preparing: false, submitting: false,
-  connectionPaused: false, say() {}, update() {}, expression: {clear() {}},
+  connectionPaused: false, awaitingPreferredAvatar: false, say() {}, update() {}, expression: {clear() {}},
   gestures: {setLoading() {}, draft: {}}
  });
  vm.runInContext(syncCode, env);
+ vm.runInContext(characterChangeCode, env);
  return {env, context, select, controls, requests, saved,
   activate(tab) { active = tab; },
-  async selectFirstAvatar() { select.value = firstAvatar.url; await env.restoreAppearance(); }
+  selectAvatar(avatar) { select.value = avatar.url; select.onChange(); }
  };
 }
+
+test('initial connection uses the latest reply avatar instead of the last participant first seen', async () => {
+ const f = makePanel();
+ f.context.preferredAvatar = firstAvatar.url;
+ await f.env.sync();
+ assert.equal(f.controls.get('#appearance-target').textContent, firstAvatar.name);
+ assert.equal(f.env.appearance.key, appearanceKey(firstAvatar));
+
+ f.selectAvatar(lastAvatar);
+ await f.env.sync();
+ assert.equal(f.controls.get('#appearance-target').textContent, lastAvatar.name);
+});
+
+for (const avatarAlreadyListed of [false, true]) {
+ test(`a delayed reply replaces the provisional avatar with ${avatarAlreadyListed ? 'unchanged' : 'new'} options`, async () => {
+  const f = makePanel();
+  if (!avatarAlreadyListed) f.context.avatars = [lastAvatar];
+  await f.env.sync();
+  assert.equal(f.controls.get('#appearance-target').textContent, lastAvatar.name);
+  assert.equal(f.env.appearance.key, appearanceKey(lastAvatar));
+
+  if (!avatarAlreadyListed) f.context.avatars = [firstAvatar, lastAvatar];
+  f.context.preferredAvatar = firstAvatar.url;
+  await f.env.sync();
+  assert.equal(f.controls.get('#appearance-target').textContent, firstAvatar.name);
+  assert.equal(f.env.appearance.key, appearanceKey(firstAvatar));
+
+  f.context.preferredAvatar = lastAvatar.url;
+  await f.env.sync();
+  assert.equal(f.env.appearance.key, appearanceKey(firstAvatar));
+ });
+}
+
+test('a delayed reply preserves a manual choice made while the avatar was provisional', async () => {
+ const f = makePanel();
+ const manualAvatar = {url: 'https://image.zeta-ai.io/manual', name: '별'};
+ f.context.avatars = [firstAvatar, manualAvatar, lastAvatar];
+ await f.env.sync();
+ f.selectAvatar(manualAvatar);
+
+ f.context.preferredAvatar = firstAvatar.url;
+ f.context.avatars = [manualAvatar, firstAvatar, lastAvatar];
+ await f.env.sync();
+ assert.equal(f.controls.get('#appearance-target').textContent, manualAvatar.name);
+ assert.equal(f.env.appearance.key, appearanceKey(manualAvatar));
+});
 
 test('a creator tab round trip preserves the scene draft, settings, character and selected file', async () => {
  const f = makePanel();
  await f.env.sync();
- await f.selectFirstAvatar();
+ f.selectAvatar(firstAvatar);
  f.env.sceneModes.enter('settings');
  f.env.novel.input.value = '장면에만 쓴 초안';
  f.env.novel.dirty = true;
@@ -117,7 +167,7 @@ test('a creator tab round trip preserves the scene draft, settings, character an
 test('the paused scene connects to a different room, and leaving that room in its own tab clears the binding', async () => {
  const f = makePanel();
  await f.env.sync();
- await f.selectFirstAvatar();
+ f.selectAvatar(firstAvatar);
  f.env.novel.input.value = '이전 방 초안';
  f.env.novel.dirty = true;
 
@@ -139,7 +189,7 @@ test('the paused scene connects to a different room, and leaving that room in it
 test('a name-only avatar change updates the selected name, clears old picks and saves under the new key', async () => {
  const f = makePanel();
  await f.env.sync();
- await f.selectFirstAvatar();
+ f.selectAvatar(firstAvatar);
  const jpeg = new Blob(['test'], {type: 'image/jpeg'});
  f.saved.set(appearanceKey(firstAvatar), {kind:'sample'});
  f.controls.get('#expression-base').value = '이전 대상 파일';

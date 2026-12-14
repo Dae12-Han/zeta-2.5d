@@ -19,7 +19,7 @@ export class ZetaLink{
   if(!isZetaRoom(url)){
    // A context poll may pause while the user is away in the creator or another tab.
    if(preserveFromTabId!==undefined&&tab.id!==preserveFromTabId)return null;
-   throw new Error('크롬에서 제타 대화방을 선택해 주세요.');
+   throw new Error(url?'크롬에서 제타 대화방을 선택해 주세요.':'제타 대화방을 선택해 주세요. 이미 열려 있다면 대화방을 새로고침해 주세요.');
   }
   return {tabId:tab.id,url};
  }
