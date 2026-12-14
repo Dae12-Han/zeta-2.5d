@@ -11,6 +11,7 @@ const files=[
   "src/app/appearance-backup.mjs",
   "src/scene/overlay.js",
   "src/scene/reading.mjs",
+  "src/scene/reading-portrait.mjs",
   "src/scene/narration.mjs",
   "src/scene/interaction-cues.mjs",
   "src/scene/interaction-session.mjs",

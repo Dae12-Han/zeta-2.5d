@@ -1,5 +1,35 @@
 import {portraitLayout} from './portrait-layout.mjs';
+import {imageMetrics} from './image-metrics.mjs';
 import {distanceTransform} from '../scene/interaction-cues.mjs';
+export class ReadingPortraitView{
+ constructor(frame,caption,dialogue){
+  Object.assign(this,{frame,caption,dialogue});
+  const resize=()=>this.layout();
+  this.observer=new ResizeObserver(resize);
+  this.observer.observe(dialogue);
+  window.addEventListener('resize',resize);
+ }
+ show(mode,character,image){
+  document.body.dataset.readingPortrait=mode;
+  this.caption.hidden=!character;
+  this.caption.textContent=character?`현재 인물 · ${character.name}`:'';
+  this.frame.hidden=!image;
+  this.frame.replaceChildren();
+  this.metrics=null;
+  if(image){
+   this.metrics=imageMetrics(image);
+   image.alt=character.name;
+   this.frame.append(image);
+   this.layout();
+  }
+ }
+ layout(){
+  if(!this.metrics)return;
+  const {image,mode}=portraitLayout({...this.metrics,viewportWidth:innerWidth,viewportHeight:innerHeight,dialogueTop:this.dialogue.getBoundingClientRect().top});
+  this.frame.dataset.mode=mode;
+  Object.assign(this.frame.style,{left:image.x+'px',top:image.y+'px',width:image.width+'px',height:image.height+'px'});
+ }
+}
 export class PortraitView{
  constructor(stage){
   this.stage=stage;this.fallback=document.createElement('img');this.fallback.className='portrait-fallback';this.fallback.alt='터치할 얼굴을 찾지 못한 원본 이미지';stage.append(this.fallback);this.frame=document.createElement('div');this.frame.className='portrait-frame';stage.append(this.frame);
