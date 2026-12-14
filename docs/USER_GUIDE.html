@@ -56,7 +56,7 @@ npm run build</code></pre>
    <li><strong>압축해제된 확장 프로그램을 로드합니다</strong>를 누르고 <code>dist/extension</code> 폴더를 선택해 주세요. 확장 목록에 <strong>너와, 다음 장면</strong>이 보이면 설치됐어요.</li>
   </ol>
   <details><summary>확장을 이미 설치했고 업데이트만 필요한 경우</summary>
-   <p>기존 소스 폴더를 업데이트했다면 <code>npm run build</code>를 실행한 뒤 <code>chrome://extensions</code>에서 확장을 새로고침해 주세요. 새 ZIP을 다른 폴더에 풀었다면 그곳에서 빌드한 <code>dist/extension</code>을 위와 같이 로드해 주세요. 제타 대화방도 새로고침해 주세요.</p>
+   <p>기존 소스 폴더를 업데이트했다면 <code>npm run build</code>를 실행한 뒤 <code>chrome://extensions</code>에서 확장을 새로고침해 주세요. 새 ZIP을 다른 폴더에 풀었다면 그곳에서 빌드한 <code>dist/extension</code>을 위와 같이 로드해 주세요. 이미 열어 둔 제타 방은 사이드 패널에서 <strong>현재 대화방 연결하기</strong>를 눌러 연결해 주세요.</p>
   </details>
  </div>
  <div class="capture-stack">
@@ -78,7 +78,7 @@ npm run build</code></pre>
   <div class="copy">
    <ol>
     <li>확장을 설치한 Chrome 프로필에서 <a href="https://zeta-ai.io/ko">제타 웹</a>에 로그인하고, 이미지를 쓰고 싶은 캐릭터의 <strong>대화방</strong>을 열어 주세요.</li>
-    <li>왼쪽 아래 <strong>✧ 터치 장면</strong>을 눌러 주세요. 버튼이 안 보이면 제타 대화방을 새로고침해 보세요.</li>
+    <li>왼쪽 아래 <strong>✧ 터치 장면</strong>을 눌러 주세요. 버튼이 안 보이거나 연결을 기다리는 화면이 뜨면 Chrome 확장 아이콘을 눌러 사이드 패널을 열고 <strong>현재 대화방 연결하기</strong>를 눌러 주세요.</li>
     <li>장면 오른쪽 위 <strong>장면 설정</strong>을 열어 주세요. <strong>등록할 캐릭터</strong>의 이름을 확인하고, 방에 여러 캐릭터가 있으면 목록에서 원하는 대상을 선택해 주세요.</li>
    </ol>
   </div>
@@ -208,7 +208,7 @@ npm run build</code></pre>
 
 <section class="step" aria-labelledby="extra"><div class="step-head"><span class="step-num">+</span><div><h2 id="extra">조금 더 용기 내고 싶은 날에는</h2><p>일부 기능은 현재 읽는 지문에 따라 표시됩니다.</p></div></div><div class="feature-grid"><article><h3>눈맞춤에 답하기</h3><p>지원하는 눈맞춤 지문을 끝까지 읽으면 사용할 수 있어요. 옆으로 밀어 시선을 피하고 돌아온 뒤 <strong>행동 준비</strong>로 확정하세요.</p></article><article><h3>거리로 답하기</h3><p>위로 끌면 다가가기, 아래로 끌면 물러서기를 미리 봅니다. 마음에 드는 거리에서 <strong>행동 준비</strong>를 누르세요.</p></article><article><h3>지문에 맞춘 반응</h3><p>설정에서 지문 반응을 켜세요. 미소·눈 감기는 표정 파일이 필요하며, 지원하는 명확한 지문에서만 표현합니다.</p></article></div></section>
 
-<section id="help" class="step"><div class="step-head"><span class="step-num">?</span><div><h2>막히면 여기부터 확인하세요</h2></div></div><details><summary>✧ 터치 장면 버튼이 안 보여요</summary><p>확장을 설치한 Chrome 프로필과 같은지 확인하세요. 제타 홈페이지가 아니라 실제 대화방을 연 뒤 새로고침해 주세요. 설치·업데이트 방법은 <a href="#install">설치 안내</a>에 있어요.</p></details><details><summary>전신 대신 네모난 프로필 사진이 보여요</summary><p><a href="#images">전신 이미지를 준비</a>한 뒤 장면 설정의 기본 이미지에 등록하세요. 등록할 캐릭터 이름도 확인해 주세요.</p></details><details><summary>이미지는 보이는데 터치가 안 돼요</summary><p>이미지 분석 완료 안내를 기다려 주세요. 얼굴 검출 실패라면 얼굴이 더 크고 선명하게 보이는 한 사람의 사진으로 바꿔 주세요.</p></details><details><summary>미소나 눈 감기가 안 나와요</summary><p>기본·미소 파일 두 장을 등록했는지, 지문 반응이 켜졌는지 확인하세요. 모든 서술을 해석하지는 않으며 지원하는 명확한 지문에서만 반응해요.</p></details><details><summary>재열기 후 다시 등록하라고 나와요</summary><p>저장 완료 안내를 확인해 주세요. 다른 Chrome 프로필이거나 캐릭터 이름·프로필 이미지 주소가 바뀌면 다시 등록해야 할 수 있어요.</p></details><details><summary>입력 충돌 또는 전송 확인 실패가 나왔어요</summary><p>내 문장을 먼저 복사해 보관하고, 원래 제타의 입력창과 대화 기록을 확인하세요. 확인 전에는 전송 버튼을 다시 누르지 마세요.</p></details></section>
+<section id="help" class="step"><div class="step-head"><span class="step-num">?</span><div><h2>막히면 여기부터 확인하세요</h2></div></div><details><summary>✧ 터치 장면 버튼이 안 보여요</summary><p>확장을 설치한 Chrome 프로필과 같은지 확인하세요. 제타 대화방을 열고 사이드 패널의 <strong>현재 대화방 연결하기</strong>를 눌러 주세요. 설치·업데이트 방법은 <a href="#install">설치 안내</a>에 있어요.</p></details><details><summary>전신 대신 네모난 프로필 사진이 보여요</summary><p><a href="#images">전신 이미지를 준비</a>한 뒤 장면 설정의 기본 이미지에 등록하세요. 등록할 캐릭터 이름도 확인해 주세요.</p></details><details><summary>이미지는 보이는데 터치가 안 돼요</summary><p>이미지 분석 완료 안내를 기다려 주세요. 얼굴 검출 실패라면 얼굴이 더 크고 선명하게 보이는 한 사람의 사진으로 바꿔 주세요.</p></details><details><summary>미소나 눈 감기가 안 나와요</summary><p>기본·미소 파일 두 장을 등록했는지, 지문 반응이 켜졌는지 확인하세요. 모든 서술을 해석하지는 않으며 지원하는 명확한 지문에서만 반응해요.</p></details><details><summary>재열기 후 다시 등록하라고 나와요</summary><p>저장 완료 안내를 확인해 주세요. 다른 Chrome 프로필이거나 캐릭터 이름·프로필 이미지 주소가 바뀌면 다시 등록해야 할 수 있어요.</p></details><details><summary>입력 충돌 또는 전송 확인 실패가 나왔어요</summary><p>내 문장을 먼저 복사해 보관하고, 원래 제타의 입력창과 대화 기록을 확인하세요. 확인 전에는 전송 버튼을 다시 누르지 마세요.</p></details></section>
 </main>
 <footer><div class="wrap">제작·다운로드 화면은 2026-12-14 실제 제타 화면에서 버튼 영역을 잘라 담았어요. 장면 설정과 이미지 등록은 공개 예시 대화로 촬영했어요. 터치·대답 화면의 캡처에는 이전 로고와 버튼 이름이 보일 수 있어요.<p>얼굴 분석·연출에는 별도 유료 AI API 키가 필요하지 않아요. 이미지 생성 비용과 이용 제한은 사용하는 도구의 안내를 따라요.</p><div class="links"><a href="USER_GUIDE.md">글로 읽는 사용법</a><a href="#install">설치·실행 안내</a><a href="#intro">처음으로 ↑</a></div></div></footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-head"><strong id="lightbox-title">원본 캡처</strong><button id="close-lightbox" type="button">닫기 · Esc</button></div><img id="lightbox-image" alt=""></dialog>

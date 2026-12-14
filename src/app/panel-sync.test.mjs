@@ -9,6 +9,7 @@ import {ZetaLink} from '../zeta/link.mjs';
 
 const panel = readFileSync(new URL('./panel.mjs', import.meta.url), 'utf8');
 const syncCode = panel.slice(panel.indexOf('function restoreAppearance()'), panel.indexOf('async function prepare('));
+const connectCode = panel.slice(panel.indexOf("$('#connect').addEventListener"), panel.indexOf("$('#character').addEventListener('change',"));
 const characterChangeStart = panel.indexOf("$('#character').addEventListener('change',");
 const characterChangeCode = panel.slice(characterChangeStart, panel.indexOf("$('#narration-enabled').addEventListener", characterChangeStart));
 const origin = 'https://zeta-ai.io';
@@ -24,17 +25,27 @@ class Option {
  }
 }
 
-function makePanel() {
+function makePanel({initiallyConnected=true}={}) {
  let active = original;
+ let connected=initiallyConnected;
  const context = {key: 'first', draft: '제타 입력', avatars: [firstAvatar, lastAvatar], story: [], editable: true};
  const anotherContext = {...context, key: 'second', draft: '다른 방 입력', avatars: [lastAvatar]};
  const requests = [];
- const link = new ZetaLink({tabs: {
+ const registeredScripts=['src/app/content.js'];
+ const link = new ZetaLink({runtime:{getManifest:()=>({content_scripts:[{js:registeredScripts}]})},scripting:{
+  async executeScript({target,files}){
+   assert.deepEqual(target,{tabId:original.id,allFrames:true});
+   assert.deepEqual(files,registeredScripts);
+   requests.push([target.tabId,'inject']);
+   connected=true;
+  }
+ },tabs: {
   query: async () => [active],
   async sendMessage(id, {type}) {
    requests.push([id, type]);
    if (type === 'room-location') throw new Error('Could not establish connection.');
    assert.equal(type, 'context');
+   if(!connected)throw new Error('Could not establish connection. Receiving end does not exist.');
    return {ok: true, context: id === original.id ? context : anotherContext};
   }
  }});
@@ -48,9 +59,12 @@ function makePanel() {
   get value() { return this.selectedOptions[0]?.value ?? ''; },
   set value(value) { this.selectedIndex = this.options.findIndex(option => option.value === value); }
  };
- const controls = new Map(['#connection', '#send', '#appearance-target', '#expression-base',
+ const controls = new Map(['#connection', '#connect', '#send', '#appearance-target', '#expression-base',
   '#expression-joy', '#apply-expressions', '#use-silver', '#use-profile'].map(id => [id, {}]));
  controls.set('#character', select);
+ const connect=controls.get('#connect');
+ connect.textContent='현재 대화방 연결하기';
+ connect.addEventListener=(type,handler)=>{assert.equal(type,'click');connect.click=handler;};
 
  const saved = new Map();
  const appearance = new AppearanceSession({
@@ -77,12 +91,28 @@ function makePanel() {
   gestures: {setLoading() {}, draft: {}}
  });
  vm.runInContext(syncCode, env);
+ vm.runInContext(connectCode, env);
  vm.runInContext(characterChangeCode, env);
  return {env, context, select, controls, requests, saved,
   activate(tab) { active = tab; },
   selectAvatar(avatar) { select.value = avatar.url; select.onChange(); }
  };
 }
+
+test('the panel connects an already open room on demand while a context poll is running',async()=>{
+ const f=makePanel({initiallyConnected:false}),button=f.controls.get('#connect');
+ await f.env.sync();
+ assert.equal(button.hidden,false);
+ assert.match(f.controls.get('#connection').textContent,/현재 대화방 연결하기/);
+ const poll=f.env.sync();
+ await Promise.all([poll,button.click()]);
+ assert.equal(button.hidden,true);
+ assert.equal(button.disabled,false);
+ assert.equal(f.env.novel.text,'제타 입력');
+ assert.deepEqual(f.requests,[
+  [original.id,'context'],[original.id,'context'],[original.id,'context'],[original.id,'inject'],[original.id,'context']
+ ]);
+});
 
 test('initial connection uses the latest reply avatar instead of the last participant first seen', async () => {
  const f = makePanel();

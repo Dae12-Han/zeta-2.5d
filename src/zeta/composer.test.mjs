@@ -135,5 +135,26 @@ test('in-page launch resolves the room from its content script when tabs omits U
  const wrong=new ZetaLink({tabs:{query:async()=>[{id:12}],sendMessage:async()=>({ok:true,context:{url:'https://example.com'}})}});
  await assert.rejects(wrong.active(),/제타 대화방/);
  const missing=new ZetaLink({tabs:{query:async()=>[{id:12}],sendMessage:async()=>{throw new Error('Could not establish connection.');}}});
- await assert.rejects(missing.active(),/대화방을 새로고침/);
+ await assert.rejects(missing.active(),/제타 대화방 탭을 선택/);
+});
+
+test('manual reconnection stops if the active room changes before injection or before the retry',async()=>{
+ const first={id:12,url:'https://zeta-ai.io/ko/rooms/first'};
+ const second={id:12,url:'https://zeta-ai.io/ko/rooms/second'};
+ for(const changeAfter of ['request','injection']){
+  let active=first;
+  const calls=[];
+  const link=new ZetaLink({tabs:{
+   query:async()=>[active],
+   async sendMessage(_,message){
+    calls.push(message.type);
+    if(changeAfter==='request')active=second;
+    throw new Error('Could not establish connection. Receiving end does not exist.');
+   }
+  },runtime:{getManifest:()=>({content_scripts:[{js:['src/app/content.js']}]})},scripting:{
+   async executeScript(){calls.push('inject');active=second;}
+  }});
+  await assert.rejects(link.context({reconnect:true}),/대화방이 바뀌었어요/);
+  assert.deepEqual(calls,changeAfter==='request'?['context']:['context','inject']);
+ }
 });

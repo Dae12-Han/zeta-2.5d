@@ -24,7 +24,7 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode[data-reading-portrait=narration]:not([data-composing=true]) .dialogue:before{display:none}
 .novel-mode .portrait-settings{display:none;position:fixed;right:24px;top:75px;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 125px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:22px;border:1px solid #e8d3b533;border-radius:14px;background:#25212eee;backdrop-filter:blur(24px);z-index:9;box-shadow:0 20px 60px #08091155}
 .novel-mode[data-settings-open=true] .portrait-settings{display:block}.novel-mode .portrait-settings>strong{display:block;font-size:13px;font-weight:500;color:#e6d2b6}
-.novel-mode .file{font-size:11px;color:#dacbb5}.novel-mode .file input{max-width:100%;font-size:11px}.novel-mode #connect{font-size:11px;padding:8px 12px}.novel-mode #portrait-status{color:#e7dac9;font-size:11px}
+.novel-mode .file{font-size:11px;color:#dacbb5}.novel-mode .file input{max-width:100%;font-size:11px}.novel-mode #portrait-status{color:#e7dac9;font-size:11px}
 .novel-mode #touch-mount{position:fixed;inset:0;z-index:0;overflow:hidden}
 .novel-mode #gesture-demo{margin:0;padding:0;max-width:none;border:0;background:transparent;border-radius:0;height:100%;width:100%;position:relative}
 .novel-mode #gesture-demo h2,.novel-mode #gesture-demo .gr-note,.novel-mode #gesture-demo .gr-draft,.novel-mode #gesture-demo .controls{display:none}
@@ -55,6 +55,8 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode [data-line][data-kind=narration]{color:#e5d9c7;font-size:clamp(15px,1.45vw,19px);font-style:normal;line-height:2}
 .novel-mode [data-line]:focus-visible{outline:1px solid #e2c49b;outline-offset:7px;border-radius:3px}
 .novel-mode .dialogue-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.novel-mode .dialogue-bottom:has(#connect:not([hidden])) :is(nav,.scene-actions){display:none}
+.novel-mode #connect{margin-left:auto;padding:11px 16px;border:0;border-radius:25px;background:#e4c8a2;color:#352837;font-size:12px;font-weight:600}
 .novel-mode nav{display:flex;align-items:center;gap:10px}.novel-mode nav button{padding:2px 9px;border:0;background:transparent;color:#e6d6bf;font-size:21px}.novel-mode nav button:disabled{opacity:.2}
 .novel-mode [data-read-cue]{font-size:10px;letter-spacing:.03em;color:#d8cab593}
 .novel-mode .scene-actions{display:flex;gap:8px}.novel-mode .scene-actions button{font-size:11px;padding:9px 15px;border:1px solid #d8bc9650;border-radius:30px;background:transparent;color:#e9d8be}
