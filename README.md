@@ -78,12 +78,13 @@ npm run check:build
 
 ## AI 개발 스킬
 
-AI와 함께 **구현 전에 무엇을 만들지 정하고 → 변경 뒤에는 요청한 범위 안에서 만들었는지 확인**하는 두 스킬을 사용했어요. 지침과 참고 자료를 저장소에 함께 담았어요.
+AI와 함께 **구현 전 계획 → 변경 범위 확인 → PR 리뷰**를 수행하는 세 스킬을 사용해요. 지침과 참고 자료를 저장소에 함께 담았어요.
 
 | 스킬 | 언제 쓰나요? | 맡기는 일 |
 | --- | --- | --- |
 | [pjt-dev-spec](.agents/skills/pjt-dev-spec/SKILL.md) | 새 기능·구조 변경을 구현하기 전 | 현재 코드 조사 → 갭 분석 → 설계 검토 → 개발 스펙 작성. 요구사항과 구현·검증 계획을 연결해요. |
 | [scope-guard](.agents/skills/scope-guard/SKILL.md) | 기능 구현·버그 수정·리뷰 중 | 요청과 실제 diff를 대조해 무관한 변경과 검수 누락을 확인해요. 충돌 해결에서는 양쪽 기능을 보존할 근거도 살펴봐요. |
+| [pr-review](.agents/skills/pr-review/SKILL.md) | PR 리뷰·머지 가능 여부 확인 | 실제 diff·호출 경로·테스트·실제 환경 검증·최신 GitHub 상태를 대조해 결함과 머지 판단을 정리해요. 확장 업데이트·외형 이관·캐릭터 전환 검토 항목도 포함해요. |
 
 Codex에서 저장소를 열고 이렇게 요청하면 돼요.
 
@@ -91,6 +92,8 @@ Codex에서 저장소를 열고 이렇게 요청하면 돼요.
 $pjt-dev-spec 지문 연출에 새 동작을 추가하기 전에 현재 코드를 조사하고 개발 스펙을 작성해 줘.
 
 $scope-guard 이번 기능의 diff에 무관한 변경이나 검수 누락이 있는지 확인해 줘.
+
+$pr-review 이번 PR의 변경과 검증 근거를 리뷰하고 머지 가능 여부를 알려 줘.
 ```
 
 [계층·의존성 규칙](.agents/skills/pjt-dev-spec/references/clean-architecture.md) · [코드 조사 지도](.agents/skills/pjt-dev-spec/references/project-context.md) · [스펙 템플릿](.agents/skills/pjt-dev-spec/assets/spec-template.md)

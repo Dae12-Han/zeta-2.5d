@@ -1,0 +1,4 @@
+interface:
+  display_name: "PR 리뷰"
+  short_description: "PR 변경·테스트·실제 검증을 검토하고 머지 가능 여부를 판단"
+  default_prompt: "$pr-review 이 PR의 변경과 검증 근거를 검토하고, 수정할 문제와 머지 가능 여부를 알려줘."
