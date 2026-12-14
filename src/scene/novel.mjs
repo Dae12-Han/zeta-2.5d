@@ -8,8 +8,13 @@ export class NovelView {
   this.line=this.root.querySelector('[data-line]');this.raf=0;this.pageSize=innerWidth<650?84:170;
   this.chip=this.root.querySelector('[data-action-chip]');this.chip.addEventListener('click',()=>this.compose(true));
   this.input.addEventListener('input',()=>{this.dirty=this.input.value!==this.base;onChange();});
+  const delivery=document.querySelector('.scene-delivery');
+  const deliveryParent=delivery.parentNode,deliveryNext=delivery.nextSibling;
+  const composeSheet=this.root.querySelector('.compose-sheet');
   document.querySelector('#novel-mode').addEventListener('click',()=>{
    document.body.classList.toggle('novel-mode');
+   if(this.active)composeSheet.append(delivery);
+   else deliveryParent.insertBefore(delivery,deliveryNext);
    document.querySelector('#novel-mode').setAttribute('aria-pressed',String(this.active));
    this.root.hidden=!this.active;this.render();onChange();
   });

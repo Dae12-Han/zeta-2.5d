@@ -8,7 +8,7 @@ export class PortraitView{
  }
  set(metrics,preview,name){
   this.metrics=metrics;document.body.style.setProperty('--portrait-backdrop',`url("${preview}")`);
-  document.querySelector('[data-touch-target]').textContent=metrics.prepared?`대화 상대 · ${name} · 준비한 외형`:`손길을 받을 캐릭터 · ${name}`;this.layout();
+  document.querySelector('[data-touch-target]').textContent=metrics.prepared?`대화 상대 · ${name} · 준비한 외형`:`대화 상대 · ${name}`;this.layout();
  }
  setDistance(level){
   const transform=distanceTransform(level);this.distance=transform.level;this.stage.style.transform='scale('+transform.scale+')';
