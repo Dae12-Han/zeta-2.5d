@@ -16,10 +16,10 @@ function newUserMessage(previous,story,order){
 function replyKey(parts){
  const runs=[];
  for(const part of parts){
-  const text=part.text.trim().replace(/\s+/gu,' ');
+  const text=part.text;
   if(!text)continue;
   const isAction=Boolean(part.isAction),last=runs.at(-1);
-  if(last?.isAction===isAction)last.text+=' '+text;
+  if(last?.isAction===isAction)last.text+=text;
   else runs.push({text,isAction});
  }
  return JSON.stringify(runs);
@@ -179,25 +179,29 @@ export class NovelView {
   this.story=context.story||[];
   const previous=this.observedMessages||new Set();
   const current=new Set(this.story.map(beat=>beat.messageId).filter(Boolean));
-  if(reset||(mode||this.sentReply)&&current.size)this.observedMessages=current;
-  const canObserve=mode&&!reset&&(!this.waiting||this.waiting.native);
   const order=context.messageOrder?.length?context.messageOrder:[...current];
+  const nativeMessageId=this.waiting?.nativeMessageId;
+  const continuous=!nativeMessageId||order.includes(nativeMessageId);
+  if(reset||(mode||this.sentReply)&&current.size&&continuous)this.observedMessages=current;
+  const canObserve=mode&&!reset&&continuous&&(!this.waiting||nativeMessageId);
   const outgoing=canObserve?newUserMessage(previous,this.story,order):[];
+  const sources=outgoing.filter(beat=>beat.replyParts!==undefined);
+  const exactParts=sources.length===1?sources[0].replyParts?.map(({kind,text})=>({text,isAction:kind==='narration'})):null;
   const follow=outgoing.length&&this.active&&(mode==='compose'||mode==='reading'&&!this.hasNext);
   this.player=resolvePlayer(context.player,reset?null:this.player);
   if(reset){this.timeline.reset();this.chip.hidden=true;this.resetReply();this.compose(false);}
-  if(outgoing.length)this.reconcileSentDraft(context,outgoing);
+  if(outgoing.length)this.reconcileSentDraft(context,exactParts);
   else if(reset||context.draftKnown!==false){
    this.latest=context.draft;
    if(reset||!this.dirty||this.text===this.latest)this.accept(context.draft);
   }
   if(follow){
    const first=outgoing[0];
-   const parts=outgoing.flatMap((beat,index)=>[
+   const parts=exactParts||outgoing.flatMap((beat,index)=>[
     ...(index?[{text:' '}]:[]),{text:beat.text,isAction:beat.isAction}
    ]);
    this.waitForReply(previous);
-   this.waiting.native=true;
+   this.waiting.nativeMessageId=first.messageId;
    const author=first.speaker?{name:first.speaker,url:first.avatar}:context.player;
    this.sent(parts.map(part=>part.text).join(''),first.messageId,author,parts);
   }
@@ -224,9 +228,11 @@ export class NovelView {
   const sent=this.sentReply;
   if(sent){
    if(!sent.avatar&&this.player?.name===sent.speaker&&this.player.url)sent.avatar=this.player.url;
-   const {seen}=this.waiting,beats=this.timeline.beats;
+   const {seen,nativeMessageId}=this.waiting,beats=this.timeline.beats;
    const previous=beats.findLastIndex(beat=>seen.has(beat.messageId)||beat.kind==='user');
-   const next=beats.findIndex((beat,index)=>index>previous&&!seen.has(beat.messageId)&&beat.kind!=='user');
+   const sentIndex=order.indexOf(nativeMessageId);
+   const later=nativeMessageId?new Set(sentIndex<0?[]:order.slice(sentIndex)):null;
+   const next=beats.findIndex((beat,index)=>index>previous&&!seen.has(beat.messageId)&&beat.kind!=='user'&&(!later||later.has(beat.messageId)));
    if(next>=0){
     this.timeline.index=next;
     this.resetReply();
@@ -236,9 +242,9 @@ export class NovelView {
   this.renderConflict();this.render();
   return outgoing.length>0;
  }
- reconcileSentDraft(context,outgoing){
-  const sentKey=replyKey(outgoing);
-  const matches=text=>replyKey(sentReplyParts(text)||[{text}])===sentKey;
+ reconcileSentDraft(context,parts){
+  const sentKey=parts?replyKey(parts):null;
+  const matches=text=>sentKey!==null&&replyKey(sentReplyParts(text)||[{text}])===sentKey;
   const current={text:this.text,base:this.base},editor=this.choiceEditor;
   const drafts=editor?.seed===current.text?[editor.previous,current]:[current,editor?.previous];
   const retained=drafts.find(draft=>draft?.text.trim()&&!matches(draft.text));

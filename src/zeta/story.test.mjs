@@ -90,14 +90,18 @@ test('DOM rows preserve separate speakers, narration and user messages, excludin
  };
  const a=makeChat('하루',[node('P',node('EM',text('창가에 앉았다.')),text('안녕.'))]);
  const b=makeChat('봄',[node('P',text('나도 왔어.'))]);
- const c=makeChat('나',[node('P',node('EM',text('손을 흔든다.')),text('반가워.'))],true);
+ const c=makeChat('나',[node('P',node('EM',text('손을 흔든다.')),text('  반가워.')),node('P',text('다시 왔어.'))],true);
  const message={id:'message-one',getAttribute:()=>null,querySelectorAll:()=>[a.chat,b.chat,c.chat]};
  for(const r of[a,b,c])r.row.parentElement=message;
  const doc={querySelector:()=>({querySelectorAll:selector=>selector.startsWith('[data-key')?[]:[message]})};
- const result=readStory(doc);assert.deepEqual(result.map(b=>[b.kind,b.speaker,b.text]),[['narration','','창가에 앉았다.'],['speech','하루','안녕.'],['speech','봄','나도 왔어.'],['user','나','손을 흔든다.'],['user','나','반가워.']]);
- assert.equal(new Set(result.map(b=>b.id)).size,5);
- assert.deepEqual(result.map(b=>b.actor),['하루','하루','봄','','']);
+ const result=readStory(doc);assert.deepEqual(result.map(b=>[b.kind,b.speaker,b.text]),[['narration','','창가에 앉았다.'],['speech','하루','안녕.'],['speech','봄','나도 왔어.'],['user','나','손을 흔든다.'],['user','나','반가워.'],['user','나','다시 왔어.']]);
+ assert.equal(new Set(result.map(b=>b.id)).size,6);
+ assert.deepEqual(result.map(b=>b.actor),['하루','하루','봄','','','']);
  assert.equal(result[3].isAction,true);
+ assert.deepEqual(result[3].replyParts,[
+  {kind:'narration',text:'손을 흔든다.'},{kind:'speech',text:'  반가워.'},
+  {kind:'speech',text:'\n\n'},{kind:'speech',text:'다시 왔어.'}
+ ]);
  assert.equal(result[4].isAction,undefined);
  assert.deepEqual(readStory({querySelector:()=>null}),[]);
 });

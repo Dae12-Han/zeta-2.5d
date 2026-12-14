@@ -295,7 +295,7 @@ test('a choice sent in Zeta closes the panel editor, clears its echo and waits f
  assert.equal(f.novel.text,choice.text);
 
  const speech={id:'echo:1',messageId:'sent',kind:'user',speaker:player.name,text:'안녕.'};
- const action={...speech,id:'echo:0',isAction:true,text:'손을 흔든다.'};
+ const action={...speech,id:'echo:0',isAction:true,text:'손을 흔든다.',replyParts:choice.parts};
  assert.equal(poll({story:[previous,action,speech],choices:[],directEntry:false}),true);
  const line=f.get('[data-line]');
  assert.equal(f.session.mode,'reading');
@@ -305,7 +305,7 @@ test('a choice sent in Zeta closes the panel editor, clears its echo and waits f
  assert.equal(f.get('#novel').dataset.awaiting,'true');
  assert.equal(f.get('[data-reply-status]').textContent,'제타에서 다음 답변을 기다리는 중…');
  assert.deepEqual(line.children.map(part=>typeof part==='string'?part:[part.tagName,part.textContent]),[
-  ['em','손을 흔든다.'],' ','안녕.'
+  ['em','손을 흔든다.'],' 안녕.'
  ]);
  const sent=f.novel.sentReply;
  assert.equal(poll({story:[previous,action,speech],choices:[],directEntry:false}),false);
@@ -351,7 +351,9 @@ test('native send follows a response in the same poll and retains an unrelated d
 test('native send preserves an independently edited draft when only its words match the sent action',t=>{
  const f=harness(t);
  const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};
- const echo={id:'send',messageId:'send',kind:'user',text:'손을 흔든다.',isAction:true};
+ const echo={id:'send',messageId:'send',kind:'user',text:'손을 흔든다.',isAction:true,replyParts:[
+  {kind:'narration',text:'손을 흔든다.'}
+ ]};
  const context={story:[old],draft:'',editable:true,maxLength:5000};
  f.novel.sync(context,false,'reading');
  f.emit('[data-next]');
@@ -359,6 +361,45 @@ test('native send preserves an independently edited draft when only its words ma
  f.novel.sync({...context,story:[old,echo]},false,f.session.mode);
  assert.equal(f.novel.text,echo.text);
  assert.equal(f.get('#novel').dataset.awaiting,'true');
+});
+
+test('native send preserves a panel draft whose spaces and line breaks differ from the sent line',t=>{
+ const f=harness(t);
+ const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};
+ const echo={id:'sent',messageId:'sent',kind:'user',text:'첫째 둘째',replyParts:[
+  {kind:'speech',text:'첫째 둘째'}
+ ]};
+ const context={story:[old],draft:'',editable:true,maxLength:5000};
+ f.novel.sync(context,false,'reading');
+ f.emit('[data-next]');
+ const draft='첫째  \n둘째';
+ f.novel.input.value=draft;f.emit('textarea','input');
+ f.novel.sync({...context,story:[old,echo]},false,f.session.mode);
+ assert.equal(f.novel.text,draft);
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+});
+
+test('native waiting ignores an older virtualized window until the outgoing row reconnects',t=>{
+ const f=harness(t);
+ const old={id:'past',messageId:'past',kind:'speech',text:'이전 장면'};
+ const echo={id:'sent',messageId:'sent',kind:'user',text:'새로 보낸 말'};
+ const history={...old,id:'history',messageId:'history',text:'훨씬 오래된 대사'};
+ const reply={...old,id:'reply',messageId:'reply',text:'새 답변'};
+ const context={draft:'',editable:true,maxLength:5000};
+ const poll=(story,messageOrder)=>f.novel.sync({...context,story,messageOrder},false,f.session.mode);
+ poll([old],['past']);
+ poll([old,echo],['past','sent']);
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+
+ poll([history],['history']);
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+ assert.equal(f.get('#novel').dataset.replyArrived,'false');
+ assert.equal(f.novel.line.textContent,echo.text);
+
+ // The sent row can still be in the DOM order after dropping out of the parsed story.
+ poll([reply],['sent','reply']);
+ assert.equal(f.novel.line.textContent,reply.text);
+ assert.equal(f.get('#novel').dataset.replyArrived,'true');
 });
 
 test('an older reading position, initial chat history and a different room do not jump into a waiting page',t=>{
