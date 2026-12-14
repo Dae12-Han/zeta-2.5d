@@ -93,6 +93,8 @@ $pjt-dev-spec 지문 연출에 새 동작을 추가하기 전에 현재 코드�
 $scope-guard 이번 기능의 diff에 무관한 변경이나 검수 누락이 있는지 확인해 줘.
 ```
 
+PR을 만들 때는 [본문 양식](.github/PULL_REQUEST_TEMPLATE.md)에 변경 내용·실제 검증 결과·영향과 남은 확인을 적어 주세요. 관련 스펙과 검증 문서도 함께 연결하면 돼요.
+
 [계층·의존성 규칙](.agents/skills/pjt-dev-spec/references/clean-architecture.md) · [코드 조사 지도](.agents/skills/pjt-dev-spec/references/project-context.md) · [스펙 템플릿](.agents/skills/pjt-dev-spec/assets/spec-template.md)
 
 AI가 만든 코드도 실제 사용에서는 다시 확인해야 했어요. 사용자 피드백으로 드러난 문제와 개선 과정은 [AI 코드 재검증 기록](docs/AI_CODE_VALIDATION.md)에, 확인한 동작과 남은 범위는 [개발자 안내](docs/DEVELOPMENT_GUIDE.md#검증-현황)에 정리했어요.
