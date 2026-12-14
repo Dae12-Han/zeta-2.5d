@@ -64,7 +64,7 @@ async function loadReadingPortrait(character){
 function updateReadingPortrait(beat,mode=sceneModes?.mode){
  const sent=novel.sentReply;
  if(novel.active&&(mode==='compose'||mode==='reading'&&sent)){
-  const player=sent?{name:sent.speaker,url:sent.avatar}:binding?.context.player;
+  const player=novel.replyPlayer;
   void readingPortrait.select({room:identity(binding),character:player?.url?player:null,pageId:'reply'});
   return false;
  }
@@ -241,9 +241,8 @@ $('#send').addEventListener('click',async()=>{
   }
   sendRequested=true;
   const context=await link.bound(selected,{type:'send',id,text});if(own!==epoch)return;
-  const player=context.player||binding.context.player;
   pendingId=null;binding={...selected,context};gestures.draft.value=context.draft;novel.accept(context.draft);
-  novel.sent(text,id,player);novel.sync(context);say(isFixture?'예시 답변이 도착했어요.':'보냈어요. 답변은 제타에서 이어져요.');
+  novel.sent(text,id,context.player);novel.sync(context);say(isFixture?'예시 답변이 도착했어요.':'보냈어요. 답변은 제타에서 이어져요.');
  }catch(error){
   if(own!==epoch)return;
   novel.resetReply();novel.render();

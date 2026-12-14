@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {mountSceneModes} from './scene-modes.mjs';
 import {NovelView} from '../scene/novel.mjs';
 
@@ -168,6 +170,98 @@ test('a confirmed reply holds the player line until the first new response, with
  assert.equal(f.get('[data-speaker]').textContent,'하루');
  assert.equal(f.get('[data-reply-status]').textContent,'');
  assert.equal(f.get('#novel').dataset.replyArrived,'true');
+});
+
+test('leave the waiting screen when Zeta has no answer and keep reading after a late answer',t=>{
+ const f=harness(t),back=f.get('[data-reply-back]');
+ const first={id:'first',messageId:'reply',kind:'speech',speaker:'하루',text:'첫 번째 대사'};
+ const last={...first,id:'last',text:'마지막 대사'};
+ const outgoing={id:'echo',messageId:'sent',kind:'user',speaker:'또또',text:'보낸 대사'};
+ const context={story:[first,last],player:{name:'또또'},draft:outgoing.text,editable:true,maxLength:5000};
+ f.novel.sync(context);
+ assert.equal(back.hidden,true);
+ f.emit('[data-next]');
+ f.emit('[data-next]');
+ f.novel.waitForReply();
+ f.novel.sent(outgoing.text,'sent',context.player);
+ const unanswered={...context,story:[first,last,outgoing],draft:'제타에 남긴 새 초안'};
+ f.novel.sync({...unanswered,editable:false});
+ f.novel.sync(unanswered);
+ assert.equal(back.hidden,false);
+ assert.equal(f.get('[data-next]').disabled,true);
+
+ f.emit('[data-reply-back]');
+ assert.equal(back.hidden,true);
+ assert.equal(f.get('#novel').dataset.awaiting,'false');
+ assert.equal(f.get('[data-reply-status]').textContent,'');
+ assert.equal(f.get('[data-line]').textContent,last.text);
+ assert.equal(f.doc.focused,f.novel.line);
+ assert.equal(f.novel.text,unanswered.draft);
+ f.emit('[data-prev]');
+ assert.equal(f.get('[data-line]').textContent,first.text);
+
+ const response={...first,id:'new',messageId:'new-reply',text:'늦게 도착한 답변'};
+ f.novel.sync({...unanswered,story:[first,last,outgoing,response]});
+ assert.equal(f.get('[data-line]').textContent,first.text);
+ for(let i=0;i<3;i++)f.emit('[data-next]');
+ assert.equal(f.get('[data-line]').textContent,response.text);
+});
+
+test('panel keeps the player portrait through stage and send with incomplete profile data',async t=>{
+ const f=harness(t);
+ const player={name:'또또',url:'https://image.zeta-ai.io/profile-image/player'};
+ const story=[{id:'last',messageId:'reply',kind:'speech',speaker:'하루',text:'마지막 대사'}];
+ const context={story,player,draft:'보낼 대사',editable:true,maxLength:5000};
+ f.novel.sync(context);
+ f.emit('[data-next]');
+ let onSend,shown,stagedPortrait;
+ const env=vm.createContext({
+  binding:{context},connectionPaused:false,uncertain:null,submitting:false,preparing:false,epoch:0,pendingId:null,
+  novel:f.novel,sceneModes:f.session,crypto:{randomUUID:()=> 'send-id'},gestures:{draft:{}},
+  isFixture:false,say(){},update(){},identity:()=> 'room',
+  $:()=>({addEventListener(type,handler){assert.equal(type,'click');onSend=handler;}}),
+  readingPortrait:{select({character}){shown=character;}},
+  link:{async bound(_binding,{type}){
+   if(type==='stage')return {...context,player:{name:player.name,url:''}};
+   stagedPortrait=portrait();
+   return {...context,player:{name:player.name,url:''},draft:''};
+  }}
+ });
+ const panel=readFileSync(new URL('./panel.mjs',import.meta.url),'utf8');
+ for(const [start,end]of [['function updateReadingPortrait(','function say('],
+  ["$('#send').addEventListener('click'","$('#connect').addEventListener"]]){
+  const from=panel.indexOf(start),to=panel.indexOf(end,from);
+  vm.runInContext(panel.slice(from,to),env);
+ }
+ function portrait(){
+  env.updateReadingPortrait(f.novel.timeline.current);
+  return shown?.url;
+ }
+ assert.equal(portrait(),player.url);
+ await onSend();
+ assert.equal(f.get('#novel').dataset.awaiting,'true');
+ assert.equal(stagedPortrait,player.url);
+ assert.equal(portrait(),player.url);
+});
+
+test('a missing sent portrait can resolve later without borrowing a different player or room portrait',t=>{
+ const f=harness(t);
+ const previous={name:'또또',url:'https://image.zeta-ai.io/profile-image/player'};
+ const current={name:'별',url:'https://image.zeta-ai.io/profile-image/star'};
+ const story=[{id:'last',messageId:'reply',kind:'speech',speaker:'하루',text:'마지막 대사'}];
+ const context={story,player:previous,draft:'보낼 대사',editable:true,maxLength:5000};
+ f.novel.sync(context);
+ f.novel.waitForReply();
+ f.novel.sent(context.draft,'sent',{name:current.name,url:''});
+ f.novel.sync({...context,draft:''});
+ assert.equal(f.novel.replyPlayer.name,current.name);
+ assert.equal(f.novel.replyPlayer.url,'');
+ f.novel.sync({...context,player:current,draft:''});
+ assert.equal(f.novel.replyPlayer.url,current.url);
+
+ f.novel.sync({...context,player:{name:current.name,url:''},draft:''},true);
+ assert.equal(f.novel.replyPlayer.name,current.name);
+ assert.equal(f.novel.replyPlayer.url,'');
 });
 
 test('cancelled send keeps the editor and a room reset clears the waiting turn',t=>{

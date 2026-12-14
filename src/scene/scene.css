@@ -74,7 +74,7 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode[data-composing=true] .compose-sheet{display:block}
 .novel-mode .compose-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .novel-mode .compose-title h2{margin:0;font:500 17px/1.4 Georgia,'Noto Serif KR',serif;color:#f2d6ae}
-.novel-mode #compose-close{border:0;background:transparent;color:#dbcdb9;font-size:12px;padding:6px 0}
+.novel-mode :is(#compose-close,[data-reply-back]){border:0;background:transparent;color:#dbcdb9;font-size:12px;padding:6px 0;white-space:nowrap}
 .novel-mode .novel-compose textarea{
  box-sizing:border-box;display:block;resize:vertical;width:100%;
  max-height:clamp(72px,20dvh,160px);margin:8px 0 0;padding:10px 12px;
@@ -99,7 +99,7 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode [data-conflict]{font-size:11px;background:#5437436e;border:1px solid #b5806f80;padding:9px;margin:6px 0;color:#f6c5b2}.novel-mode [data-refresh-draft]{font-size:10px;background:transparent;border:1px solid #d4a48266;color:inherit;padding:5px 8px;margin-top:4px}
 .novel-mode .scene-help{display:block;position:fixed;bottom:14px;left:0;right:0;text-align:center;font-size:9px;letter-spacing:.05em;color:#f1e4c66e;z-index:4;pointer-events:none}
 [data-reply-status]:empty{display:none}
-.novel-mode [data-reply-status]{margin:0 0 0 auto;color:#f2e3c7;font-size:11px}
+.novel-mode [data-reply-status]{margin:0 auto 0 0;color:#f2e3c7;font-size:11px}
 .novel-mode #novel[data-awaiting=true] :is(.dialogue-bottom nav,.scene-actions,[data-reading-target]){display:none}
 .novel-mode #novel[data-awaiting=true] [data-line]{cursor:default}
 .novel-mode #novel[data-reply-arrived=true] .dialogue{animation:scene-rise .18s ease-out}

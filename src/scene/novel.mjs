@@ -1,4 +1,10 @@
 import {Timeline,TextReveal,paginateBeats} from './reading.mjs';
+
+function resolvePlayer(player,previous){
+ if(!player||(!player.url&&previous?.name===player.name))return previous;
+ return player;
+}
+
 export class NovelView {
  constructor({onChange,onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
@@ -10,6 +16,7 @@ export class NovelView {
   this.composeButton=this.root.querySelector('#compose-open');
   this.replySpeaker=this.root.querySelector('[data-reply-speaker]');
   this.replyStatus=this.root.querySelector('[data-reply-status]');
+  this.replyBack=this.root.querySelector('[data-reply-back]');
   this.chip=this.root.querySelector('[data-action-chip]');this.chip.addEventListener('click',()=>this.compose(true));
   this.input.addEventListener('input',()=>{this.dirty=this.input.value!==this.base;onChange();});
   const delivery=document.querySelector('.scene-delivery'),send=document.querySelector('#send');
@@ -26,6 +33,10 @@ export class NovelView {
   });
   this.root.querySelector('[data-prev]').addEventListener('click',()=>this.step(-1));
   this.next.addEventListener('click',()=>this.advance());
+  this.replyBack.addEventListener('click',()=>{
+   if(!this.sentReply)return;
+   this.resetReply();this.render();this.line.focus();
+  });
   this.line.addEventListener('click',()=>this.advance());
   this.line.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();this.advance();}});
   this.root.querySelector('[data-refresh-draft]').addEventListener('click',()=>{this.accept(this.latest);onChange();});
@@ -33,6 +44,10 @@ export class NovelView {
  get active(){return document.body.classList.contains('novel-mode');}
  get text(){return this.input.value;}
  get sentReply(){return this.waiting?.sent||null;}
+ get replyPlayer(){
+  const sent=this.sentReply;
+  return sent?{name:sent.speaker,url:sent.avatar}:this.player;
+ }
  get hasNext(){return this.timeline.index<this.timeline.beats.length-1;}
  get nextIsReply(){
   const beat=this.timeline.current;
@@ -43,13 +58,16 @@ export class NovelView {
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
  sync(context,reset=false){
   this.story=context.story||[];
+  this.player=resolvePlayer(context.player,reset?null:this.player);
   if(reset){this.timeline.reset();this.chip.hidden=true;this.accept(context.draft);this.resetReply();this.compose(false);}
   this.latest=context.draft;
   if(!this.dirty)this.accept(context.draft);
   this.input.disabled=!context.editable;this.input.maxLength=context.maxLength;
-  this.replySpeaker.textContent=context.player?.name||'나';
+  this.replySpeaker.textContent=this.player?.name||'나';
   this.timeline.update(paginateBeats(context.story,this.pageSize));
-  if(this.sentReply){
+  const sent=this.sentReply;
+  if(sent){
+   if(!sent.avatar&&this.player?.name===sent.speaker&&this.player.url)sent.avatar=this.player.url;
    const {seen}=this.waiting,beats=this.timeline.beats;
    const previous=beats.findLastIndex(beat=>seen.has(beat.messageId)||beat.kind==='user');
    const next=beats.findIndex((beat,index)=>index>previous&&!seen.has(beat.messageId)&&beat.kind!=='user');
@@ -66,7 +84,10 @@ export class NovelView {
   this.waiting={seen:new Set(this.timeline.beats.map(beat=>beat.messageId)),sent:null};
  }
  sent(text,id,player){
-  if(this.waiting)this.waiting.sent={id:`sent:${id}`,kind:'user',speaker:player?.name||'나',avatar:player?.url||'',text};
+  if(this.waiting){
+   const author=resolvePlayer(player,this.player);
+   this.waiting.sent={id:`sent:${id}`,kind:'user',speaker:author?.name||'나',avatar:author?.url||'',text};
+  }
   this.compose(false);
  }
  resetReply(){
@@ -74,7 +95,7 @@ export class NovelView {
   this.root.dataset.replyArrived='false';
  }
  clear(){
-  this.story=[];
+  this.story=[];this.player=null;
   this.latest='';this.accept();this.timeline.reset();this.resetReply();
   this.input.disabled=true;this.render();
  }
@@ -107,6 +128,7 @@ export class NovelView {
   this.root.dataset.awaiting=String(Boolean(sent));
   const status=sent?'제타에서 다음 답변을 기다리는 중…':'';
   if(this.replyStatus.textContent!==status)this.replyStatus.textContent=status;
+  this.replyBack.hidden=!sent;
   this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='narration'?'':b.kind==='user'?`${b.speaker||'나'}`:b.speaker):'연결을 기다리는 중';
   this.root.querySelector('[data-progress]').textContent=sent?'':t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';
   this.root.querySelector('[data-prev]').disabled=Boolean(sent)||t.index===0;
