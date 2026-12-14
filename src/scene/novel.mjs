@@ -18,7 +18,7 @@ export class NovelView {
   this.replyStatus=this.root.querySelector('[data-reply-status]');
   this.replyBack=this.root.querySelector('[data-reply-back]');
   this.chip=this.root.querySelector('[data-action-chip]');this.chip.addEventListener('click',()=>this.compose(true));
-  this.input.addEventListener('input',()=>{this.dirty=this.input.value!==this.base;onChange();});
+  this.input.addEventListener('input',()=>{this.markDraftEdited();onChange();});
   const delivery=document.querySelector('.scene-delivery'),send=document.querySelector('#send');
   this.replyChoices=this.root.querySelector('[data-reply-choices]');
   this.replyOptions=this.root.querySelector('[data-reply-options]');
@@ -94,10 +94,15 @@ export class NovelView {
   const draft=this.text;
   if(choice&&draft!==choice&&!draft.endsWith('\n'+choice)){
    this.input.value=draft?(draft.endsWith('\n')?draft:draft+'\n')+choice:choice;
-   this.dirty=this.text!==this.base;
-   this.renderConflict();
+   this.markDraftEdited();
   }
   this.render();this.focusReply();this.onChange();
+ }
+ markDraftEdited(){
+  if(this.text===this.latest){this.accept(this.latest);return;}
+  const hasConflict=this.dirty&&this.latest!==this.base;
+  this.dirty=hasConflict||this.text!==this.base;
+  this.renderConflict();
  }
  accept(text=''){this.base=text;this.input.value=text;this.dirty=false;if(!text)this.chip.hidden=true;this.renderConflict();}
  restoreDraft({text,base}){
@@ -115,7 +120,7 @@ export class NovelView {
   if(reset||context.draftKnown!==false){
    this.latest=context.draft;
    if(preserveDraft)this.dirty=this.text!==this.latest;
-   if(reset||!this.dirty)this.accept(context.draft);
+   if(reset||!this.dirty||this.text===this.latest)this.accept(context.draft);
   }
   this.directEntry=context.directEntry===true;
   this.input.disabled=!(context.editable||this.directEntry);this.input.maxLength=context.maxLength;

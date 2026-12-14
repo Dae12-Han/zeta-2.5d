@@ -62,6 +62,39 @@ test('novel action chip and successful send use the same transition owner withou
  f.emit('[data-action-chip]');assert.equal(f.session.mode,'compose');assert.equal(f.doc.focused,f.novel.input);
  f.novel.sent();assert.equal(f.doc.body.dataset.composing,'false');assert.equal(f.novel.input.value,'내가 쓴 대사');
 });
+test('clearing the scene draft after a late preparation survives another context poll',t=>{
+ const f=harness(t),context={draft:'',editable:true,maxLength:5000};
+ const prepared={...context,draft:'*볼을 살짝 당긴다.*\n지우려던 초안'};
+ const conflict=f.get('[data-conflict]');
+ f.novel.sync(context,true);
+ f.novel.input.value='응답 대기 중 새로 쓴 초안';f.emit('textarea','input');
+ f.novel.sync(prepared,false,{preserveDraft:true});
+ assert.equal(f.novel.text,'응답 대기 중 새로 쓴 초안');assert.equal(conflict.hidden,false);
+
+ f.novel.input.value='';f.emit('textarea','input');
+ f.novel.sync(prepared);
+ assert.equal(f.novel.text,'');assert.equal(conflict.hidden,false);
+
+ f.emit('[data-refresh-draft]');
+ assert.equal(f.novel.text,prepared.draft);assert.equal(conflict.hidden,true);
+});
+test('a draft conflict clears when editing or polling makes both drafts agree',t=>{
+ const f=harness(t),context={draft:'이전 초안',editable:true,maxLength:5000};
+ const prepared={...context,draft:'준비한 초안'},local='내가 고친 초안';
+ const conflict=f.get('[data-conflict]');
+ for(const source of ['scene','native']){
+  f.novel.sync(context,true);
+  f.novel.input.value=local;f.emit('textarea','input');
+  f.novel.sync(prepared,false,{preserveDraft:true});
+  assert.equal(conflict.hidden,false);
+
+  if(source==='scene'){
+   f.novel.input.value=prepared.draft;f.emit('textarea','input');
+  }else f.novel.sync({...prepared,draft:local});
+  assert.equal(f.novel.base,source==='scene'?prepared.draft:local);
+  assert.equal(f.novel.dirty,false);assert.equal(conflict.hidden,true);
+ }
+});
 test('the last scene offers styled choices and direct input in the player reply sheet',t=>{
  const f=harness(t),reply='*손을 흔든다.* 안녕.',draft='내가 적은 첫 줄';
  const choices=[{text:reply,parts:[{kind:'narration',text:'손을 흔든다.'},{kind:'speech',text:' 안녕.'}]},
