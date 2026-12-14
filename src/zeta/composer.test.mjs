@@ -82,7 +82,7 @@ test('an explicit send can stage a choice through direct input and return to nat
 });
 test('one native choice click sends the current suggestion without opening or overwriting direct input',async t=>{
  const f=choiceFixture(t);
- const story=[{messageId:'message-turn',kind:'speech'}];
+ const story=[{messageId:'message-older',kind:'speech'},{messageId:'message-turn',kind:'speech'}];
  globalThis.ZetaStory={...storyAPI,readStory:()=>story};
  const [first,second]=f.adapter.context().choices;
  const request={key:'room-a',text:second.text,index:1,turnId:'message-turn'};
@@ -91,6 +91,7 @@ test('one native choice click sends the current suggestion without opening or ov
  f.buttons[1].click=()=>{
   clicks++;
   queueMicrotask(()=>{
+   story.shift();
    story.push({messageId:'message-sent',kind:'user'});
    f.setControlsLoading(true);
   });
@@ -111,6 +112,22 @@ test('one native choice click sends the current suggestion without opening or ov
  assert.equal(f.events(),0);
  assert.equal(f.input.value,'원래 제타 입력창에 남아 있던 글');
 });
+for(const [windowChange,retainEarlierRow] of [['replaces all visible rows',false],['retains an earlier row',true]]){
+ test(`earlier history cannot confirm a native choice when the new window ${windowChange}`,async t=>{
+  const f=choiceFixture(t);
+  const earlier={messageId:'earlier-turn',kind:'speech'};
+  let story=[earlier,{messageId:'message-turn',kind:'speech'}];
+  globalThis.ZetaStory={...storyAPI,readStory:()=>story};
+  const request={key:'room-a',text:'반가워.',index:1,turnId:'message-turn'};
+  let clicks=0;
+  f.buttons[1].click=()=>{
+   clicks++;
+   story=[...(retainEarlierRow?[earlier]:[]),{messageId:'historical-user',kind:'user'}];
+  };
+  await assert.rejects(f.adapter.sendChoice(request),{code:'send_unconfirmed'});
+  assert.equal(clicks,1);
+ });
+}
 test('an unconfirmed native choice cannot be clicked again on the same turn',async t=>{
  const f=choiceFixture(t);
  globalThis.ZetaStory={...storyAPI,readStory:()=>[{messageId:'message-turn',kind:'speech'}]};

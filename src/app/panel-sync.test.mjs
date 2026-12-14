@@ -208,6 +208,28 @@ test('connecting a different active room keeps the original draft and its native
  assert.equal(f.env.novel.dirty, true);
 });
 
+test('changing rooms while editing a choice remembers the original direct draft',async()=>{
+ const f=makePanel(),novel=f.env.novel;
+ await f.env.sync();
+ Object.assign(novel,{
+  choicePage:'last',
+  choiceEditor:{previous:{text:'내가 쓴 초안',base:novel.base}},
+  line:{focus(){}},
+  replyOptions:{replaceChildren(){}},
+  replyChoices:{},replyEditor:{},choicesBack:{},delivery:{},choicesStatus:{}
+ });
+ novel.input.value='고친 선택지';
+ novel.dirty=true;
+
+ f.activate(second);
+ await f.env.sync();
+ assert.equal(novel.text,'다른 방 입력');
+ f.activate(original);
+ await f.env.sync();
+ assert.equal(novel.text,'내가 쓴 초안');
+ assert.equal(novel.dirty,true);
+});
+
 test('initial connection uses the latest reply avatar instead of the last participant first seen', async () => {
  const f = makePanel();
  f.context.preferredAvatar = firstAvatar.url;

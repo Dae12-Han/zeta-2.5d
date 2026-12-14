@@ -149,8 +149,10 @@
      if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
      this.checkRoom(key);
      const context=this.context({confirmedRoom:key});
-     const lastSeen=context.story.findLastIndex(beat=>seen.has(beat.messageId));
-     if(context.story.slice(lastSeen+1).some(beat=>beat.kind==='user'))return context;
+     // A virtualized history window can show older rows after the click.
+     const turnIndex=context.story.findLastIndex(beat=>beat.messageId===turnId);
+     if(turnIndex<0)continue;
+     if(context.story.slice(turnIndex+1).some(beat=>beat.kind==='user'&&!seen.has(beat.messageId)))return context;
     }
     fail('send_unconfirmed','선택지 전송을 확인하지 못했어요. 제타 대화창에서 확인해 주세요.');
    }finally{this.sending=false;}

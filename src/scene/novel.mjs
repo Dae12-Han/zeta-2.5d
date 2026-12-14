@@ -40,7 +40,7 @@ export class NovelView {
   this.replyStatus=this.root.querySelector('[data-reply-status]');
   this.replyBack=this.root.querySelector('[data-reply-back]');
   this.chip=this.root.querySelector('[data-action-chip]');this.chip.addEventListener('click',()=>this.compose(true));
-  this.input.addEventListener('input',()=>{this.dirty=this.input.value!==this.base;onChange();});
+  this.input.addEventListener('input',()=>{this.markDraftEdited();onChange();});
   const delivery=document.querySelector('.scene-delivery'),send=document.querySelector('#send');
   this.replyChoices=this.root.querySelector('[data-reply-choices]');
   this.replyOptions=this.root.querySelector('[data-reply-options]');
@@ -138,27 +138,32 @@ export class NovelView {
  }
  closeChoices(){
   if(!this.choicePage)return;
-  this.choicePage=null;this.choiceEditor=null;
+  this.choicePage=null;
+  this.restoreChoiceDraft();
   this.replyOptions.replaceChildren();
   this.renderChoiceView();
   this.setChoiceNotice('');
  }
+ restoreChoiceDraft(){
+  const previous=this.choiceEditor?.previous;
+  this.choiceEditor=null;
+  if(previous)this.restoreDraft(previous);
+ }
  editReply(choice,trigger=this.directReply){
   if(!this.choicePage||this.replyChoices.hidden||this.choicesLocked)return;
-  this.choiceEditor={trigger,key:this.choiceKey,seed:choice,previous:choice===undefined?null:{text:this.text,base:this.base}};
+  const previous=choice===undefined?null:{text:this.text,base:this.base,dirty:this.dirty};
+  this.choiceEditor={trigger,key:this.choiceKey,seed:choice,previous};
   if(choice!==undefined){
    this.input.value=choice;
-   this.dirty=this.text!==this.base;
-   this.renderConflict();
+   this.markDraftEdited();
   }
   this.renderChoiceView();
   this.render();this.focusReply();this.onChange();
  }
  returnToChoices(){
   if(!this.choiceEditor||!this.directEntry||this.input.readOnly)return;
-  const {trigger,key,previous}=this.choiceEditor;
-  this.choiceEditor=null;
-  if(previous)this.restoreDraft(previous);
+  const {trigger,key}=this.choiceEditor;
+  this.restoreChoiceDraft();
   if(key!==this.choiceKey)this.showChoices(this.choices);
   else this.renderChoiceView();
   this.render();
@@ -166,16 +171,22 @@ export class NovelView {
   else this.focusReply();
   this.onChange();
  }
+ markDraftEdited(){
+  if(this.text===this.latest){this.accept(this.latest);return;}
+  const hasConflict=this.dirty&&this.latest!==this.base;
+  this.dirty=hasConflict||this.text!==this.base;
+  this.renderConflict();
+ }
  accept(text=''){this.base=text;this.input.value=text;this.dirty=false;if(!text)this.chip.hidden=true;this.renderConflict();}
  restoreDraft({text,base}){
   if(text===this.latest){this.accept(text);return;}
   this.input.value=text;
   this.base=base;
-  this.dirty=text!==base;
+  this.dirty=true;
   this.renderConflict();
  }
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
- sync(context,reset=false,mode){
+ sync(context,reset=false,{mode,preserveDraft=false}={}){
   this.story=context.story||[];
   const previous=this.observedMessages||new Set();
   const current=new Set(this.story.map(beat=>beat.messageId).filter(Boolean));
@@ -193,6 +204,7 @@ export class NovelView {
   if(outgoing.length)this.reconcileSentDraft(context,exactParts);
   else if(reset||context.draftKnown!==false){
    this.latest=context.draft;
+   if(preserveDraft)this.dirty=this.text!==this.latest;
    if(reset||!this.dirty||this.text===this.latest)this.accept(context.draft);
   }
   if(follow){
@@ -245,9 +257,13 @@ export class NovelView {
  reconcileSentDraft(context,parts){
   const sentKey=parts?replyKey(parts):null;
   const matches=text=>sentKey!==null&&replyKey(sentReplyParts(text)||[{text}])===sentKey;
-  const current={text:this.text,base:this.base},editor=this.choiceEditor;
-  const drafts=editor?.seed===current.text?[editor.previous,current]:[current,editor?.previous];
-  const retained=drafts.find(draft=>draft?.text.trim()&&!matches(draft.text));
+  const current={text:this.text,base:this.base,dirty:this.dirty},editor=this.choiceEditor;
+  const previous=editor?.previous;
+  const preferPrevious=previous&&(editor.seed===current.text||!current.text.trim());
+  const drafts=preferPrevious?[previous,current]:[current,previous];
+  const retained=drafts.find(draft=>draft&&(draft.dirty||draft.text.trim())&&!matches(draft.text));
+  // Closing the choice editor must keep the draft selected for this send.
+  if(editor)editor.previous=null;
   const native=context.draftKnown===false?'':context.draft||'';
   this.latest=native;
   this.accept(native);
