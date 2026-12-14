@@ -32,6 +32,28 @@ function fixture(){
  const doc={visibilityState:'visible',querySelector:()=>input,querySelectorAll:()=>[],defaultView:{HTMLTextAreaElement:Textarea,InputEvent:class{},requestAnimationFrame:cb=>cb()}};
  return {input,send,doc,adapter:new Composer(doc,{},()=>key),changeRoom:()=>{key='room-b';},clicks:()=>clicked,events:()=>inputEvents};
 }
+test('the preferred avatar belongs to a character reply even when the player first appeared later',()=>{
+ const f=fixture();
+ const character='https://image.zeta-ai.io/profile-image/character';
+ const player='https://image.zeta-ai.io/profile-image/player';
+ const img=(alt,src)=>({getAttribute:key=>key==='alt'?alt:src});
+ f.doc.querySelectorAll=()=>[img('하루',character),img('나',player),img('하루',character)];
+ const originalStory=globalThis.ZetaStory;
+ globalThis.ZetaStory={readStory:()=>[
+  {kind:'speech',actor:'하루',avatar:character},
+  {kind:'user',speaker:'나',avatar:player},
+  {kind:'narration',actor:'하루',avatar:character},
+  {kind:'user',speaker:'나',avatar:player}
+ ]};
+ try{
+  const context=f.adapter.context();
+  assert.deepEqual(context.avatars.map(avatar=>avatar.name),['하루','나']);
+  assert.equal(context.preferredAvatar,imageURL(character));
+ }finally{
+  if(originalStory===undefined)delete globalThis.ZetaStory;
+  else globalThis.ZetaStory=originalStory;
+ }
+});
 test('native setter plus input event updates a controlled composer and preserves its draft',async()=>{
  const f=fixture();f.input.value='今の話の続き';
  const context=await f.adapter.prepare({key:'room-a',action,id:'one'});
@@ -109,4 +131,6 @@ test('in-page launch resolves the room from its content script when tabs omits U
  const binding=await link.context();assert.equal(binding.tabId,12);assert.equal(binding.url,'https://zeta-ai.io/ko/rooms/real-room');assert.deepEqual(requests,['room-location','context']);
  const wrong=new ZetaLink({tabs:{query:async()=>[{id:12}],sendMessage:async()=>({ok:true,context:{url:'https://example.com'}})}});
  await assert.rejects(wrong.active(),/제타 대화방/);
+ const missing=new ZetaLink({tabs:{query:async()=>[{id:12}],sendMessage:async()=>{throw new Error('Could not establish connection.');}}});
+ await assert.rejects(missing.active(),/대화방을 새로고침/);
 });

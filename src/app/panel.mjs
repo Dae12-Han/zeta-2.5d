@@ -110,6 +110,10 @@ function restoreAppearance(){
  $('#appearance-target').textContent=option?.textContent||'캐릭터를 먼저 연결해 주세요';
  return appearance.bind(appearanceKey(option?{url:option.value,name:option.textContent}:null));
 }
+function selectDefaultAvatar(select,context){
+ select.value=context.preferredAvatar||'';
+ if(!select.value)select.selectedIndex=select.options.length-1;
+}
 function pauseConnection(paused){
  if(connectionPaused===paused)return;
  connectionPaused=paused;
@@ -133,8 +137,9 @@ async function sync(){
   if(changed){
    epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;sceneModes.reset();expression.clear();gestures.setLoading();binding=next;
    $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
-   const avatars=next.context.avatars;$('#character').replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
-   $('#character').selectedIndex=avatars.length-1;
+   const avatars=next.context.avatars,select=$('#character');
+   select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
+   selectDefaultAvatar(select,next.context);
    if(avatars.length||isFixture)void restoreAppearance();
    else $('#portrait-status').textContent='채팅에서 사진을 찾지 못했어요. 위에서 캐릭터 사진을 직접 골라 주세요.';
    say('연결됐어요. 동작을 마치면 제타 입력창에 문장을 준비해요.');
@@ -148,7 +153,7 @@ async function sync(){
    const previous=select.selectedOptions[0];
    select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
    select.value=previous?.value||'';
-   if(!select.value)select.selectedIndex=avatars.length-1;
+   if(!select.value)selectDefaultAvatar(select,next.context);
    const selected=select.selectedOptions[0];
    if(selected?.value!==previous?.value||selected?.textContent!==previous?.textContent)void restoreAppearance();
   }

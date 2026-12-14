@@ -80,6 +80,19 @@ function makePanel() {
  };
 }
 
+test('initial connection uses the latest reply avatar instead of the last participant first seen', async () => {
+ const f = makePanel();
+ f.context.preferredAvatar = firstAvatar.url;
+ await f.env.sync();
+ assert.equal(f.controls.get('#appearance-target').textContent, firstAvatar.name);
+ assert.equal(f.env.appearance.key, appearanceKey(firstAvatar));
+
+ f.select.value = lastAvatar.url;
+ await f.env.restoreAppearance();
+ await f.env.sync();
+ assert.equal(f.controls.get('#appearance-target').textContent, lastAvatar.name);
+});
+
 test('a creator tab round trip preserves the scene draft, settings, character and selected file', async () => {
  const f = makePanel();
  await f.env.sync();

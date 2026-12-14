@@ -29,7 +29,11 @@
    for(const img of this.doc.querySelectorAll('[aria-label="Chat messages"] button img[alt]')){
     const url=imageURL(img.getAttribute('src'));if(url)avatars.set(url,{name:img.getAttribute('alt'),url});
    }
-   return {key,draft:input.value,maxLength:input.maxLength>0?input.maxLength:5000,editable:!input.disabled&&!input.readOnly,canSend:!input.disabled&&!send.disabled&&input.value.trim().length>0,avatars:[...avatars.values()],story:globalThis.ZetaStory?.readStory(this.doc)||[]};
+   const story=globalThis.ZetaStory?.readStory(this.doc)||[];
+   const reply=story.findLast(beat=>beat.kind!=='user'&&beat.actor&&beat.avatar);
+   const replyAvatar=imageURL(reply?.avatar);
+   const preferredAvatar=avatars.has(replyAvatar)?replyAvatar:null;
+   return {key,draft:input.value,maxLength:input.maxLength>0?input.maxLength:5000,editable:!input.disabled&&!input.readOnly,canSend:!input.disabled&&!send.disabled&&input.value.trim().length>0,avatars:[...avatars.values()],preferredAvatar,story};
   }
   check(key){if(!key||this.getContext()!==key)fail('room_changed','대화방이 바뀌었어요. 새 방에 다시 연결해 주세요.');return this.elements();}
   write(input,text){
