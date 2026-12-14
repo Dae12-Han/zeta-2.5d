@@ -7,6 +7,9 @@ import {NovelView} from '../scene/novel.mjs';
 
 class Element extends EventTarget{
  constructor(){super();this.dataset={};this.style={setProperty(){}};this.attrs={};this.hidden=false;this.value='';this.capture=null;}
+ get textContent(){return (this.children||[]).map(child=>typeof child==='string'?child:child.textContent).join('');}
+ set textContent(text){this.children=[text];}
+ replaceChildren(...children){this.children=children;}
  setAttribute(key,value){this.attrs[key]=value;}
  focus(){document.focused=this;}
  getBoundingClientRect(){return {width:300,height:300};}
@@ -19,7 +22,7 @@ function harness(t,prepare=async()=>true){
  const elements=new Map(),get=selector=>{if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);};
  const root=get('#novel');root.querySelector=get;root.querySelectorAll=selector=>selector==='[data-eye-step]'?[get('step1'),get('step2'),get('step3')]:[get('[data-eye-away]'),get('[data-eye-return]')];
  get('[data-eye-sheet]').querySelectorAll=root.querySelectorAll;
- const doc=Object.assign(new EventTarget(),{querySelector:get,body:{dataset:{},classList:{contains:()=>true}}});
+ const doc=Object.assign(new EventTarget(),{querySelector:get,createElement:tagName=>Object.assign(new Element(),{tagName}),body:{dataset:{},classList:{contains:()=>true}}});
  Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280,matchMedia:()=>({matches:true})});
  t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
  let mounted,touchCancelled=0,expressionCancelled=0;
@@ -170,6 +173,52 @@ test('a confirmed reply holds the player line until the first new response, with
  assert.equal(f.get('[data-speaker]').textContent,'하루');
  assert.equal(f.get('[data-reply-status]').textContent,'');
  assert.equal(f.get('#novel').dataset.replyArrived,'true');
+});
+
+test('a sent action uses the action style before and after its Zeta echo while waiting',t=>{
+ const f=harness(t),action='손을 흔든다.',submitted='*'+action+'*';
+ const previous={id:'old',messageId:'old-reply',kind:'speech',speaker:'하루',text:'이전 장면'};
+ const player={name:'또또'};
+ const context={story:[previous],player,draft:'',editable:true,maxLength:5000};
+ f.novel.sync(context);
+ f.novel.waitForReply();
+ f.novel.sent(submitted,'sent',player);
+ const assertAction=()=>{
+  assert.equal(f.novel.sentReply.text,submitted);
+  assert.equal(f.get('#novel').dataset.awaiting,'true');
+  assert.equal(f.get('[data-line]').dataset.action,'true');
+  assert.equal(f.get('[data-line]').textContent,action);
+  assert.equal(f.get('[data-line]').attrs['aria-label'],action);
+  assert.equal(f.get('[data-speaker]').textContent,player.name);
+ };
+ f.novel.sync(context);
+ assertAction();
+ const echo={id:'echo',messageId:'user-message',kind:'user',speaker:player.name,text:action,isAction:true};
+ f.novel.sync({...context,story:[previous,echo]});
+ assertAction();
+});
+
+test('a mixed sent reply emphasizes only actions and resumes regular speech on the new answer',t=>{
+ const f=harness(t),submitted='*손을 흔든다.*\n  안녕. *웃는다.*';
+ const previous={id:'old',messageId:'old-reply',kind:'speech',speaker:'하루',text:'이전 장면'};
+ const player={name:'또또'};
+ const context={story:[previous],player,draft:'',editable:true,maxLength:5000};
+ f.novel.sync(context);
+ f.novel.waitForReply();
+ f.novel.sent(submitted,'sent',player);
+ f.novel.sync(context);
+ const line=f.get('[data-line]');
+ assert.equal(f.novel.sentReply.text,submitted);
+ assert.equal(line.dataset.action,'false');
+ assert.equal(line.textContent,'손을 흔든다.\n  안녕. 웃는다.');
+ assert.deepEqual(line.children.map(child=>typeof child==='string'?child:[child.tagName,child.textContent]),[
+  ['em','손을 흔든다.'],'\n  안녕. ',['em','웃는다.']
+ ]);
+ const answer={...previous,id:'new',messageId:'new-reply',text:'반가워.'};
+ f.novel.sync({...context,story:[previous,answer]});
+ assert.equal(f.get('#novel').dataset.awaiting,'false');
+ assert.deepEqual(line.children,['반가워.']);
+ assert.equal(f.get('[data-speaker]').textContent,'하루');
 });
 
 test('leave the waiting screen when Zeta has no answer and keep reading after a late answer',t=>{

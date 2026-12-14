@@ -1,4 +1,4 @@
-import {Timeline,TextReveal,paginateBeats} from './reading.mjs';
+import {Timeline,TextReveal,paginateBeats,sentReplyParts} from './reading.mjs';
 
 function resolvePlayer(player,previous){
  if(!player||(!player.url&&previous?.name===player.name))return previous;
@@ -93,7 +93,10 @@ export class NovelView {
  sent(text,id,player){
   if(this.waiting){
    const author=resolvePlayer(player,this.player);
-   this.waiting.sent={id:`sent:${id}`,kind:'user',speaker:author?.name||'나',avatar:author?.url||'',text};
+   const parts=sentReplyParts(text);
+   const isAction=parts?.every(part=>part.isAction||!part.text.trim())??false;
+   const displayText=parts?parts.map(part=>part.text).join(''):text;
+   this.waiting.sent={id:`sent:${id}`,kind:'user',speaker:author?.name||'나',avatar:author?.url||'',text,displayText,parts,isAction};
   }
   this.compose(false);
  }
@@ -122,8 +125,21 @@ export class NovelView {
   this.cue.textContent=!this.reveal.complete?'클릭하면 바로 읽기':this.hasNext?'클릭하여 계속 ▷':this.nextIsReply?'이제, 내 차례':'';
   this.next.setAttribute('aria-label',this.nextIsReply&&this.reveal.complete?'내 차례로':'다음 대사');
  }
+ renderLine(text){
+  const sent=this.sentReply;
+  if(!sent?.parts||sent.isAction){
+   this.line.textContent=text;
+   return;
+  }
+  this.line.replaceChildren(...sent.parts.map(part=>{
+   if(!part.isAction)return part.text;
+   const action=document.createElement('em');
+   action.textContent=part.text;
+   return action;
+  }));
+ }
  paint(){
-  this.line.textContent=this.reveal.tick(performance.now());this.updateCue();this.notifyRead();
+  this.renderLine(this.reveal.tick(performance.now()));this.updateCue();this.notifyRead();
   if(!this.reveal.complete)this.raf=requestAnimationFrame(()=>this.paint());else this.raf=0;
  }
  notifyRead(){
@@ -144,12 +160,12 @@ export class NovelView {
   this.line.setAttribute('aria-disabled',String(Boolean(sent)));
   this.composeButton.hidden=this.nextIsReply;
   this.composeButton.disabled=this.input.disabled||Boolean(this.waiting);
-  const text=b?.text||'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.';
+  const text=(sent?.displayText??b?.text)||'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.';
   this.line.dataset.action=String(b?.kind==='narration'||b?.isAction===true);
   this.line.setAttribute('aria-label',text);
   this.reveal.set(b?.id||'empty',text,performance.now());
   if(sent||matchMedia('(prefers-reduced-motion: reduce)').matches)this.reveal.finish();
   if(!this.raf)this.paint();
-  else{this.line.textContent=this.reveal.tick(performance.now());this.updateCue();this.notifyRead();}
+  else{this.renderLine(this.reveal.tick(performance.now()));this.updateCue();this.notifyRead();}
  }
 }

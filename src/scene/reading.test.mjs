@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TextReveal} from './reading.mjs';
+import {TextReveal,sentReplyParts} from './reading.mjs';
+test('sent reply preview leaves unmatched, escaped and double stars as text',()=>{
+ for(const text of ['가격은 *입니다.','\\*그대로\\*','**대사**','* 앞뒤가 빈 별표 *']){
+  assert.equal(sentReplyParts(text),null);
+ }
+ assert.deepEqual(sentReplyParts('**문자**\n*손을 흔든다.*'),[
+  {text:'**문자**\n'},{text:'손을 흔든다.',isAction:true}
+ ]);
+});
 test('reveal uses supplied time, preserves emoji, and finishes without advancing the story',()=>{
  const r=new TextReveal(10);r.set('one','안녕🙂 반가워',100);assert.equal(r.tick(300),'안녕');assert.equal(r.complete,false);
  assert.equal(r.tick(400),'안녕🙂');assert.equal(r.finish(),'안녕🙂 반가워');assert.equal(r.complete,true);assert.equal(r.id,'one');

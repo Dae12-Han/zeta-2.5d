@@ -26,6 +26,23 @@ export class TextReveal {
  get complete(){return this.visible>=Array.from(this.text).length;}
 }
 
+export function sentReplyParts(text){
+ const parts=[];
+ let offset=0;
+ // The reply preview recognizes Zeta's single-star action markers.
+ const actions=/\\.|(?<!\*)\*(?![\s*])((?:\\.|[^*\\\r\n])+?)(?<!\s)\*(?!\*)/gu;
+ for(const match of text.matchAll(actions)){
+  const [marked,action]=match;
+  if(action===undefined)continue;
+  if(match.index>offset)parts.push({text:text.slice(offset,match.index)});
+  parts.push({text:action,isAction:true});
+  offset=match.index+marked.length;
+ }
+ if(!parts.length)return null;
+ if(offset<text.length)parts.push({text:text.slice(offset)});
+ return parts;
+}
+
 // Split without rewriting, dropping whitespace, or splitting a Unicode code point.
 export function paginateBeats(beats,limit=170){
  const size=Math.max(24,Math.floor(limit));
