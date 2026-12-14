@@ -8,7 +8,7 @@ function resolvePlayer(player,previous){
 export class NovelView {
  constructor({onChange,onChoice=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
-  this.base='';this.dirty=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
+  this.base='';this.dirty=false;this.awaitingDraftSync=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
   this.onMode=onMode;this.onPrepared=onPrepared;this.onChoice=onChoice;
   this.choiceNotice='';
   this.root=document.querySelector('#novel');this.input=this.root.querySelector('textarea');
@@ -149,15 +149,20 @@ export class NovelView {
   else this.focusReply();
   this.onChange();
  }
+ keepDraftUntilSync(){this.awaitingDraftSync=true;this.dirty=true;}
  markDraftEdited(){
+  if(this.awaitingDraftSync)return;
   if(this.text===this.latest){this.accept(this.latest);return;}
   const hasConflict=this.dirty&&this.latest!==this.base;
   this.dirty=hasConflict||this.text!==this.base;
   this.renderConflict();
  }
- accept(text=''){this.base=text;this.input.value=text;this.dirty=false;if(!text)this.chip.hidden=true;this.renderConflict();}
+ accept(text=''){
+  this.base=text;this.input.value=text;this.dirty=false;this.awaitingDraftSync=false;
+  if(!text)this.chip.hidden=true;this.renderConflict();
+ }
  restoreDraft({text,base}){
-  if(text===this.latest){this.accept(text);return;}
+  if(!this.awaitingDraftSync&&text===this.latest){this.accept(text);return;}
   this.input.value=text;
   this.base=base;
   this.dirty=true;
@@ -170,6 +175,7 @@ export class NovelView {
   if(reset){this.timeline.reset();this.chip.hidden=true;this.resetReply();this.compose(false);}
   if(reset||context.draftKnown!==false){
    this.latest=context.draft;
+   this.awaitingDraftSync=false;
    if(preserveDraft)this.dirty=this.text!==this.latest;
    if(reset||!this.dirty||this.text===this.latest)this.accept(context.draft);
   }

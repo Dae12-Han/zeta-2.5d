@@ -240,11 +240,11 @@ async function prepare({action,mode}){
  if(!binding||connectionPaused||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
  if(mode!=='eye-contact')eyeContact.reset();
  const own=epoch,selection=characterRevision,selected=binding,id=crypto.randomUUID();preparing=true;update(selected.context);
+ const draftAtRequest=novel.active?novel.text:null;
  const changedCharacterMessage='캐릭터가 바뀌어 이전 행동의 준비 결과를 적용하지 않았어요. 원래 제타 입력창을 확인해 주세요.';
  try{
   const name=$('#character').selectedOptions[0]?.textContent;
   const targeted=targetedAction(action,mode,name);
-  const draftAtRequest=novel.active?novel.text:null;
   let request={type:'prepare',action:targeted,id};
   if(draftAtRequest!==null){
    const draft=mergeAction(draftAtRequest,targeted,selected.context.maxLength);
@@ -262,6 +262,9 @@ async function prepare({action,mode}){
   return true;
  }catch(error){
   if(own!==epoch)return false;
+  // The native UI may have applied the draft before the transport failed.
+  if(error.code==='no_connection'&&selection===characterRevision&&draftAtRequest!==null&&novel.text!==draftAtRequest)
+   novel.keepDraftUntilSync();
   pendingId=null;say(selection!==characterRevision?changedCharacterMessage:error.message,true);return false;
  }
  finally{preparing=false;if(binding)update(binding.context);}
