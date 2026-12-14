@@ -153,6 +153,16 @@ function pauseConnection(paused){
   $(selector).disabled=paused;
  }
 }
+const roomDrafts=new Map();
+function rememberDraft(){
+ if(binding&&novel.dirty)roomDrafts.set(identity(binding),{text:novel.text,base:novel.base});
+}
+function waitForRoom(message){
+ pauseConnection(true);
+ $('#connection').textContent=message;
+ $('#connect').hidden=false;
+ $('#send').disabled=true;
+}
 async function sync(reconnect=false){
  if(reconnect&&syncing)await syncing;
  if(syncing||preparing||submitting)return;
@@ -164,17 +174,15 @@ async function syncRoom(reconnect){
  try{
   const next=await link.context({preserveFromTabId:binding?.tabId,reconnect});
   if(!next){
-   pauseConnection(true);
-   $('#connection').textContent='원래 제타 대화방 탭으로 돌아오면 장면을 이어갈 수 있어요.';
-   connect.hidden=false;
-   $('#send').disabled=true;
+   waitForRoom('원래 제타 대화방 탭으로 돌아오면 장면을 이어갈 수 있어요.');
    return;
   }
   pauseConnection(false);
   if(isFixture&&!next.context.avatars.length)next.context.avatars=[{name:next.context.story.find(b=>b.kind==='speech')?.speaker||'유찬',url:'local-demo'}];
-  const changed=identity(next)!==identity(binding);
+  const room=identity(next),changed=room!==identity(binding);
   const avatars=next.context.avatars,select=$('#character');
   if(changed){
+   rememberDraft();
    epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;sceneModes.reset();expression.clear();gestures.setLoading();binding=next;
    $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
    select.replaceChildren(...avatars.map(a=>new Option(a.name,a.url)));
@@ -200,9 +208,19 @@ async function syncRoom(reconnect){
   readingRevision=JSON.stringify((next.context.story||[]).map(b=>[b.id,b.kind,b.actor,b.speaker,b.text]));
   latestReplyId=[...(next.context.story||[])].reverse().find(b=>b.kind!=='user')?.messageId||'';
   novel.sync(next.context,changed);
+  const savedDraft=roomDrafts.get(room);
+  if(savedDraft){
+   novel.restoreDraft(savedDraft);
+   roomDrafts.delete(room);
+  }
   connect.hidden=true;
   $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';update(next.context);
  }catch(error){
+  if(error.code==='room_changed'){
+   waitForRoom(error.message);
+   return;
+  }
+  rememberDraft();
   pauseConnection(false);
   if(binding){epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;binding=null;expression.clear();gestures.setLoading();gestures.draft.value='';}
   $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';

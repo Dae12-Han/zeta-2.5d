@@ -12,21 +12,26 @@ export function targetedAction(action,mode,name){
 }
 export class ZetaLink{
  constructor(api){this.api=api;}
- async active({preserveFromTabId}={}){
+ async currentTab(){
   const [tab]=await this.api.tabs.query({active:true,currentWindow:true});
-  if(!tab?.id)throw new Error('크롬에서 제타 대화방을 선택해 주세요.');
+  if(!tab?.id)return null;
   // An in-page launch does not grant activeTab. Ask our own root content script;
   // this avoids requesting the broad tabs permission just to read its URL.
   let url=tab.url;
   if(!url){
    try{url=(await this.request(tab.id,{type:'room-location'})).url;}catch{}
   }
-  if(!isZetaRoom(url)){
+  return {tabId:tab.id,url};
+ }
+ async active({preserveFromTabId}={}){
+  const tab=await this.currentTab();
+  if(!tab)throw new Error('크롬에서 제타 대화방을 선택해 주세요.');
+  if(!isZetaRoom(tab.url)){
    // A context poll may pause while the user is away in the creator or another tab.
-   if(preserveFromTabId!==undefined&&tab.id!==preserveFromTabId)return null;
+   if(preserveFromTabId!==undefined&&tab.tabId!==preserveFromTabId)return null;
    throw new Error('제타 대화방 탭을 선택해 주세요.');
   }
-  return {tabId:tab.id,url};
+  return tab;
  }
  async request(tabId,message){
   let timer;try{
@@ -38,22 +43,23 @@ export class ZetaLink{
  async context({preserveFromTabId,reconnect=false}={}){
   const tab=await this.active({preserveFromTabId});
   if(!tab)return null;
-  let context;
-  try{context=await this.request(tab.tabId,{type:'context'});}
-  catch(error){
+  const readContext=()=>this.request(tab.tabId,{type:'context'});
+  const context=await readContext().catch(async error=>{
    if(!reconnect||error.code!=='no_connection')throw error;
    await this.checkActive(tab);
    const files=this.api.runtime.getManifest().content_scripts[0].js;
    try{await this.api.scripting.executeScript({target:{tabId:tab.tabId,allFrames:true},files});}
    catch{throw new Error('이 탭에 연결하지 못했어요. Chrome에서 이 확장이 제타에 접근할 수 있는지 확인해 주세요.');}
    await this.checkActive(tab);
-   context=await this.request(tab.tabId,{type:'context'});
-  }
+   return readContext();
+  }).finally(()=>this.checkActive(tab));
   return {...tab,context};
  }
  async checkActive(binding){
-  const active=await this.active();
-  if(active.tabId!==binding.tabId||active.url!==binding.url)throw new Error('대화방이 바뀌었어요. 현재 방에 다시 연결해 주세요.');
+  const active=await this.currentTab();
+  if(active?.tabId!==binding.tabId||active.url!==binding.url){
+   throw Object.assign(new Error('제타 대화방이 바뀌었어요. 현재 방에 다시 연결해 주세요.'),{code:'room_changed'});
+  }
  }
  async bound(binding,message){
   await this.checkActive(binding);

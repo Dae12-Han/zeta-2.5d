@@ -77,8 +77,7 @@ function makePanel({initiallyConnected=true}={}) {
  });
  const novel = Object.assign(Object.create(NovelView.prototype), {
   input: {value: ''}, replySpeaker: {}, root: {dataset: {}}, chip: {hidden: true}, timeline: {reset() {}, update() {}},
-  compose() {}, render() {}, renderConflict() {},
-  clear() { this.accept(); this.input.disabled = true; }
+  compose() {}, render() {}, renderConflict() {}
  });
  const sceneModes = new SceneModeSession({participants: {}});
  const env = vm.createContext({
@@ -112,6 +111,80 @@ test('the panel connects an already open room on demand while a context poll is 
  assert.deepEqual(f.requests,[
   [original.id,'context'],[original.id,'context'],[original.id,'context'],[original.id,'inject'],[original.id,'context']
  ]);
+});
+
+for (const outcome of ['switch during injection', 'late failure', 'late success']) {
+ test(`manual connection preserves the original room draft on ${outcome}`, async () => {
+  const f = makePanel();
+  await f.env.sync();
+  const draft = '  장면에만 쓴 초안\n두 번째 줄';
+  f.env.novel.input.value = draft;
+  f.env.novel.dirty = true;
+  f.env.sceneModes.enter('compose');
+  f.activate(creator);
+  await f.env.sync();
+
+  let signal, resume, injected = false;
+  const started = new Promise(resolve => { signal = resolve; });
+  const waiting = new Promise(resolve => { resume = resolve; });
+  const {api} = f.env.link;
+  const sendMessage = api.tabs.sendMessage;
+  api.scripting.executeScript = async () => {
+   injected = true;
+   if (outcome === 'switch during injection') {
+    signal();
+    await waiting;
+   }
+  };
+  api.tabs.sendMessage = async (id, message) => {
+   if (id === second.id) {
+    if (!injected) throw new Error('Could not establish connection. Receiving end does not exist.');
+    signal();
+    await waiting;
+    if (outcome === 'late failure') return {ok: false, code: 'failed', message: '이전 방 연결 실패'};
+   }
+   return sendMessage(id, message);
+  };
+
+  f.activate(second);
+  const connection = f.controls.get('#connect').click();
+  await started;
+  f.activate(original);
+  resume();
+  await connection;
+
+  assert.equal(f.env.binding?.context.key, 'first');
+  assert.equal(f.env.novel.text, draft);
+  assert.equal(f.env.novel.dirty, true);
+  assert.equal(f.env.sceneModes.mode, 'compose');
+  assert.equal(f.controls.get('#send').disabled, true);
+  assert.doesNotMatch(f.controls.get('#connection').textContent, /이전 방 연결 실패/);
+  await f.env.sync();
+  assert.equal(f.env.novel.text, draft);
+  assert.equal(f.env.connectionPaused, false);
+  assert.equal(f.context.draft, '제타 입력');
+ });
+}
+
+test('connecting a different active room keeps the original draft and its native-input conflict on return', async () => {
+ const f = makePanel();
+ await f.env.sync();
+ f.env.novel.input.value = '이전 방에만 쓴 대사';
+ f.env.novel.dirty = true;
+
+ f.activate(second);
+ await f.env.sync();
+ assert.equal(f.env.binding.context.key, 'second');
+ assert.equal(f.env.novel.text, '다른 방 입력');
+
+ f.context.draft = '원래 제타 입력창에서 수정';
+ f.activate(original);
+ await f.env.sync();
+ assert.equal(f.env.binding.context.key, 'first');
+ assert.equal(f.env.novel.text, '이전 방에만 쓴 대사');
+ assert.equal(f.env.novel.base, '제타 입력');
+ assert.equal(f.env.novel.latest, '원래 제타 입력창에서 수정');
+ assert.equal(f.env.novel.dirty, true);
 });
 
 test('initial connection uses the latest reply avatar instead of the last participant first seen', async () => {
