@@ -18,6 +18,8 @@ class Element extends EventTarget{
  setAttribute(key,value){this.attrs[key]=value;}
  hasAttribute(key){return Object.hasOwn(this.attrs,key);}
  focus(){document.focused=this;}
+ showModal(){this.open=true;}
+ close(){this.open=false;}
  getBoundingClientRect(){return {width:300,height:300};}
  setPointerCapture(id){this.capture=id;}hasPointerCapture(id){return this.capture===id;}
  releasePointerCapture(){this.capture=null;}
@@ -913,41 +915,72 @@ test('cancelled send keeps the editor and a room reset clears the waiting turn',
  assert.equal(f.get('[data-line]').textContent,'새 방 대사');
 });
 
-test('the opening shows profile cards on its last page and sends only the chosen token', t=>{
- const picked=[];
+test('photo details and explicit selection stay inside the same portrait picker',async t=>{
+ const picked=[],descriptions=[];
  const f=harness(t);
  f.novel.onProfile=token=>picked.push(token);
+ let description='두 번째 인물의 배경';
+ f.novel.onProfileDetails=async ({token})=>{descriptions.push(token);return description;};
  const story=[
   {id:'intro',messageId:'intro',kind:'narration',text:'첫 장면'},
   {id:'picture',messageId:'intro',kind:'illustration',text:''}
  ];
  const openingProfiles=[
   {token:'a',name:'프로필',description:'같은 이름',available:true},
-  {token:'b',name:'프로필',description:'같은 이름',available:true}
+  {token:'b',name:'프로필',description:'같은 이름',available:true,canReadDetails:true,custom:true}
  ];
- const context={story,openingProfiles,profileRequired:true,atStart:true,draft:'',draftKnown:false,editable:false};
+ const context={story,openingProfiles,profileRequired:true,canCreateOpeningProfile:true,atStart:true,draft:'',draftKnown:false,editable:false};
  f.novel.sync(context,true,{mode:'reading'});
- const picker=f.get('[data-opening-profiles]');
- const list=f.get('[data-profile-list]');
- assert.equal(picker.hidden,true);
- f.get('[data-read-cue]').focus();
- f.emit('[data-read-cue]');
- assert.equal(picker.hidden,false);
- assert.equal(f.doc.activeElement,list.firstElementChild);
- assert.equal(f.get('[data-opening-actions]').hidden,true);
- const second=list.children[1];
+ const picker=f.get('[data-opening-profiles]'),list=f.get('[data-profile-list]');
+ assert.equal(Boolean(picker.open),false);
+ f.emit('[data-next]');
+ assert.equal(Boolean(picker.open),false);
+ assert.equal(f.get('[data-profile-open]').hidden,false);
+ f.novel.sync(context);
+ assert.equal(Boolean(picker.open),false);
+ f.emit('[data-next]');
+ assert.equal(picker.open,true);
+ const second=f.novel.profileButtons[1];
+ assert.equal(second.toggle.textContent,'');
+ assert.equal(second.toggle.attrs['aria-expanded'],'false');
+ second.photo.dispatchEvent(new Event('click'));
+ await Promise.resolve();
+ assert.equal(second.detail.hidden,false);
+ assert.equal(second.description.textContent,'두 번째 인물의 배경');
+ assert.equal(f.doc.activeElement,second.detail);
+ assert.equal(list.querySelectorAll('article').length,2);
+ assert.equal(list.children.at(-1),f.get('[data-profile-create]'));
+ assert.equal(f.get('[data-profile-create]').hidden,false);
+ assert.deepEqual(descriptions,['b']);
+ assert.deepEqual(picked,[]);
+
+ f.emit('[data-opening-profiles]','cancel');
+ assert.equal(picker.open,true);
+ assert.equal(second.detail.hidden,true);
+ assert.equal(f.doc.activeElement,second.photo);
+ description='편집 후 저장한 설명';
+ second.toggle.dispatchEvent(new Event('click'));
+ await Promise.resolve();
+ assert.equal(second.detail.hidden,false);
+ assert.equal(second.description.textContent,description);
+ assert.deepEqual(descriptions,['b','b']);
+ assert.equal(second.toggle.attrs['aria-expanded'],'true');
+ second.toggle.dispatchEvent(new Event('click'));
+ assert.equal(second.detail.hidden,true);
+ assert.equal(f.doc.activeElement,second.toggle);
+ second.toggle.dispatchEvent(new Event('click'));
  f.novel.setOpeningControls({blocked:true});
- second.dispatchEvent(new Event('click'));
+ second.select.dispatchEvent(new Event('click'));
  assert.deepEqual(picked,[]);
  f.novel.setOpeningControls({blocked:false});
- second.dispatchEvent(new Event('click'));
+ second.select.dispatchEvent(new Event('click'));
  assert.deepEqual(picked,['b']);
+
  f.novel.sync({...context,openingProfiles:[],profileRequired:false,editable:true,canStart:true});
  f.novel.setOpeningControls({editable:true,canStart:true,blocked:false});
- assert.equal(picker.hidden,true);
+ assert.equal(Boolean(picker.open),false);
  assert.equal(f.get('[data-opening-actions]').hidden,false);
- assert.equal(f.get('[data-opening-start]').disabled,false);
- second.dispatchEvent(new Event('click'));
+ second.select.dispatchEvent(new Event('click'));
  assert.deepEqual(picked,['b']);
 });
 
@@ -968,7 +1001,7 @@ test('profile photos use validated images and never update a replaced card',asyn
  await Promise.resolve();
 
  assert.deepEqual(older.querySelectorAll('img'),[]);
- assert.equal(list.firstElementChild.firstElementChild,photo);
- assert.equal(list.children[1].textContent,'프로필');
- assert.equal(list.children[1].disabled,false);
+ assert.equal(list.firstElementChild.querySelectorAll('img')[0],photo);
+ assert.equal(list.children[1].querySelectorAll('h3')[0].textContent,'프로필');
+ assert.equal(Boolean(list.children[1].firstElementChild.disabled),false);
 });

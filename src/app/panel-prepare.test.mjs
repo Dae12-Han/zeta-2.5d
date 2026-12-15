@@ -24,7 +24,7 @@ function harness(active=true,initialDraft='내 대사') {
   };
   const conflict={hidden:true};
   const novel=Object.assign(Object.create(NovelView.prototype),{
-    profileButtons:[],input:{value:nativeDraft},base:nativeDraft,latest:nativeDraft,dirty:false,
+    profileButtons:[],profileCreate:{},input:{value:nativeDraft},base:nativeDraft,latest:nativeDraft,dirty:false,
     root:{querySelector:()=>conflict},chip:{hidden:true},replySpeaker:{},timeline:{update(){}},render(){},
     accept(text){accepted.push(text);NovelView.prototype.accept.call(this,text);},
     prepared(text){prepared.push(text);NovelView.prototype.prepared.call(this,text);}
@@ -178,4 +178,30 @@ test('late success or failure in a different room cannot clear that room pending
     if(fail)f.fail();else f.finish();
     assert.equal(await pending,false);assert.equal(f.env.pendingId,'new-room-request');assert.deepEqual(f.messages,[]);
   }
+});
+
+test('a pending room sync cannot retarget a profile creation request',async()=>{
+ const notices=[],requests=[];
+ const binding={tabId:1,url:'room-a',context:{key:'a',profileRequired:true}};
+ let finishSync;
+ const syncing=new Promise(resolve=>{finishSync=resolve;});
+ const env=vm.createContext({
+  binding,epoch:0,syncing,connectionPaused:false,preparing:false,submitting:false,isOverlay:false,
+  identity:room=>room?.url,update(){},novel:{setProfileNotice:message=>notices.push(message)},
+  link:{async bound(room,request){requests.push({room,request});},async checkActive(){}}
+ });
+ vm.runInContext(section('async function openingProfileRequest','async function selectOpeningProfile'),env);
+ const create=env.openOpeningProfileEditor(null);
+ env.binding={tabId:2,url:'room-b',context:{key:'b',profileRequired:true}};
+ env.epoch++;
+ finishSync();
+ await create;
+ assert.deepEqual(requests,[]);
+ assert.deepEqual(notices,[]);
+ assert.equal(env.submitting,false);
+ env.syncing=null;
+ await env.openOpeningProfileEditor(null);
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].room,env.binding);
+ assert.equal(requests[0].request.token,null);
 });

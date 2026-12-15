@@ -6,19 +6,30 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('./content.js',import.meta.url),'utf8');
 
 function documentFrame(url,{top=true}={}){
- const listeners=[],children=[],overlays=[],timers=[];
- const window={};
- window.top=top?window:{};
+ const listeners=[],children=[],overlays=[],timers=[],intervals=[],headings=[],frames=[];
+ const documentEvents=new Map(),windowEvents=new Map();
+ let observer;
+ const window={addEventListener:(type,callback)=>windowEvents.set(type,callback)};
+ window.top=top?window:{postMessage(){}};
  const env=vm.createContext({
-  window,location:new URL(url),crypto:globalThis.crypto,setInterval(){},setTimeout:callback=>timers.push(callback),
+  window,location:new URL(url),crypto:globalThis.crypto,setInterval:callback=>intervals.push(callback),
+  setTimeout(callback,delay){const timer={callback,delay};timers.push(timer);return timer;},
+  clearTimeout(timer){const index=timers.indexOf(timer);if(index>=0)timers.splice(index,1);},
+  MutationObserver:class{
+   constructor(callback){this.callback=callback;}
+   observe(){observer=this.callback;}
+   disconnect(){if(observer===this.callback)observer=null;}
+  },
   document:{
    documentElement:{children,append:node=>children.push(node)},
+   querySelectorAll:selector=>selector==='iframe'?frames:headings,
+   addEventListener:(type,callback)=>documentEvents.set(type,callback),
    createElement:()=>Object.assign(new EventTarget(),{style:{}})
   },
   ZetaComposer:{Composer:class{context(){return {key:'room'};}}},
   ZetaSceneOverlay:{mountSceneOverlay:(_doc,options)=>{
    const messages=[],frame={contentWindow:{postMessage:(message,origin)=>messages.push({message,origin})}};
-   const overlay={...options,messages,closed:false,close(){
+   const overlay={...options,messages,host:{hidden:false,shadowRoot:{querySelector:()=>({focus(){}})}},closed:false,close(){
     if(this.closed)return;
     this.closed=true;
     options.onClose();
@@ -30,8 +41,14 @@ function documentFrame(url,{top=true}={}){
   chrome:{runtime:{id:'extension',getURL:path=>'chrome-extension://extension/'+path,
    onMessage:{addListener:listener=>listeners.push(listener)}}}
  });
- return {listeners,children,overlays,load:()=>vm.runInContext(source,env),
-  runTimers:()=>{while(timers.length)timers.shift()();}};
+ return {listeners,children,overlays,headings,frames,documentEvents,windowEvents,
+  mutate:()=>observer?.(),refresh:()=>intervals[0](),load:()=>vm.runInContext(source,env),
+  fireTimeout(delay){
+   const index=timers.findIndex(timer=>timer.delay===delay);
+   assert.notEqual(index,-1);
+   timers.splice(index,1)[0].callback();
+  },
+  runTimers:()=>{while(timers.length)timers.shift().callback();}};
 }
 
 test('connecting an already open room replaces its old launcher and avoids duplicate listeners',()=>{
@@ -135,7 +152,7 @@ test('the content listener connects a mounted chat during a reply-control transi
  const nodes=new Map([['[data-testid="chat-bottom-dock"]',{querySelectorAll:()=>[]}],
   ['[aria-label="Chat messages"]',{querySelectorAll:()=>[]}]]);
  const env=vm.createContext({URL,URLSearchParams,location:new URL(frameURL),window:{top:{}},
-  document:{querySelector:selector=>nodes.get(selector),querySelectorAll:()=>[]},
+  document:{addEventListener(){},querySelector:selector=>nodes.get(selector),querySelectorAll:()=>[]},
   chrome:{runtime:{id:'extension',onMessage:{addListener:listener=>listeners.push(listener)}}}
  });
  for(const path of ['../zeta/story.js','../zeta/draft-policy.js','../zeta/composer.js']){
@@ -149,4 +166,95 @@ test('the content listener connects a mounted chat during a reply-control transi
 
  nodes.delete('[aria-label="Chat messages"]');
  assert.equal(listen(request,sender,()=>assert.fail('a dock alone cannot claim the chat')),false);
+});
+
+test('native profile editor temporarily reveals the room and restores the same scene',()=>{
+ const url='https://zeta-ai.io/ko/rooms/example',room=documentFrame(url);
+ room.load();
+ room.children[0].dispatchEvent(new Event('click'));
+ const [scene]=room.overlays,[listen]=room.listeners;
+ const request=editorURL=>{
+  let response;
+  listen({channel:'zeta-touch-v1',type:'scene-profile-editor',url:editorURL,key:'frame:one'},
+   {id:'extension'},result=>{response=result;});
+  return response;
+ };
+ assert.equal(request(url+'-other').code,'room_changed');
+ room.headings.push({getAttribute:()=>null,textContent:'대화 프로필 추가',getClientRects:()=>[{}]});
+ assert.equal(request(url).ok,true);
+ assert.equal(scene.host.hidden,true);
+ assert.equal(scene.closed,false);
+ room.headings.pop();room.refresh();
+ assert.equal(scene.host.hidden,false);
+ assert.equal(room.children[0].textContent,'✧ 터치 장면');
+ assert.equal(room.overlays.length,1);
+});
+
+function profileEditorFixture(){
+ const url='https://zeta-ai.io/ko/rooms/example',room=documentFrame(url);
+ room.load();
+ const [listen]=room.listeners;
+ const request=(phase,options={})=>new Promise(resolve=>listen({
+  channel:'zeta-touch-v1',type:'scene-profile-description',key:'frame:one',id:'profile-read',url,phase,...options
+ },{id:'extension'},response=>resolve(structuredClone(response))));
+ const name={value:'세레나',getClientRects:()=>[{}]};
+ const description={value:'달빛 도서관의 기록관',getClientRects:()=>[{}]};
+ const clicks=[];
+ const control=(label,click)=>({
+  getAttribute:()=>null,textContent:label,getClientRects:()=>[{}],click
+ });
+ const save=control('저장하기',()=>clicks.push('save'));
+ const dismiss=control('취소',()=>{clicks.push('dismiss');room.headings.pop();});
+ const heading={
+  getAttribute:()=>null,textContent:'대화 프로필 편집',getClientRects:()=>[{}],
+  querySelectorAll:selector=>selector==='textarea'?[description]:selector.startsWith('input')?[name]:[save,dismiss]
+ };
+ return {room,request,name,description,clicks,open(){room.headings.push(heading);room.mutate();}};
+}
+
+test('profile details read only the requested editor and dismiss without saving',async()=>{
+ const {room,request,name,description,clicks,open}=profileEditorFixture();
+ assert.equal((await request('watch',{name:'세레나'})).ok,true);
+ assert.equal((await request('watch',{name:'다른 인물',id:'other'})).ok,false);
+ const read=request('read');
+ name.value='다른 인물';
+ open();
+ assert.deepEqual(clicks,[]);
+ name.value='세레나';
+ room.mutate();
+ assert.deepEqual(await read,{ok:true,context:{details:description.value}});
+ assert.deepEqual(clicks,['dismiss']);
+});
+
+test('a timed-out description lookup still dismisses its late native editor',async()=>{
+ const {room,request,clicks,open}=profileEditorFixture();
+ assert.equal((await request('watch',{name:'세레나'})).ok,true);
+ const read=request('read');
+ room.fireTimeout(4000);
+ assert.equal((await read).code,'profile_details_unavailable');
+ assert.equal((await request('watch',{name:'세레나',id:'second'})).ok,false);
+ open();
+ assert.deepEqual(clicks,['dismiss']);
+ assert.equal((await request('watch',{name:'다른 인물',id:'second'})).ok,true);
+});
+
+test('a native user edit takes precedence over cleanup even for the same profile name',async()=>{
+ for(const origin of ['top','chat']){
+  const {room,request,description,clicks,open}=profileEditorFixture();
+  assert.equal((await request('watch',{name:'세레나'})).ok,true);
+  const read=request('read');
+  room.fireTimeout(4000);
+  assert.equal((await read).ok,false);
+  if(origin==='top'){
+   room.documentEvents.get('pointerdown')({isTrusted:true,composedPath:()=>[]});
+  }else{
+   const source={};
+   room.frames.push({contentWindow:source});
+   room.windowEvents.get('message')({origin:'https://frame.pingpong.ai',source,data:'zeta-touch-profile-interaction'});
+  }
+  description.value='직접 입력한 초안';
+  open();
+  assert.deepEqual(clicks,[]);
+  assert.equal(description.value,'직접 입력한 초안');
+ }
 });

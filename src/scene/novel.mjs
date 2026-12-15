@@ -27,7 +27,7 @@ function replyKey(parts){
 }
 
 export class NovelView {
- constructor({onChange,onChoice=()=>{},onStart=()=>{},onProfile=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{},loadProfileImage=loadSafeImage}) {
+ constructor({onChange,onChoice=()=>{},onStart=()=>{},onProfile=()=>{},onProfileDetails=()=>{},onProfileEditor=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{},loadProfileImage=loadSafeImage}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
   this.base='';this.dirty=false;this.awaitingDraftSync=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
   this.observedMessages=new Set();
@@ -43,11 +43,27 @@ export class NovelView {
   this.openingWrite=this.root.querySelector('[data-opening-write]');
   this.openingNote=this.root.querySelector('[data-opening-note]');
   this.profilePicker=this.root.querySelector('[data-opening-profiles]');
+  this.profileTitle=this.root.querySelector('#opening-profile-title');
   this.profileList=this.root.querySelector('[data-profile-list]');
   this.profileNote=this.root.querySelector('[data-profile-note]');
+  this.profileCreate=this.root.querySelector('[data-profile-create]');
+  this.profileOpen=this.root.querySelector('[data-profile-open]');
+  this.profileBack=this.root.querySelector('[data-profile-back]');
   this.onProfile=onProfile;
+  this.onProfileDetails=onProfileDetails;
+  this.onProfileEditor=onProfileEditor;
   this.loadProfileImage=loadProfileImage;
   this.profileButtons=[];
+  this.profileBack.addEventListener('click',()=>this.dismissProfiles());
+  this.profilePicker.addEventListener('cancel',event=>{
+   event.preventDefault();
+   if(this.openingProfile)this.closeProfileDetail();
+   else this.dismissProfiles();
+  });
+  this.profileOpen.addEventListener('click',()=>this.openProfiles());
+  this.profileCreate.addEventListener('click',()=>{
+   if(this.profilePicker.open&&!this.profileCreate.hidden&&!this.profileCreate.disabled)this.onProfileEditor(null);
+  });
   this.openingStart.addEventListener('click',()=>onStart());
   this.openingWrite.addEventListener('click',()=>this.compose(true));
   this.replySpeaker=this.root.querySelector('[data-reply-speaker]');
@@ -97,6 +113,7 @@ export class NovelView {
   return sent?{name:sent.speaker,url:sent.avatar}:this.player;
  }
  get hasNext(){return this.timeline.index<this.timeline.beats.length-1;}
+ get canPickProfile(){return this.atStart&&this.profileRequired&&this.active&&!this.hasNext&&!this.waitingOnScene;}
  get nextIsReply(){
   const beat=this.timeline.current;
   return Boolean(beat&&beat.kind!=='user'&&!this.hasNext&&!this.waiting&&!this.atStart&&!this.input.disabled);
@@ -105,49 +122,199 @@ export class NovelView {
  focusReply(){(this.choicePage&&!this.choiceEditor?this.replyOptions.firstElementChild?.firstElementChild||this.directReply:this.input).focus();}
  setOpeningControls({canStart,editable,blocked}){
   this.openingBlocked=blocked;
-  for(const {button,profile} of this.profileButtons)button.disabled=blocked||!profile.available;
+  for(const {select,edit,profile} of this.profileButtons){
+   select.disabled=blocked||!profile.available;
+   edit.disabled=blocked;
+  }
+  this.profileCreate.disabled=blocked;
   this.openingStart.disabled=blocked||!canStart||Boolean(this.text);
   this.openingWrite.disabled=blocked||!editable;
  }
- setOpeningProfiles(required,profiles,{reset=false}={}){
+ setOpeningProfiles(required,profiles,{reset=false,canCreate=false}={}){
   const wasRequired=this.profileRequired;
   this.profileRequired=required;
+  if(reset||!required||!wasRequired)this.profileRequested=false;
   if(!required&&!wasRequired)return;
-  const key=JSON.stringify(profiles);
-  if(reset||key!==this.profileKey){
-   this.profileKey=key;
-   this.profileButtons=profiles.map((profile,index)=>{
-    const button=document.createElement('button');
-    button.type='button';
-    button.setAttribute('aria-label',`${index+1}번 프로필 · ${profile.name}${profile.description?' · '+profile.description:''}`);
-    button.disabled=Boolean(this.openingBlocked)||!profile.available;
-    if(profile.url)void this.showProfileImage(button,profile.url);
-    const name=document.createElement('strong');name.textContent=profile.name;
-    button.append(name);
-    if(profile.description){
-     const note=document.createElement('span');note.textContent=profile.description;button.append(note);
-    }
-    button.addEventListener('click',()=>{
-     if(!this.profilePicker.hidden&&!button.disabled&&this.profileList.contains(button))this.onProfile(profile.token);
-    });
-    return {button,profile};
-   });
-   this.profileList.replaceChildren(...this.profileButtons.map(({button})=>button));
-   this.setProfileNotice('');
-  }
+  this.profileCreate.hidden=!required||!canCreate;
+  const key=JSON.stringify([profiles,canCreate]);
+  if(!reset&&key===this.profileKey)return;
+  const restoreFocus=this.profilePicker.open&&this.profileList.contains(document.activeElement);
+  this.openingProfile=null;
+  this.profileKey=key;
+  this.profileButtons=profiles.map((profile,index)=>this.renderProfileCard(profile,index));
+  this.profileList.replaceChildren(...this.profileButtons.map(({card})=>card),this.profileCreate);
+  this.setProfileNotice('');
+  if(restoreFocus)this.profileTitle.focus();
  }
- async showProfileImage(button,url){
+ renderProfileCard(profile,index){
+  const card=document.createElement('article');
+  card.className='opening-profile-card';
+
+  const photo=document.createElement('button');
+  photo.type='button';
+  photo.className='opening-profile-photo';
+  const portrait=document.createElement('span');
+  portrait.className='opening-profile-portrait';
+  const initial=document.createElement('span');
+  initial.textContent=Array.from(profile.name)[0]||'나';
+  initial.setAttribute('aria-hidden','true');
+  portrait.append(initial);
+  photo.append(portrait);
+
+  const caption=document.createElement('div');
+  caption.className='opening-profile-caption';
+  const name=document.createElement('h3');
+  name.textContent=profile.name;
+  caption.append(name);
+  if(profile.description){
+   const summary=document.createElement('p');
+   summary.textContent=profile.description;
+   caption.append(summary);
+  }
+  const label=`${index+1}번 ${profile.name}${profile.description?' · '+profile.description:''}`;
+  const detail=document.createElement('section');
+  detail.id=`opening-profile-detail-${index}`;
+  detail.className='opening-profile-details';
+  detail.setAttribute('aria-label',`${label} 인물 설명`);
+  detail.hidden=true;
+  const description=document.createElement('p');
+  description.className='opening-profile-description';
+  description.setAttribute('aria-live','polite');
+  detail.append(description);
+
+  const actions=document.createElement('div');
+  actions.className='opening-profile-actions';
+  const toggle=document.createElement('button');
+  toggle.type='button';
+  toggle.className='profile-details-toggle';
+  toggle.setAttribute('aria-label',`${label} 설명 펼치기`);
+  for(const button of [photo,toggle]){
+   button.setAttribute('aria-controls',detail.id);
+   button.setAttribute('aria-expanded','false');
+  }
+  photo.setAttribute('aria-label',`${label} 사진과 설명`);
+
+  const edit=document.createElement('button');
+  edit.type='button';
+  edit.textContent='편집';
+  edit.setAttribute('aria-label',`${label} 편집`);
+  edit.hidden=!profile.canEdit;
+  edit.disabled=Boolean(this.openingBlocked);
+
+  const select=document.createElement('button');
+  select.type='button';
+  select.className='profile-select';
+  select.textContent='선택';
+  select.setAttribute('aria-label',`${label} 선택`);
+  select.disabled=Boolean(this.openingBlocked)||!profile.available;
+
+  actions.append(edit,select);
+  card.append(photo,caption,detail,toggle,actions);
+  const entry={card,photo,portrait,detail,description,toggle,edit,select,profile,label,details:profile.details||''};
+  const current=()=>this.profilePicker.open&&this.profileButtons.includes(entry);
+  photo.addEventListener('click',()=>this.showProfileDetail(entry,photo));
+  toggle.addEventListener('click',()=>{
+   if(this.openingProfile===entry){
+    this.closeProfileDetail({focus:false});
+    toggle.focus();
+   }else this.showProfileDetail(entry,toggle);
+  });
+  edit.addEventListener('click',()=>{
+   if(current()&&!edit.hidden&&!edit.disabled)this.onProfileEditor(profile.token);
+  });
+  select.addEventListener('click',()=>{
+   if(current()&&!select.disabled)this.onProfile(profile.token);
+  });
+  if(profile.url)void this.showProfileImage(entry);
+  return entry;
+ }
+ async showProfileImage(entry){
   try{
-   const image=await this.loadProfileImage(url);
-   if(!this.profileList.contains(button))return;
+   const image=await this.loadProfileImage(entry.profile.url);
+   if(!this.profileButtons.includes(entry))return;
    image.alt='';
-   button.prepend(image);
+   entry.portrait.replaceChildren(image);
   }catch{} // The profile remains selectable by name if its photo is unavailable.
  }
+ showProfileDetail(entry,trigger){
+  if(!this.profilePicker.open||this.openingProfile===entry||!this.profileButtons.includes(entry))return;
+  this.closeProfileDetail({focus:false});
+  this.openingProfile=entry;
+  entry.trigger=trigger;
+  entry.card.dataset.details='true';
+  entry.detail.hidden=false;
+  entry.photo.tabIndex=-1;
+  entry.photo.setAttribute('aria-expanded','true');
+  entry.photo.setAttribute('aria-hidden','true');
+  entry.toggle.setAttribute('aria-expanded','true');
+  entry.toggle.setAttribute('aria-label',`${entry.label} 설명 접기`);
+  const {canReadDetails,custom}=entry.profile;
+  const refresh=canReadDetails&&(custom||!entry.details);
+  entry.description.textContent=refresh?'설명을 불러오는 중…':entry.details||'등록된 설명이 없어요.';
+  entry.detail.scrollTop=0;
+  entry.detail.tabIndex=0;
+  entry.detail.focus();
+  if(refresh&&!entry.reading)void this.readProfileDetail(entry);
+ }
+ async readProfileDetail(entry){
+  entry.reading=true;
+  let request;
+  try{
+   if(this.profileDetailRequest)await this.profileDetailRequest.catch(()=>{});
+   if(this.openingProfile!==entry)return;
+   request=Promise.resolve(this.onProfileDetails(entry.profile));
+   this.profileDetailRequest=request;
+   const details=await request||'등록된 설명이 없어요.';
+   if(!entry.profile.custom)entry.details=details;
+   if(this.openingProfile===entry)entry.description.textContent=details;
+  }catch(error){
+   if(this.openingProfile===entry)entry.description.textContent=error.message;
+  }finally{
+   if(this.profileDetailRequest===request)this.profileDetailRequest=null;
+   entry.reading=false;
+  }
+ }
+ closeProfileDetail({focus=true}={}){
+  const entry=this.openingProfile;
+  if(!entry)return;
+  this.openingProfile=null;
+  entry.card.dataset.details='false';
+  entry.detail.hidden=true;
+  entry.photo.tabIndex=0;
+  entry.photo.setAttribute('aria-expanded','false');
+  entry.photo.setAttribute('aria-hidden','false');
+  entry.toggle.setAttribute('aria-expanded','false');
+  entry.toggle.setAttribute('aria-label',`${entry.label} 설명 펼치기`);
+  if(focus)entry.trigger.focus();
+ }
  setProfileNotice(message){
-  const status=message||(this.profileRequired&&!this.profileButtons.length?'제타 대화방에서 프로필을 선택해 주세요.':'');
+  const empty=this.profileRequired&&!this.profileButtons.length&&this.profileCreate.hidden;
+  const status=message||(empty?'프로필을 불러오는 중이에요.':'');
   this.profileNote.textContent=status;
   this.profileNote.hidden=!status;
+ }
+ openProfiles(){
+  if(!this.canPickProfile)return;
+  this.profileRequested=true;
+  this.renderProfilePicker();
+ }
+ dismissProfiles(){
+  this.profileRequested=false;
+  this.renderProfilePicker();
+  if(!this.profileOpen.hidden)this.profileOpen.focus();
+ }
+ renderProfilePicker(){
+  const available=this.canPickProfile;
+  if(!available)this.profileRequested=false;
+  const open=available&&this.profileRequested;
+  if(open&&!this.profilePicker.open){
+   this.profilePicker.showModal();
+   this.profileTitle.focus();
+  }else if(!open&&this.profilePicker.open){
+   this.closeProfileDetail({focus:false});
+   this.profilePicker.close();
+  }
+  this.profileOpen.hidden=!available||open;
  }
  setChoiceControlsDisabled(disabled){
   if(this.choicesLocked===disabled)return;
@@ -263,7 +430,7 @@ export class NovelView {
  sync(context,reset=false,{mode,preserveDraft=false}={}){
   const wasAtStart=this.atStart;
   this.atStart=context.atStart===true;
-  this.setOpeningProfiles(context.profileRequired===true,context.openingProfiles||[],{reset});
+  this.setOpeningProfiles(context.profileRequired===true,context.openingProfiles||[],{reset,canCreate:context.canCreateOpeningProfile});
   this.story=context.story||[];
   const previous=this.observedMessages||new Set();
   const current=new Set(this.story.map(beat=>beat.messageId).filter(Boolean));
@@ -407,6 +574,7 @@ export class NovelView {
  advance(){
   if(this.waitingOnScene)return;
   if(!this.reveal.complete){this.line.textContent=this.reveal.finish();this.updateCue();this.notifyRead();return;}
+  if(this.canPickProfile){this.openProfiles();return;}
   if(this.nextIsReply){
    if(this.directEntry){
     this.choicePage=this.timeline.current.id;
@@ -422,13 +590,14 @@ export class NovelView {
   this.cue.textContent=label;
   this.cue.hidden=!label;
   if(!label&&cueHadFocus){
-   const profileControl=!this.profilePicker.hidden&&this.profileButtons.find(({button})=>!button.disabled)?.button;
    const openingControl=!this.openingActions.hidden&&
     [this.openingStart,this.openingWrite].find(button=>!button.disabled);
    const readingControl=!this.line.hidden&&this.line.tabIndex>=0?this.line:this.root.querySelector('[data-prev]:enabled');
-   (profileControl||openingControl||readingControl)?.focus();
+   const profileControl=this.profileOpen.hidden?null:this.profileOpen;
+   if(!this.profilePicker.open)(profileControl||openingControl||readingControl)?.focus();
   }
-  this.next.setAttribute('aria-label',this.nextIsReply&&this.reveal.complete?'내 차례로':this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
+  const nextAction=this.canPickProfile?'캐릭터 선택 열기':this.nextIsReply?'내 차례로':'';
+  this.next.setAttribute('aria-label',this.reveal.complete&&nextAction?nextAction:this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
  }
  renderLine(text){
   const sent=this.sentReply;
@@ -458,13 +627,13 @@ export class NovelView {
   const status=this.waiting?.opening?'제타에서 첫 장면을 기다리는 중…':sent?'제타에서 다음 답변을 기다리는 중…':'';
   if(this.replyStatus.textContent!==status)this.replyStatus.textContent=status;
   this.replyBack.hidden=!waiting;
-  this.profilePicker.hidden=!this.atStart||!this.profileRequired||this.hasNext||waiting;
+  this.renderProfilePicker();
   this.openingActions.hidden=!this.atStart||this.profileRequired||waiting;
   this.sceneActions.hidden=this.atStart;
   this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='user'?b.speaker||'나':b.kind==='speech'?b.speaker||'':''):this.atStart||waiting?'첫 장면':'연결을 기다리는 중';
   this.root.querySelector('[data-progress]').textContent=sent?'':t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';
   this.root.querySelector('[data-prev]').disabled=waiting||t.index===0;
-  this.next.disabled=waiting||!this.hasNext&&!this.nextIsReply;
+  this.next.disabled=waiting||!(this.hasNext||this.nextIsReply||this.canPickProfile);
   this.line.tabIndex=waiting?-1:0;
   this.line.setAttribute('aria-disabled',String(waiting));
   this.composeButton.hidden=this.nextIsReply;
