@@ -3,6 +3,9 @@ import {gestureCatalog} from '../touch/gesture-catalog.mjs';
 function connectionUnavailable(){
  return Object.assign(new Error('이 방에 연결하려면 현재 대화방 연결하기를 눌러 주세요.'),{code:'no_connection'});
 }
+function roomChanged(){
+ return Object.assign(new Error('제타 대화방이 바뀌었어요. 현재 방에 다시 연결해 주세요.'),{code:'room_changed'});
+}
 
 export function isZetaRoom(value){try{const url=new URL(value);return url.origin==='https://zeta-ai.io'&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(url.pathname);}catch{return false;}}
 export function targetedAction(action,mode,name){
@@ -34,8 +37,10 @@ export class ZetaLink{
   return tab;
  }
  async request(tabId,message){
+  const inTopFrame=message.type==='room-location'||message.type==='open-scene'||message.type.startsWith('scene-');
+  const options=inTopFrame?{frameId:0}:undefined;
   let timer;try{
-   const result=await Promise.race([this.api.tabs.sendMessage(tabId,{channel:'zeta-touch-v1',...message}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(connectionUnavailable()),2500);})]);
+   const result=await Promise.race([this.api.tabs.sendMessage(tabId,{channel:'zeta-touch-v1',...message},options),new Promise((_,reject)=>{timer=setTimeout(()=>reject(connectionUnavailable()),2500);})]);
    if(!result)throw connectionUnavailable();
    if(!result.ok){const error=new Error(result.message||'제타 대화방에 연결하지 못했어요.');error.code=result.code;throw error;}return result.context;
   }catch(error){if(/receiving end|message port|message channel|establish connection/i.test(error.message))throw connectionUnavailable();throw error;}finally{clearTimeout(timer);}
@@ -46,19 +51,39 @@ export class ZetaLink{
   const readContext=()=>this.request(tab.tabId,{type:'context'});
   const context=await readContext().catch(async error=>{
    if(!reconnect||error.code!=='no_connection')throw error;
-   await this.checkActive(tab);
-   const files=this.api.runtime.getManifest().content_scripts[0].js;
-   try{await this.api.scripting.executeScript({target:{tabId:tab.tabId,allFrames:true},files});}
-   catch{throw new Error('이 탭에 연결하지 못했어요. Chrome에서 이 확장이 제타에 접근할 수 있는지 확인해 주세요.');}
-   await this.checkActive(tab);
+   await this.connectScripts(tab,{allFrames:true});
    return readContext();
   }).finally(()=>this.checkActive(tab));
   return {...tab,context};
  }
+ async connectScripts(tab,frames){
+  await this.checkActive(tab);
+  const files=this.api.runtime.getManifest().content_scripts[0].js;
+  try{await this.api.scripting.executeScript({target:{tabId:tab.tabId,...frames},files});}
+  catch{throw new Error('이 탭에 연결하지 못했어요. Chrome에서 이 확장이 제타에 접근할 수 있는지 확인해 주세요.');}
+  await this.checkActive(tab);
+ }
+ async openScene(binding,snapshot){
+  await this.checkActive(binding);
+  const locate=()=>this.request(binding.tabId,{type:'room-location'});
+  const location=await locate().catch(async error=>{
+   if(error.code!=='no_connection')throw error;
+   // A client-side navigation can mount the chat frame before our top-level listener.
+   await this.connectScripts(binding,{frameIds:[0]});
+   return locate();
+  });
+  if(location?.url!==binding.url)throw roomChanged();
+  const context=await this.request(binding.tabId,{type:'context'});
+  if(context?.key!==binding.context.key)throw roomChanged();
+  await this.checkActive(binding);
+  return this.request(binding.tabId,{
+   type:'open-scene',url:binding.url,key:context.key,state:snapshot()
+  });
+ }
  async checkActive(binding){
   const active=await this.currentTab();
   if(active?.tabId!==binding.tabId||active.url!==binding.url){
-   throw Object.assign(new Error('제타 대화방이 바뀌었어요. 현재 방에 다시 연결해 주세요.'),{code:'room_changed'});
+   throw roomChanged();
   }
  }
  async bound(binding,message){

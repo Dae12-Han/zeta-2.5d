@@ -16,7 +16,7 @@ const prepareCode = panel.slice(panel.indexOf('async function prepare('), panel.
 const connectCode = panel.slice(panel.indexOf("$('#connect').addEventListener"), panel.indexOf("$('#character').addEventListener('change',"));
 const characterChangeStart = panel.indexOf("$('#character').addEventListener('change',");
 const characterChangeCode = panel.slice(characterChangeStart, panel.indexOf("$('#narration-enabled').addEventListener", characterChangeStart));
-const snapshotCode = panel.slice(panel.indexOf('function sceneSnapshot()'), panel.indexOf('fullscreenButton.hidden'));
+const snapshotCode = panel.slice(panel.indexOf('const sceneTransferBusy='), panel.indexOf('fullscreenButton.hidden'));
 const returnCode = panel.slice(panel.lastIndexOf('if(sceneHandoff){'), panel.lastIndexOf('await sync();'));
 const origin = 'https://zeta-ai.io';
 const original = {id: 1, url: origin + '/ko/rooms/first'};
