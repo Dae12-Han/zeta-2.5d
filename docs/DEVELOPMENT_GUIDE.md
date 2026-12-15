@@ -4,6 +4,56 @@
 
 코드 작성·중앙화·검증·커밋 규칙은 [개발·커밋 컨벤션](CONVENTIONS.md)을 따릅니다.
 
+## 서비스 아키텍처
+
+Chrome Manifest V3 확장이 사용자 브라우저에서 동작합니다. 사이드 패널과 제타 탭을 채우는 전체 화면은 같은 장면 UI를 사용합니다. [README의 구성도](../README.md#서비스-아키텍처) · [확장 Manifest](../extension/manifest.json)
+
+| 흐름 | 처리 방식 |
+| --- | --- |
+| 제타 대화 읽기 | 장면 UI가 Chrome 확장 메시지로 연결된 탭의 상태를 조회합니다. 콘텐츠 스크립트가 제타 웹과 채팅 프레임의 DOM에서 화면에 표시된 대화, 화자, 선택지, 도입부를 읽습니다. |
+| 답장·선택지 보내기 | 확장이 현재 방과 입력 상태를 확인한 뒤 제타 웹의 입력창·전송 버튼 또는 선택지를 조작합니다. 전송과 답변 생성은 제타가 처리하며, 새 답변은 대화 화면에서 다시 읽습니다. |
+| 사이드 패널과 전체 화면 전환 | 두 화면은 제타 탭의 콘텐츠 스크립트를 통해 읽던 위치와 미전송 초안을 넘깁니다. 방과 전환 ID를 대조하고, 복귀할 상태를 받은 뒤 전체 화면을 닫습니다. |
+| 이미지와 연출 | 제타 프로필·도입 이미지는 제타 이미지 서버에서 가져옵니다. MediaPipe 모델·WASM을 번들에 포함하고, 얼굴 분석·지문 판정·Canvas 연출을 브라우저 안에서 실행합니다. |
+
+등록한 외형은 확장 프로그램의 IndexedDB에 캐릭터별로 저장합니다. 방의 도입 이미지 주소는 로컬 캐시에 남기고, 화면 전환에 필요한 읽던 위치와 초안은 열린 탭의 메모리로 전달합니다. [외형 저장소](../src/character/appearance-store.mjs) · [배경 캐시](../src/scene/room-backdrop.mjs) · [장면 전환](../src/app/content.js)
+
+`npm run build`는 Chrome에 불러올 확장을 `dist/extension`에 만듭니다. GitHub Pages에는 공개 사용 안내와 예시 이미지를 배포합니다. 확장 실행과 제타 대화 연결에는 GitHub Pages가 필요하지 않습니다. [확장 빌드](../scripts/build.mjs) · [사용 안내 배포](../.github/workflows/pages.yml)
+
+## 클린 아키텍처
+
+화면이나 저장소가 달라져도 대사 읽기, 초안 합성, 동작 판정을 독립적으로 검증할 수 있도록 책임을 나눕니다. 아래 화살표는 설계 기준의 **코드 의존 방향**을 나타냅니다. 현재 코드는 `scene/`, `character/`, `touch/`처럼 기능별 폴더에 있어서, 각 구성 요소의 실제 위치는 표에서 확인할 수 있습니다. [저장소의 계층·의존성 규칙](../.agents/skills/pjt-dev-spec/references/clean-architecture.md)
+
+```mermaid
+flowchart TB
+    bootstrap["조립 · Bootstrap"]
+    adapters["화면·메시지 어댑터"]
+    infrastructure["외부 연동 · Infrastructure"]
+    subgraph application["애플리케이션"]
+        usecases["유스케이스 · 실행 순서"]
+        ports["포트 · 외부 기능의 계약"]
+        usecases --> ports
+    end
+    domain["도메인 · 핵심 규칙"]
+    bootstrap --> adapters
+    bootstrap --> usecases
+    bootstrap --> infrastructure
+    adapters --> usecases
+    adapters --> domain
+    infrastructure --> ports
+    infrastructure --> domain
+    usecases --> domain
+```
+
+| 책임 | 실제 코드 |
+| --- | --- |
+| **도메인** | 대사를 페이지로 나누고 읽던 위치를 계산합니다. 터치 좌표와 움직임을 계산하고, 행동 문장과 답장 초안을 합치는 규칙을 둡니다. [읽기 규칙](../src/scene/reading.mjs) · [터치 계산](../src/touch/gesture-math.mjs) · [초안 합성](../src/zeta/draft-policy.js) |
+| **애플리케이션** | 장면 모드 전환·취소, 눈맞춤 행동 준비, 외형 복원·등록의 순서를 관리합니다. 등록에는 저장소의 `get`·`put`·`delete`와 화면에 적용하는 함수를 인자로 받습니다. [장면 모드](../src/scene/scene-mode-session.mjs) · [눈맞춤 세션](../src/scene/eye-contact-session.mjs) · [외형 세션](../src/character/appearance-session.mjs) |
+| **어댑터** | 버튼과 포인터 입력을 세션 호출로 바꾸고, 대사·포커스·접근성 상태와 Canvas 연출을 화면에 표시합니다. [장면 모드 화면](../src/scene/scene-mode-view.mjs) · [대사 화면](../src/scene/novel.mjs) · [터치 렌더러](../src/touch/gesture-renderer.mjs) |
+| **외부 연동** | Chrome 메시지와 제타 DOM을 연결하고, IndexedDB와 MediaPipe를 호출합니다. [Chrome 연결](../src/zeta/link.mjs) · [제타 입력창](../src/zeta/composer.js) · [이미지 저장소](../src/character/appearance-store.mjs) · [얼굴 분석](../src/character/face-auto.mjs) |
+| **조립** | 진입점에서 화면·세션·외부 연동 구현을 연결합니다. 현재 패널 진입점에는 방 동기화와 답장 전송 순서도 들어 있으며, 콘텐츠 스크립트 진입점에는 메시지 수신과 전체 화면 전환 처리가 함께 있습니다. [패널 진입점](../src/app/panel.mjs) · [장면 모드 조립](../src/app/scene-modes.mjs) · [콘텐츠 스크립트](../src/app/content.js) |
+
+외형 등록이 의존성 주입의 한 예입니다. 패널이 IndexedDB 저장소와 이미지 표시 함수를 `AppearanceSession`에 넘깁니다. 세션은 이미지 적용에 성공한 뒤 저장하고, 캐릭터가 바뀌면 이전 요청의 결과를 적용하지 않습니다. 가짜 저장소와 표시 함수를 넣은 테스트로 이 순서를 검증합니다. [외형 세션 테스트](../src/character/appearance-session.test.mjs)
+
 ## 로컬 구현 구조
 
 ```text
@@ -28,6 +78,7 @@ docs/           설치·설계·검증 문서
 | 구성 | 책임 |
 | --- | --- |
 | Chrome Manifest V3·content scripts | 현재 제타 방의 표시된 대화와 입력창을 연결합니다. |
+| 전체 화면 | 현재 제타 탭에 장면을 띄우고, 같은 방의 패널과 읽던 위치·미전송 초안을 주고받습니다. |
 | 읽기 화면 | 지문·대사를 페이지로 나누고 실제로 읽고 있는 범위를 전달합니다. |
 | 지문 규칙·재생 상태 | 대상과 동작을 확인하고, 페이지·방 변경과 중복 연출을 관리합니다. |
 | Canvas·반응 엔진 | 손동작 판정, 표정 이미지 합성, 작은 움직임과 복귀를 처리합니다. |
@@ -37,6 +88,8 @@ docs/           설치·설계·검증 문서
 눈맞춤 위치는 `src/scene/eye-contact-cues.mjs`, 터치 동작 정보는 `src/touch/gesture-catalog.mjs`가 소유합니다. 기능 전환은 `SceneModeSession`이 취소 가능 여부를 판단하고 `SceneModeView`가 메뉴·ARIA·포커스를 표시하며, `src/app/scene-modes.mjs`에서 실제 세션과 뷰를 조립합니다. SDK 자산은 준비·무결성 검사·빌드가 같은 `scripts/runtime-assets.json` 목록을 사용합니다. [중앙화 검증 기록](CENTRALIZATION_VALIDATION.md)을 참고하세요.
 
 초안 합성은 `src/zeta/draft-policy.js`를 classic Composer와 ES 모듈 패널이 공유하고, `.mjs` 브리지는 로더 차이만 연결합니다. 캐릭터 변경 시 늦은 준비 결과를 막는 revision 검사와 함께 [컨벤션 검토 후 검증 기록](CONVENTION_REVIEW_VALIDATION.md)에 정리했습니다.
+
+전체 화면은 [패널](../src/app/panel.mjs)과 [제타 탭의 연결 코드](../src/app/content.js) 사이에서 방과 전환 ID를 확인합니다. 읽던 위치는 원본 대사의 ID와 문자 위치로 전달해 화면 폭이 달라져도 같은 대사를 찾아요. [패널 동기화 검사](../src/app/panel-sync.test.mjs)와 [장면 열기·닫기 검사](../src/app/content.test.mjs)에서 연결 지연, 다른 탭 전환, 복귀 요청 실패를 검증합니다.
 
 지문 판정과 재생 정책은 DOM·Chrome API에서 분리해 테스트할 수 있도록 구성했습니다. 텍스트 분류 모델은 추가하지 않았으며, 기존 얼굴 분석용 모델과 WASM은 확장에 번들합니다.
 
@@ -111,6 +164,7 @@ npm run build
 | 확장을 로드할 때 manifest 오류 | `npm run build`를 마친 뒤 `dist/extension`을 선택했는지 확인합니다. |
 | 모델·WASM을 불러오지 못함 | `npm run assets`, `npm run assets:verify`, `npm run build` 순서로 실행합니다. |
 | 제타에 장면 버튼이 없음 | 설치한 Chrome 프로필의 실제 대화방에서 Chrome 확장 아이콘을 열고 **현재 대화방 연결하기**를 누릅니다. |
+| 전체 화면을 열어도 사이드 패널이 남음 | 현재 제타 탭에서 전체 화면이 열렸는지 확인하고 사이드 패널을 직접 닫습니다. |
 | 로컬 데모에서 8799 포트 사용 중 오류 | 이전에 실행한 데모 서버가 있는지 확인합니다. 이미 실행 중인 데모라면 위 주소로 접속합니다. |
 | 연결·전송 시간 초과 | 원래 제타 대화 기록과 입력창에서 결과를 먼저 확인합니다. 결과 확인 전에는 재전송하지 않습니다. |
 
