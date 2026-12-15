@@ -14,7 +14,9 @@
 
 [설치·실행](#설치-안내) · [화면으로 보는 사용법](docs/USER_GUIDE.md) · [답장 선택지 사용법](docs/USER_GUIDE.md#제타-답장-선택지-쓰기) · [서비스 아키텍처](#서비스-아키텍처) · [개발자 안내](docs/DEVELOPMENT_GUIDE.md) · [전체 문서 안내](docs/README.md)
 
-[![함유찬의 대사와 터치·대답 버튼이 있는 실제 제타 장면.](docs/images/readme/scene-dialogue.jpg)](docs/USER_GUIDE.md)
+<p align="center">
+  <a href="docs/USER_GUIDE.md"><img src="docs/images/readme/cassian-dialogue.jpg" width="600" alt="제타 ‘로판 엑스트라로 빙의되었다.’ 대화방에서 카시안의 대사가 보이는 장면"></a>
+</p>
 
 *오늘도 끄려다가 한 장면 더. …이번에는 정말 마지막이라니까요.*
 
@@ -32,6 +34,35 @@
 | 눈맞춤에 답하기 | 지원하는 눈맞춤 지문에서 시선을 피했다 다시 마주 보는 행동을 준비해요. |
 
 준비한 행동에 내 말을 더하고 **대답하기**를 눌러 보내요. [이미지 등록부터 전송까지 화면으로 따라가기 →](docs/USER_GUIDE.md)
+
+### 화면으로 보는 대표 기능
+
+<table>
+  <tr>
+    <th width="50%">첫 장면 열기</th>
+    <th width="50%">제타 선택지로 답하기</th>
+  </tr>
+  <tr>
+    <td><a href="docs/USER_GUIDE.md"><img src="docs/images/user-guide/opening.jpg" width="420" alt="도입 지문과 바로 시작, 직접 입력 버튼"></a></td>
+    <td><a href="docs/USER_GUIDE.md#제타-답장-선택지-쓰기"><img src="docs/images/user-guide/choices.jpg" width="420" alt="다음 답장 선택지, 연필 편집 및 직접 입력"></a></td>
+  </tr>
+  <tr>
+    <th>너에게 닿기</th>
+    <th>내 모습으로 만나기</th>
+  </tr>
+  <tr>
+    <td><a href="docs/USER_GUIDE.md"><img src="docs/images/user-guide/touch.jpg" width="420" alt="캐릭터의 볼을 당기거나 머리를 쓰다듬을 수 있는 동작 메뉴"></a></td>
+    <td><a href="docs/USER_GUIDE.md#2-캐릭터-이미지-준비하기"><img src="docs/images/user-guide/register-image.jpg" width="230" alt="기본 이미지 선택과 캐릭터 외형 등록"></a></td>
+  </tr>
+  <tr>
+    <th>눈맞춤에 답하기</th>
+    <th>전체 화면으로 보기</th>
+  </tr>
+  <tr>
+    <td><a href="docs/USER_GUIDE.md"><img src="docs/images/user-guide/eye-contact.jpg" width="420" alt="시선을 피했다 다시 마주 보는 눈맞춤 화면"></a></td>
+    <td><a href="docs/INSTALLATION.md#사이드-패널에서-전체-화면으로"><img src="docs/images/user-guide/fullscreen.jpg" width="320" alt="사이드 패널에서 전체 화면을 여는 버튼"></a></td>
+  </tr>
+</table>
 
 ## 설치 안내
 
