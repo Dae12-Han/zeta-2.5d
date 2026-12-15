@@ -143,6 +143,62 @@ test('a first reply keeps its illustration when an active room has no opening ba
  assertReadingOrder();
 });
 
+test('a standalone opening image can become the backdrop without swallowing a reply image',()=>{
+ const coverUrl='https://image.zeta-ai.io/plot-intro-image/ballroom.webp';
+ const replyImageUrl='https://image.zeta-ai.io/plot-intro-image/reply.webp';
+ const imageSelector='button[aria-label="View image"] img';
+ const imageRow=(key,index,url)=>{
+  const row={
+   getAttribute:name=>name==='data-key'?key:String(index),
+   querySelector:()=>null,
+   querySelectorAll:selector=>selector==='img'||selector===imageSelector?[img]:[button]
+  };
+  const img={
+   getAttribute:name=>name==='src'?url:null,
+   closest:selector=>selector==='[data-index][data-key]'?row:button
+  };
+  const button={...node('BUTTON'),querySelector:()=>img,closest:()=>null};
+  return row;
+ };
+
+ const guide={getAttribute:name=>name==='data-index'?'0':'first-guide',querySelectorAll:()=>[]};
+ const cover=imageRow('message-cover',1,coverUrl);
+ const narration=fixtureMessage('message-intro-text',['도입 지문']);
+ const [chat]=narration.querySelectorAll();
+ chat.parentElement.querySelector=()=>null;
+ const getNarrationAttribute=narration.getAttribute;
+ narration.getAttribute=name=>name==='data-index'?'2':getNarrationAttribute(name);
+ narration.querySelector=selector=>selector==='.chat'?chat:null;
+ const replyImage=imageRow('message-reply-image',3,replyImageUrl);
+ const reply=fixtureMessage('message-reply',['첫 답변']);
+ reply.querySelectorAll()[0].parentElement.querySelector=()=>null;
+
+ const messages=[cover,narration,replyImage,reply];
+ const log={
+  scrollTop:0,
+  querySelector:()=>null,
+  querySelectorAll:selector=>{
+   if(selector==='[data-index][data-key]')return [guide,...messages];
+   if(selector.includes('intro-info'))return [];
+   return messages;
+  }
+ };
+ const doc={querySelector:()=>log};
+
+ let opening=readRoomOpening(doc);
+ assert.equal(opening.backdrop,coverUrl);
+ assert.deepEqual(readStory(doc,opening).map(beat=>beat.imageUrl||beat.text),[
+  '도입 지문',replyImageUrl,'첫 답변'
+ ]);
+
+ // The same standalone image markup can precede a generated reply in a room without a cover.
+ messages.splice(2);
+ narration.querySelector=selector=>selector==='.chat'||selector.includes('Regenerate answers')?chat:null;
+ opening=readRoomOpening(doc);
+ assert.equal(opening.backdrop,null);
+ assert.deepEqual(readStory(doc,opening).map(beat=>beat.imageUrl||beat.text),[coverUrl,'도입 지문']);
+});
+
 test('the opening backdrop stays behind the scene and subsequent illustrations follow the original reading order',()=>{
  const base='https://image.zeta-ai.io/plot-intro-image/';
  const makeImage=(owner,src,insideChat=false)=>{
