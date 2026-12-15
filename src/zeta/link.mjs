@@ -3,6 +3,9 @@ import {gestureCatalog} from '../touch/gesture-catalog.mjs';
 function connectionUnavailable(){
  return Object.assign(new Error('이 방에 연결하려면 현재 대화방 연결하기를 눌러 주세요.'),{code:'no_connection'});
 }
+function roomChanged(){
+ return Object.assign(new Error('제타 대화방이 바뀌었어요. 현재 방에 다시 연결해 주세요.'),{code:'room_changed'});
+}
 
 export function isZetaRoom(value){try{const url=new URL(value);return url.origin==='https://zeta-ai.io'&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(url.pathname);}catch{return false;}}
 export function targetedAction(action,mode,name){
@@ -60,18 +63,27 @@ export class ZetaLink{
   catch{throw new Error('이 탭에 연결하지 못했어요. Chrome에서 이 확장이 제타에 접근할 수 있는지 확인해 주세요.');}
   await this.checkActive(tab);
  }
- async openScene(binding,state){
-  const message={type:'open-scene',url:binding.url,state};
-  try{return await this.bound(binding,message);}
-  catch(error){if(error.code!=='no_connection')throw error;}
-  // A client-side navigation can mount a connected chat frame without our top-level listener.
-  await this.connectScripts(binding,{frameIds:[0]});
-  return this.bound(binding,message);
+ async openScene(binding,snapshot){
+  await this.checkActive(binding);
+  const locate=()=>this.request(binding.tabId,{type:'room-location'});
+  const location=await locate().catch(async error=>{
+   if(error.code!=='no_connection')throw error;
+   // A client-side navigation can mount the chat frame before our top-level listener.
+   await this.connectScripts(binding,{frameIds:[0]});
+   return locate();
+  });
+  if(location?.url!==binding.url)throw roomChanged();
+  const context=await this.request(binding.tabId,{type:'context'});
+  if(context?.key!==binding.context.key)throw roomChanged();
+  await this.checkActive(binding);
+  return this.request(binding.tabId,{
+   type:'open-scene',url:binding.url,key:context.key,state:snapshot()
+  });
  }
  async checkActive(binding){
   const active=await this.currentTab();
   if(active?.tabId!==binding.tabId||active.url!==binding.url){
-   throw Object.assign(new Error('제타 대화방이 바뀌었어요. 현재 방에 다시 연결해 주세요.'),{code:'room_changed'});
+   throw roomChanged();
   }
  }
  async bound(binding,message){
