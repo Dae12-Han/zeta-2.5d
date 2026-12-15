@@ -54,7 +54,7 @@ const roomBackdrop=new RoomBackdrop({
   backdropCanvas.hidden=false;
  }
 });
-const readingView=new ReadingPortraitView($('#reading-portrait'),$('[data-reading-target]'),$('#novel'),$('[data-illustration-status]'));
+const readingView=new ReadingPortraitView($('#reading-portrait'),$('[data-reading-target]'),$('#novel .dialogue'),$('[data-illustration-status]'));
 const readingPortrait=new ReadingPortrait({
  load:loadReadingPortrait,loadIllustration:loadSafeImage,show:(...args)=>readingView.show(...args)
 });
@@ -251,7 +251,11 @@ async function syncRoom(reconnect){
    else $('#portrait-status').textContent='채팅에서 사진을 찾지 못했어요. 위에서 캐릭터 사진을 직접 골라 주세요.';
    say('보내기 전에 답장을 확인해 주세요.');
   }else if(!staleDraftRead)binding=next;
-  if(!staleDraftRead)void roomBackdrop.select(new URL(next.url).pathname+'|'+next.context.key,next.context.backdrop);
+  if(!staleDraftRead){
+   void roomBackdrop.select(new URL(next.url).pathname+'|'+next.context.key,next.context.backdrop,{
+    provisional:next.context.provisionalBackdrop,rejected:next.context.rejectedBackdrop
+   });
+  }
   if(!changed){
    const previous=select.selectedOptions[0];
    const optionsChanged=avatars.length!==select.options.length||avatars.some((avatar,index)=>{

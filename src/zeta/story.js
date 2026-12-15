@@ -3,6 +3,8 @@
  const MAX_STORY_TEXT=30000,MAX_STORY_BEATS=120;
  const IMAGE_BUTTON='button[aria-label="View image"]';
  const VIRTUAL_ROW='[data-index][data-key]';
+ const REPLY_CONTROLS='button[aria-label="Report message"], button[aria-label="Edit message"], '+
+  'button[aria-label="Regenerate answers"], button[aria-label="Regenerate with a request"]';
  function illustrationURL(img){
   const src=img?.getAttribute('src')||img?.currentSrc;
   if(!src||src.length>2048)return null;
@@ -104,6 +106,23 @@
   }
   return {cards};
  }
+ function backdropURL(img){
+  const url=illustrationURL(img);
+  return url?.pathname.startsWith('/plot-intro-image/')?url.href:null;
+ }
+ function openingImageAfterGuide(guide,imageRow,narrationRow){
+  // Until the opening divider is known, a standalone reply image can look like a cover.
+  if(guide.getAttribute('data-index')!=='0'||narrationRow?.getAttribute('data-index')!=='2')return null;
+  if(!messageKey(narrationRow)?.startsWith('message-'))return null;
+  if(!narrationRow.querySelector('.chat'))return null;
+
+  const images=imageRow.querySelectorAll(IMAGE_BUTTON+' img');
+  if(images.length!==1)return null;
+  const [image]=images;
+  const rejected=Boolean(imageRow.querySelector('.chat, '+REPLY_CONTROLS)||narrationRow.querySelector(REPLY_CONTROLS));
+  if(rejected)return {image,rejected};
+  return narrationRow.querySelector('.bg-bubble-user')?null:{image,rejected};
+ }
  function readRoomOpening(doc,{profileRequired=false,profileChosen=false}={}){
   const log=doc.querySelector('[aria-label="Chat messages"]');
   if(!log)return {atStart:profileRequired,backdrop:null,introKeys:[],backdropImage:null};
@@ -118,21 +137,40 @@
   const atStart=opening&&!log.querySelector('[data-key^="local-reply-"]');
   const introRows=divider>=0?rows.slice(0,divider):atStart?rows:[];
   const introKeys=introRows.map(messageKey);
-  const first=introRows[0];
-  // Later illustrations use the same URL path as the backdrop. Only read the backdrop
-  // while the virtual list still includes the beginning of the opening.
-  if(first?.getAttribute('data-index')!=='0'&&(!first||messageKey(first)!=='intro-info')){
+  const openingBoundaryMissing=divider<0&&!atStart;
+  const first=openingBoundaryMissing?rows[0]:introRows[0];
+  // The intro image can still be mounted after the start button and divider
+  // disappear. In that case only inspect the start of the list for a backdrop.
+  const firstKey=first&&messageKey(first);
+  const startsWithGuide=firstKey==='intro-info'||firstKey==='first-guide';
+  if(first?.getAttribute('data-index')!=='0'&&!startsWithGuide){
    return {atStart,backdrop:null,introKeys,backdropImage:null};
   }
-  for(const img of log.querySelectorAll(IMAGE_BUTTON+' img')){
-   const row=img.closest?.(VIRTUAL_ROW);
-   if(row&&!introRows.includes(row))continue;
-   const url=illustrationURL(img);
-   if(url?.pathname.startsWith('/plot-intro-image/')){
-    return {atStart,backdrop:url.href,introKeys,backdropImage:img};
-   }
+  const backdropRows=openingBoundaryMissing?[first]:introRows;
+  const next=rows[1];
+  let openingImage=null;
+  if(openingBoundaryMissing&&startsWithGuide&&next?.getAttribute('data-index')==='1'&&messageKey(next)?.startsWith('message-')){
+   backdropRows.push(next);
+   openingImage=openingImageAfterGuide(first,next,rows[2]);
   }
-  return {atStart,backdrop:null,introKeys,backdropImage:null};
+  const images=openingBoundaryMissing?backdropRows.flatMap(row=>[...row.querySelectorAll('img')]):
+   log.querySelectorAll(IMAGE_BUTTON+' img');
+  const rejectedBackdrop=openingImage?.rejected?backdropURL(openingImage.image):null;
+  const result={atStart,backdrop:null,introKeys,backdropImage:null};
+  if(rejectedBackdrop)result.rejectedBackdrop=rejectedBackdrop;
+
+  for(const img of images){
+   const provisional=img===openingImage?.image;
+   if(provisional&&openingImage.rejected)continue;
+   if(openingBoundaryMissing&&!provisional&&img.closest('.chat, '+IMAGE_BUTTON))continue;
+   const row=img.closest?.(VIRTUAL_ROW);
+   if(row&&!backdropRows.includes(row))continue;
+   const url=backdropURL(img);
+   if(!url||url===rejectedBackdrop)continue;
+   if(provisional)return {...result,backdrop:url,provisionalBackdrop:true};
+   return {...result,backdrop:url,backdropImage:img};
+  }
+  return result;
  }
  function chatAvatar(chat,message){
   // A virtual row can wrap several speakers. Look for the avatar beside this bubble.

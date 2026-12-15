@@ -35,7 +35,13 @@ export class NovelView {
   this.choiceNotice='';
   this.root=document.querySelector('#novel');this.input=this.root.querySelector('textarea');
   this.line=this.root.querySelector('[data-line]');this.raf=0;this.pageSize=innerWidth<650?84:170;
-  this.next=this.root.querySelector('[data-next]');this.cue=this.root.querySelector('[data-read-cue]');
+  this.lineSlot=this.root.querySelector('.dialogue-copy');
+  this.lineMeasure=this.root.querySelector('.dialogue-line-measure');
+  if(typeof ResizeObserver==='function'){
+   this.lineObserver=new ResizeObserver(()=>this.fitReadingPages());
+   this.lineObserver.observe(this.lineSlot);
+  }
+  this.next=this.root.querySelector('[data-next]');
   this.composeButton=this.root.querySelector('#compose-open');
   this.openingActions=this.root.querySelector('[data-opening-actions]');
   this.sceneActions=this.root.querySelector('[data-scene-actions]');
@@ -94,7 +100,6 @@ export class NovelView {
   });
   this.root.querySelector('[data-prev]').addEventListener('click',()=>this.step(-1));
   this.next.addEventListener('click',()=>this.advance());
-  this.cue.addEventListener('click',()=>this.advance());
   this.replyBack.addEventListener('click',()=>{
    if(!this.waitingOnScene)return;
    this.resetReply();this.render();
@@ -427,6 +432,33 @@ export class NovelView {
   this.renderConflict();
  }
  prepared(action){this.chip.textContent='✓ '+action+' · 대답에 준비됨';this.chip.hidden=false;this.onPrepared?.();}
+ fitReadingPages(){
+  const {clientWidth:width,clientHeight:height}=this.lineSlot,viewHeight=innerHeight;
+  if(!width||height<24)return;
+  const old=this.pageFit;
+  // The footer can change height at the final page. Keep the smaller budget
+  // for the same viewport so pagination cannot toggle that footer repeatedly.
+  if(old?.width===width&&old.viewHeight===viewHeight&&old.height<=height)return;
+  this.pageFit={width,height,viewHeight};
+  this.pageSize=innerWidth<650?84:170;
+  const measured=new Map();
+  this.fitsPage=(beat,text)=>{
+   const action=String(beat.kind==='narration'||beat.isAction===true);
+   const key=action+text;
+   if(measured.has(key))return measured.get(key);
+   this.lineMeasure.dataset.action=action;
+   this.lineMeasure.textContent=text;
+   const fits=this.lineMeasure.scrollHeight<=height;
+   if(measured.size>=2048)measured.clear();
+   measured.set(key,fits);
+   return fits;
+  };
+  if(!this.story.length||!this.timeline.beats.length)return;
+  const position=this.timeline.position;
+  this.timeline.update(paginateBeats(this.story,this.pageSize,this.fitsPage),{fromBeginning:this.atStart});
+  this.timeline.resume(position);
+  this.render();
+ }
  sync(context,reset=false,{mode,preserveDraft=false}={}){
   const wasAtStart=this.atStart;
   this.atStart=context.atStart===true;
@@ -477,7 +509,7 @@ export class NovelView {
   this.input.disabled=!(context.editable||this.directEntry);this.input.maxLength=context.maxLength;
   this.replySpeaker.textContent=this.player?.name||'나';
   if(this.story.length||reset||context.draftKnown!==false||this.directEntry){
-   this.timeline.update(paginateBeats(this.story,this.pageSize),{fromBeginning:this.atStart});
+   this.timeline.update(paginateBeats(this.story,this.pageSize,this.fitsPage),{fromBeginning:this.atStart});
   }
   const choices=context.choices||[],choiceKey=JSON.stringify(choices);
   this.choices=choices;
@@ -573,7 +605,7 @@ export class NovelView {
  }
  advance(){
   if(this.waitingOnScene)return;
-  if(!this.reveal.complete){this.line.textContent=this.reveal.finish();this.updateCue();this.notifyRead();return;}
+  if(!this.reveal.complete){this.line.textContent=this.reveal.finish();this.updateNavigation();this.notifyRead();return;}
   if(this.canPickProfile){this.openProfiles();return;}
   if(this.nextIsReply){
    if(this.directEntry){
@@ -584,20 +616,20 @@ export class NovelView {
   }
   else if(this.hasNext)this.step(1);
  }
- updateCue(){
-  const label=!this.reveal.complete?'클릭하면 바로 읽기':this.hasNext?'클릭하여 계속 ▷':this.nextIsReply?'이제, 내 차례':'';
-  const cueHadFocus=document.activeElement===this.cue;
-  this.cue.textContent=label;
-  this.cue.hidden=!label;
-  if(!label&&cueHadFocus){
+ updateNavigation(){
+  const {complete}=this.reveal,waiting=this.waitingOnScene;
+  const pickProfile=this.canPickProfile,reply=this.nextIsReply;
+  const hadFocus=document.activeElement===this.next;
+  this.next.disabled=waiting||complete&&!(this.hasNext||pickProfile||reply);
+  const label=!complete?'대사 바로 읽기':pickProfile?'캐릭터 선택 열기':reply?'내 차례로':
+   this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사';
+  if(this.next.getAttribute('aria-label')!==label)this.next.setAttribute('aria-label',label);
+  if(this.next.disabled&&hadFocus&&!waiting&&!this.profilePicker.open){
    const openingControl=!this.openingActions.hidden&&
     [this.openingStart,this.openingWrite].find(button=>!button.disabled);
-   const readingControl=!this.line.hidden&&this.line.tabIndex>=0?this.line:this.root.querySelector('[data-prev]:enabled');
-   const profileControl=this.profileOpen.hidden?null:this.profileOpen;
-   if(!this.profilePicker.open)(profileControl||openingControl||readingControl)?.focus();
+   const readingControl=!this.line.hidden?this.line:this.root.querySelector('[data-prev]:enabled');
+   (openingControl||readingControl)?.focus();
   }
-  const nextAction=this.canPickProfile?'캐릭터 선택 열기':this.nextIsReply?'내 차례로':'';
-  this.next.setAttribute('aria-label',this.reveal.complete&&nextAction?nextAction:this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
  }
  renderLine(text){
   const sent=this.sentReply;
@@ -613,7 +645,7 @@ export class NovelView {
   }));
  }
  paint(){
-  this.renderLine(this.reveal.tick(performance.now()));this.updateCue();this.notifyRead();
+  this.renderLine(this.reveal.tick(performance.now()));this.updateNavigation();this.notifyRead();
   if(!this.reveal.complete)this.raf=requestAnimationFrame(()=>this.paint());else this.raf=0;
  }
  notifyRead(){
@@ -633,18 +665,20 @@ export class NovelView {
   this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='user'?b.speaker||'나':b.kind==='speech'?b.speaker||'':''):this.atStart||waiting?'첫 장면':'연결을 기다리는 중';
   this.root.querySelector('[data-progress]').textContent=sent?'':t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';
   this.root.querySelector('[data-prev]').disabled=waiting||t.index===0;
-  this.next.disabled=waiting||!(this.hasNext||this.nextIsReply||this.canPickProfile);
   this.line.tabIndex=waiting?-1:0;
   this.line.setAttribute('aria-disabled',String(waiting));
-  this.composeButton.hidden=this.nextIsReply;
-  this.composeButton.disabled=this.input.disabled||Boolean(this.waiting);
+  const replyViaNext=this.nextIsReply;
+  this.composeButton.setAttribute('aria-hidden',String(replyViaNext));
+  this.composeButton.disabled=replyViaNext||this.input.disabled||Boolean(this.waiting);
   const text=sent?.displayText??b?.text??(this.atStart||waiting?'':'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.');
   this.line.hidden=!text;
   this.line.dataset.action=String(b?.kind==='narration'||b?.isAction===true);
   this.line.setAttribute('aria-label',text);
-  this.reveal.set(b?.id||'empty',text,performance.now());
+  const pageId=b?.id||'empty';
+  if(this.reveal.id!==pageId)this.line.scrollTop=0;
+  this.reveal.set(pageId,text,performance.now());
   if(sent||matchMedia('(prefers-reduced-motion: reduce)').matches)this.reveal.finish();
   if(!this.raf)this.paint();
-  else{this.renderLine(this.reveal.tick(performance.now()));this.updateCue();this.notifyRead();}
+  else{this.renderLine(this.reveal.tick(performance.now()));this.updateNavigation();this.notifyRead();}
  }
 }

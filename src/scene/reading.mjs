@@ -86,8 +86,22 @@ function pageEnd(chars,offset,targetSize,maxSize,ends){
  return target;
 }
 
+function fittedEnd(beat,chars,offset,end,fits){
+ if(!fits||fits(beat,chars.slice(offset,end).join('')))return end;
+ let lo=offset+1,hi=end-1;
+ while(lo<hi){
+  const middle=Math.ceil((lo+hi)/2);
+  if(fits(beat,chars.slice(offset,middle).join('')))lo=middle;
+  else hi=middle-1;
+ }
+ for(let split=lo;split>offset+(lo-offset)*.75;split--){
+  if(/\s/u.test(chars[split-1])&&chars.slice(offset,split).join('').trim())return split;
+ }
+ return lo;
+}
+
 // Split without rewriting, dropping whitespace, or splitting a Unicode code point.
-export function paginateBeats(beats,limit=170){
+export function paginateBeats(beats,limit=170,fits){
  const size=Math.max(24,Math.floor(limit));
  const maxSize=size+Math.floor(size/4);
  return (Array.isArray(beats)?beats:[]).flatMap(beat=>{
@@ -96,7 +110,7 @@ export function paginateBeats(beats,limit=170){
   const ends=chars.length>maxSize?sentenceEnds(beat.text):new Set();
   let offset=0;
   while(offset<chars.length){
-   const end=pageEnd(chars,offset,size,maxSize,ends);
+   const end=fittedEnd(beat,chars,offset,pageEnd(chars,offset,size,maxSize,ends),fits);
    pages.push({...beat,id:pages.length?`${beat.id}/page:${pages.length}`:beat.id,text:chars.slice(offset,end).join(''),sourceId:beat.id,sourceOffset:offset});offset=end;
   }
   return pages.length?pages:[beat];
