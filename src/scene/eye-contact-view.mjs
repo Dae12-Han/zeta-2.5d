@@ -7,8 +7,17 @@ export class EyeContactView{
   this.launch.addEventListener('click',()=>{if(session.state.phase==='idle'&&session.state.available&&onOpen()!==false&&session.open())this.surface.focus();});
   this.cancel.addEventListener('click',()=>{if(session.cancel())this.launch.focus();});
   this.confirm.addEventListener('click',async()=>{if(await session.confirm())onPrepared();});
-  root.querySelector('[data-eye-away]').addEventListener('click',()=>session.move(1));
-  root.querySelector('[data-eye-return]').addEventListener('click',()=>session.move(0));
+  const away=root.querySelector('[data-eye-away]'),back=root.querySelector('[data-eye-return]');
+  away.addEventListener('click',()=>{
+   const focused=document.activeElement===away;
+   session.move(1);
+   if(focused&&away.disabled&&!back.disabled)back.focus();
+  });
+  back.addEventListener('click',()=>{
+   const focused=document.activeElement===back;
+   session.move(0);
+   if(focused&&back.disabled)(this.confirm.disabled?away:this.confirm).focus();
+  });
   this.sheet.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();session.cancel();this.launch.focus();}});
   this.surface.addEventListener('keydown',event=>{
    const offsets={ArrowLeft:-1,ArrowRight:1,Home:0};

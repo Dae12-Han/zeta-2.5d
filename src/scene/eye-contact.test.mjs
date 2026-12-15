@@ -19,6 +19,8 @@ test('recognizes shared gaze and a completed eye contact sentence inside a longe
   '연회장의 음악이 잦아들었다. 두 사람의 눈이 마주쳤다. 그리고 하루는 웃었다.',
   '그는 당신과 눈을 맞췄다. 그리고 떠났다.',
   '그는 당신과 눈을 맞췄다. “어떤 뜻이었나요?”',
+  '민지는 연회장을 떠났다. 하루는 잠시 멈췄다. 그는 당신의 눈을 응시했다.',
+  '하루는 내일 할 말을 떠올렸다. 그는 당신과 눈을 맞췄다.',
   '연회장의 음악이 잦아들었다.\n하루는 당신의 눈을 바라봤다.'
  ])assert.ok(eyeContactCue({...options,text}),text);
  assert.ok(eyeContactCue({...options,actor:'',text:'하루와 봄의 눈이 마주쳤다.'}));
@@ -30,6 +32,10 @@ test('objects, other actors, ambiguous pairs, quotes and incomplete or uncertain
   '민지는 당신과 눈을 맞췄다.',
   '민지와 하루의 눈이 마주쳤다.',
   '하루는 민지 앞에 섰다. 두 사람의 눈이 마주쳤다.',
+  '민지는 당신 앞에 섰다. 그녀는 당신과 눈을 맞췄다.',
+  '봄은 한 발 다가왔다. 그녀는 당신의 눈을 응시했다.',
+  '하루는 어제 일을 떠올렸다. 두 사람의 눈이 마주쳤다.',
+  '하루는 그날의 기억을 떠올렸다. 하루는 당신과 눈을 맞췄다.',
   '그는 당신을 바라봤다.',
   '그는 당신의 눈을 바라보려 했다.',
   '그는 당신과 눈을 맞추지 않았다.',

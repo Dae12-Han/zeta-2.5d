@@ -399,15 +399,18 @@ test('eye contact routes each visible step to the portrait and iris renderer bef
  assert.equal(f.doc.body.dataset.eyePose,'center');
  assert.equal(f.get('[data-eye-return]').disabled,true);
  assert.equal(f.get('[data-eye-confirm]').disabled,true);
+ f.get('[data-eye-away]').focus();
  f.emit('[data-eye-away]');
  assert.equal(f.doc.body.dataset.eyePose,'away');
  assert.equal(f.portrait.look,1);
  assert.equal(f.get('[data-eye-away]').disabled,true);
  assert.equal(f.get('[data-eye-return]').disabled,false);
+ assert.equal(f.doc.focused,f.get('[data-eye-return]'));
  assert.equal(f.get('step2').attrs['aria-current'],'step');
  f.emit('[data-eye-return]');
  assert.equal(f.doc.body.dataset.eyePose,'returned');
  assert.equal(f.portrait.look,0);
+ assert.equal(f.doc.focused,f.get('[data-eye-confirm]'));
  assert.equal(f.get('step3').attrs['aria-current'],'step');
  assert.deepEqual(f.gaze.slice(-3),[0,1,0]);
  assert.deepEqual(actions,[]);
