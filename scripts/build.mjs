@@ -64,25 +64,15 @@ const files=[
   "docs/EXPLICIT_NARRATION_VALIDATION.md",
   "docs/INSTALLATION.md",
   "docs/USER_GUIDE.md",
-  "docs/USER_GUIDE.html",
-  "docs/images/user-guide/scene.jpg",
-  "docs/images/user-guide/images.jpg",
-  "docs/images/user-guide/opening.jpg",
-  "docs/images/user-guide/fullscreen.jpg",
-  "docs/images/user-guide/choices.jpg",
-  "docs/images/user-guide/eye-contact.jpg",
-  "docs/images/user-guide/touch.jpg",
-  "docs/images/user-guide/compose.jpg",
-  "docs/images/user-guide/chrome-developer.jpg",
-  "docs/images/user-guide/chrome-load.jpg",
-  "docs/images/user-guide/zeta-room-launch.jpg",
-  "docs/images/user-guide/scene-settings.jpg",
-  "docs/images/user-guide/zeta-create-plot.jpg",
-  "docs/images/user-guide/zeta-image-menu.jpg",
-  "docs/images/user-guide/zeta-image-generator.jpg",
-  "docs/images/user-guide/zeta-image-download.jpg",
-  "docs/images/user-guide/register-image.jpg"
+  "docs/USER_GUIDE.html"
 ];
+const guideImages=new Set();
+for(const guide of ['USER_GUIDE.md','USER_GUIDE.html']){
+ const text=await readFile(path.join(root,'docs',guide),'utf8');
+ for(const match of text.matchAll(/(?:!\[[^\]\n]*\]\(|\b(?:src|href)=["'])(images\/(?:readme|user-guide)\/[a-z0-9-]+\.(?:jpg|png|webp|gif))(?=[)"'])/g))
+  guideImages.add('docs/'+match[1]);
+}
+files.push(...guideImages);
 const {assets}=JSON.parse(await readFile(new URL('./runtime-assets.json',import.meta.url),'utf8'));
 for(const asset of assets){
  const relative=asset.path,target=typeof relative==='string'?path.resolve(root,relative):'';
