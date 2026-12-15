@@ -16,6 +16,7 @@ class Element extends EventTarget{
  contains(child){return (this.children||[]).some(node=>node===child||node?.contains?.(child));}
  get firstElementChild(){return this.children?.[0]||null;}
  setAttribute(key,value){this.attrs[key]=value;}
+ getAttribute(key){return this.attrs[key]??null;}
  hasAttribute(key){return Object.hasOwn(this.attrs,key);}
  focus(){document.focused=this;}
  showModal(){this.open=true;}
@@ -79,7 +80,7 @@ test('opening a new room offers direct entry and only moves on when the first re
  assert.equal(f.get('[data-scene-actions]').hidden,false);
 });
 
-test('continuing from an illustration moves focus when the cue disappears',t=>{
+test('the next arrow moves focus to the opening action when it reaches the last scene',t=>{
  const f=harness(t);
  const story=[
   {id:'illustration',messageId:'intro',kind:'illustration',text:''},
@@ -87,10 +88,10 @@ test('continuing from an illustration moves focus when the cue disappears',t=>{
  ];
  f.novel.sync({story,atStart:true,draft:'',editable:true},true);
  f.novel.setOpeningControls({canStart:true,editable:true,blocked:false});
- f.get('[data-read-cue]').focus();
- f.emit('[data-read-cue]');
+ f.get('[data-next]').focus();
+ f.emit('[data-next]');
  assert.equal(f.novel.timeline.current.id,'last');
- assert.equal(f.get('[data-read-cue]').hidden,true);
+ assert.equal(f.get('[data-next]').disabled,true);
  assert.equal(f.doc.activeElement,f.get('[data-opening-start]'));
 });
 

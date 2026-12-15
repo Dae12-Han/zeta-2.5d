@@ -85,3 +85,14 @@ test('opening a wider scene resumes the same text offset after repagination',asy
  wide.resume({sourceId:'other-room',offset:0});
  assert.equal(wide.current.id,current);
 });
+
+test('pages fit the measured text area and preserve every character',async()=>{
+ const {paginateBeats}=await import('./reading.mjs');
+ const text='연회장 한쪽에서 🙂 인사를 건넸다.\n기둥 뒤에는 조용한 빈자리가 있었다.';
+ const fits=(_,part)=>Array.from(part).length<=12;
+ const pages=paginateBeats([{id:'fitted',kind:'narration',text}],170,fits);
+ assert.ok(pages.length>1);
+ assert.ok(pages.every(page=>fits(page,page.text)));
+ assert.equal(pages.map(page=>page.text).join(''),text);
+ for(let i=1;i<pages.length;i++)assert.equal(pages[i].sourceOffset,pages[i-1].sourceOffset+Array.from(pages[i-1].text).length);
+});

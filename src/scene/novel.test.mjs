@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NovelView } from './novel.mjs';
 
-test('clicking the continue control advances an illustration without a dialogue line', (t) => {
+test('the next arrow advances an illustration without a dialogue line', (t) => {
   const elements = new Map();
   const select = (selector) => {
     if (!elements.has(selector)) {
       elements.set(selector, Object.assign(new EventTarget(), {
         dataset: {},
         querySelector: select,
-        setAttribute() {}
+        getAttribute(name) { return this[name]??null; },
+        setAttribute(name,value) { this[name]=value; }
       }));
     }
     return elements.get(selector);
@@ -29,9 +30,19 @@ test('clicking the continue control advances an illustration without a dialogue 
   view.reveal.set(illustration.id, illustration.text, 0);
   view.line.hidden = true;
   view.render = () => {};
-  view.updateCue();
+  view.notifyRead = () => {};
+  view.updateNavigation();
 
-  assert.match(view.cue.textContent, /클릭하여 계속/);
-  view.cue.dispatchEvent(new Event('click'));
+  assert.equal(view.next.disabled,false);
+  assert.equal(view.next.getAttribute('aria-label'),'다음 장면');
+  view.next.dispatchEvent(new Event('click'));
   assert.equal(view.timeline.current, next);
+
+  view.reveal.set(next.id,next.text,0);
+  view.updateNavigation();
+  assert.equal(view.next.disabled,false);
+  assert.equal(view.next.getAttribute('aria-label'),'대사 바로 읽기');
+  view.next.dispatchEvent(new Event('click'));
+  assert.equal(view.line.textContent,next.text);
+  assert.equal(view.next.disabled,true);
 });

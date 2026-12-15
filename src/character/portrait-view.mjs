@@ -43,7 +43,7 @@ export class ReadingPortraitView{
 }
 export class PortraitView{
  constructor(stage,{touchSheet=null}={}){
-  this.dialogue=document.querySelector('#novel');this.touchSheet=touchSheet;
+  this.dialogue=document.querySelector('#novel .dialogue');this.touchSheet=touchSheet;
   this.stage=stage;this.fallback=document.createElement('img');this.fallback.className='portrait-fallback';this.fallback.alt='터치할 얼굴을 찾지 못한 원본 이미지';stage.append(this.fallback);this.frame=document.createElement('div');this.frame.className='portrait-frame';stage.append(this.frame);
   this.observer=new ResizeObserver(()=>this.layout());this.observer.observe(this.dialogue);
   if(touchSheet)this.observer.observe(touchSheet);

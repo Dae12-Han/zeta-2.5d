@@ -54,7 +54,7 @@ const roomBackdrop=new RoomBackdrop({
   backdropCanvas.hidden=false;
  }
 });
-const readingView=new ReadingPortraitView($('#reading-portrait'),$('[data-reading-target]'),$('#novel'),$('[data-illustration-status]'));
+const readingView=new ReadingPortraitView($('#reading-portrait'),$('[data-reading-target]'),$('#novel .dialogue'),$('[data-illustration-status]'));
 const readingPortrait=new ReadingPortrait({
  load:loadReadingPortrait,loadIllustration:loadSafeImage,show:(...args)=>readingView.show(...args)
 });
