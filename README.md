@@ -37,32 +37,11 @@
 
 ### 화면으로 보는 대표 기능
 
-<table>
-  <tr>
-    <th width="50%">첫 장면 열기</th>
-    <th width="50%">제타 선택지로 답하기</th>
-  </tr>
-  <tr>
-    <td><a href="docs/USER_GUIDE.md"><img src="docs/images/user-guide/opening.jpg" width="420" alt="도입 지문과 바로 시작, 직접 입력 버튼"></a></td>
-    <td><a href="docs/USER_GUIDE.md#제타-답장-선택지-쓰기"><img src="docs/images/user-guide/choices.jpg" width="420" alt="다음 답장 선택지, 연필 편집 및 직접 입력"></a></td>
-  </tr>
-  <tr>
-    <th>너에게 닿기</th>
-    <th>내 모습으로 만나기</th>
-  </tr>
-  <tr>
-    <td><a href="docs/USER_GUIDE.md"><img src="docs/images/user-guide/touch.jpg" width="420" alt="캐릭터의 볼을 당기거나 머리를 쓰다듬을 수 있는 동작 메뉴"></a></td>
-    <td><a href="docs/USER_GUIDE.md#2-캐릭터-이미지-준비하기"><img src="docs/images/user-guide/register-image.jpg" width="230" alt="기본 이미지 선택과 캐릭터 외형 등록"></a></td>
-  </tr>
-  <tr>
-    <th>눈맞춤에 답하기</th>
-    <th>전체 화면으로 보기</th>
-  </tr>
-  <tr>
-    <td><a href="docs/USER_GUIDE.md"><img src="docs/images/user-guide/eye-contact.jpg" width="420" alt="시선을 피했다 다시 마주 보는 눈맞춤 화면"></a></td>
-    <td><a href="docs/INSTALLATION.md#사이드-패널에서-전체-화면으로"><img src="docs/images/user-guide/fullscreen.jpg" width="320" alt="사이드 패널에서 전체 화면을 여는 버튼"></a></td>
-  </tr>
-</table>
+제타 **〈로판 엑스트라로 빙의되었다.〉** 대화방에서 펼친 화면이에요.
+
+| 첫 장면 열기 | 전체 화면으로 보기 |
+| --- | --- |
+| [![연회장 배경 위에 도입 지문과 바로 시작, 직접 입력 버튼이 보이는 제타 장면](docs/images/readme/cassian-opening.jpg)](docs/USER_GUIDE.md) | [![카시안의 대사와 제타로 돌아가기 버튼이 있는 전체 화면 장면](docs/images/readme/cassian-fullscreen.jpg)](docs/INSTALLATION.md#사이드-패널에서-전체-화면으로) |
 
 ## 설치 안내
 
