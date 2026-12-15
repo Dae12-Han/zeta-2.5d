@@ -47,7 +47,7 @@
     <td valign="top">장면을 제타 탭 전체로 펼쳐요.<br><br><a href="docs/images/readme/cassian-fullscreen.jpg"><img src="docs/images/readme/cassian-fullscreen.jpg" width="172" alt="카시안의 대사와 제타로 돌아가기 버튼이 보이는 전체 화면"></a></td>
     <td valign="top">지문에 맞춰 표정과 동작을 보여줘요.<br><br><a href="docs/images/readme/rofan-narration.jpg"><img src="docs/images/readme/rofan-narration.jpg" width="172" alt="아르웬의 행동 지문과 고개 숙임 연출 안내가 보이는 화면"></a></td>
     <td valign="top">내가 준비한 이미지로 외형을 바꿔요.<br><br><a href="docs/images/readme/rofan-appearance.jpg"><img src="docs/images/readme/rofan-appearance.jpg" width="172" alt="아르웬의 기본 이미지와 표정 이미지를 골라 등록하는 화면"></a></td>
-    <td valign="top">시선을 피했다 다시 마주 봐요.<br><br><a href="docs/images/readme/rofan-eye.jpg"><img src="docs/images/readme/rofan-eye.jpg" width="172" alt="아르웬과 시선을 피했다 다시 마주 본 뒤 생긴 행동 문장"></a></td>
+    <td valign="top">시선을 피했다 다시 마주 봐요. (개선 데모)<br><br><a href="docs/images/readme/rofan-eye-demo.gif"><img src="docs/images/readme/rofan-eye-demo.gif" width="172" alt="아르웬과 시선을 피했다 다시 마주 보고 행동을 답장에 담는 데모"></a></td>
   </tr>
 </table>
 
