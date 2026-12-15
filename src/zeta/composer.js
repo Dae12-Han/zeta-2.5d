@@ -14,17 +14,17 @@
   if(location.origin==='https://zeta-ai.io'&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(location.pathname))return location.origin+location.pathname;
   return null;
  }
- function imageURL(value,{player=false}={}){
+ function imageURL(value,{player=false,width=768}={}){
   try{
    const url=new URL(value);
    const allowedPath=url.pathname.startsWith('/profile-image/')||player&&url.pathname.startsWith('/user-plot-chat-profile-image/');
    if(url.origin!=='https://image.zeta-ai.io'||url.username||url.password||!allowedPath)return null;
-   url.searchParams.set('w','768');
+   url.searchParams.set('w',String(width));
    return url.href;
   }catch{return null;}
  }
  class Composer{
-  constructor(doc,location,getContext=()=>contextKey(location)){this.doc=doc;this.getContext=getContext;this.pending=null;this.used=new Set();this.openingAttempts=new Map();this.sending=false;this.directRoom=null;}
+  constructor(doc,location,getContext=()=>contextKey(location)){this.doc=doc;this.getContext=getContext;this.pending=null;this.used=new Set();this.openingAttempts=new Map();this.profileTokens=new WeakMap();this.profileRoom=null;this.sending=false;this.directRoom=null;}
   composer(){
    const input=this.doc.querySelector('textarea[name="message"][aria-label="내용 입력하기"]');
    const box=input?.closest('[data-testid="composer-input-box"]');
@@ -35,16 +35,32 @@
    return dock&&[...dock.querySelectorAll('button:not([disabled])')].find(button=>
     button.getClientRects().length&&(button.textContent.trim()==='직접 입력'||button.getAttribute('aria-label')==='직접 입력'));
   }
+  openingProfiles(){
+   const cards=globalThis.ZetaStory?.readOpeningProfiles?.(this.doc);
+   if(!cards)return null;
+   return cards.map(({button,name,description,avatar})=>{
+    const url=imageURL(avatar,{player:true,width:256})||'';
+    const fingerprint=JSON.stringify([name,description,avatar]);
+    let entry=this.profileTokens.get(button);
+    if(entry?.fingerprint!==fingerprint){
+     entry={token:crypto.randomUUID(),fingerprint};
+     this.profileTokens.set(button,entry);
+    }
+    return {button,profile:{token:entry.token,name,description,url,available:!button.disabled&&button.getAttribute('aria-disabled')!=='true'}};
+   });
+  }
   context({confirmedRoom}={}){
    const key=this.getContext();if(!key)fail('wrong_page','제타 대화방에서만 연결할 수 있어요.');
-   const form=this.composer(),dock=this.doc.querySelector(CHAT_DOCK),direct=form?null:this.directInput(dock);
+   if(this.profileRoom!==key)this.profileRoom=null;
+   const profiles=this.openingProfiles(),profileRequired=profiles!==null;
+   const form=this.composer(),dock=this.doc.querySelector(CHAT_DOCK),direct=form||profileRequired?null:this.directInput(dock);
    // The chat can render its history while both reply controls are being replaced.
-   if(!form&&!direct&&!(dock&&this.doc.querySelector(CHAT_MESSAGES))&&confirmedRoom!==key)this.noComposer();
+   if(!profileRequired&&!form&&!direct&&!(dock&&this.doc.querySelector(CHAT_MESSAGES))&&confirmedRoom!==key)this.noComposer();
    const {input,send}=form||{},avatars=new Map();
    for(const img of this.doc.querySelectorAll(`${CHAT_MESSAGES} button img[alt]`)){
     const url=imageURL(img.getAttribute('src'));if(url)avatars.set(url,{name:img.getAttribute('alt'),url});
    }
-   const opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc);
+   const opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc,{profileRequired,profileChosen:this.profileRoom===key});
    const story=(globalThis.ZetaStory?.readStory(this.doc,opening)||[]).map(beat=>({...beat,avatar:imageURL(beat.avatar,{player:beat.kind==='user'})||''}));
    const messageOrder=globalThis.ZetaStory?.readMessageOrder?.(this.doc)||[];
    const reply=story.findLast(beat=>beat.kind!=='user'&&beat.actor&&beat.avatar);
@@ -53,7 +69,8 @@
    const author=globalThis.ZetaStory?.readPlayer?.(this.doc);
    const player=author?{name:author.name,url:imageURL(author.avatar,{player:true})||''}:null;
    const choices=direct?globalThis.ZetaStory?.readChoices?.(dock)||[]:[];
-   const draft=input?.value||'',editable=Boolean(input&&!input.disabled&&!input.readOnly);
+   if(!opening?.atStart&&story.some(beat=>!beat.intro))this.profileRoom=null;
+   const draft=input?.value||'',editable=Boolean(!profileRequired&&input&&!input.disabled&&!input.readOnly);
    const atStart=opening?.atStart===true;
    const openingReady=atStart&&editable&&!draft&&!send.disabled&&send.getClientRects().length>0;
    const attempt=this.openingAttempts.get(key);
@@ -74,7 +91,7 @@
     }
    }
    const canStart=openingReady&&!this.openingAttempts.has(key);
-   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder,atStart,canStart,backdrop:opening?.backdrop||null};
+   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder,atStart,canStart,profileRequired,openingProfiles:profiles?.map(({profile})=>profile)||[],backdrop:opening?.backdrop||null};
   }
   noComposer(){fail('no_composer','제타 대화방의 입력창을 열어 주세요.');}
   checkRoom(key){if(!key||this.getContext()!==key)fail('room_changed','대화방이 바뀌었어요. 새 방에 다시 연결해 주세요.');}
@@ -146,6 +163,26 @@
    this.write(input,text);await this.settle();
    if(this.check(key).input.value!==text)fail('write_rejected','입력창이 변경을 반영하지 못했어요. 다시 확인해 주세요.');
    this.pending={key,id};return this.context();
+  }
+  async selectOpeningProfile({key,token}){
+   this.checkRoom(key);
+   this.checkVisible();
+   if(this.sending)fail('busy','제타에서 처리 중이에요.');
+   const entry=this.openingProfiles()?.find(({profile})=>profile.token===token&&profile.available);
+   if(!entry)fail('profiles_changed','제타 프로필이 바뀌었어요. 다시 골라 주세요.');
+   this.sending=true;
+   try{
+    entry.button.click();
+    this.profileRoom=key;
+    await this.settle();
+    for(const delay of [0,100,200,350,500,600]){
+     if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+     this.checkRoom(key);
+     const context=this.context({confirmedRoom:key});
+     if(!context.profileRequired&&(context.editable||context.directEntry))return context;
+    }
+    fail('profile_unconfirmed','제타에서 프로필 선택을 확인하지 못했어요. 왼쪽 제타 화면을 확인해 주세요.');
+   }finally{this.sending=false;}
   }
   async startOpening({key}){
    const {input,send}=this.check(key);

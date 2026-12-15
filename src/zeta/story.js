@@ -34,16 +34,47 @@
  }
  function messageKey(message){return message.getAttribute('data-key')||message.id;}
  function readMessageOrder(doc){return messageRows(doc).map(messageKey);}
- function readRoomOpening(doc){
+ const HEADINGS='h1,h2,h3,h4,h5,h6,[role="heading"]';
+ const PROFILE_PROMPT='프로필을 선택하세요';
+ const profileButton=button=>button.textContent.trim()==='선택';
+ function readOpeningProfiles(doc){
+  const title=[...doc.querySelectorAll(HEADINGS)].find(heading=>
+   heading.textContent?.trim()===PROFILE_PROMPT&&heading.getClientRects().length);
+  if(!title)return null;
+  for(let zone=title.parentElement,level=0;zone&&level<5;zone=zone.parentElement,level++){
+   if(zone===doc.body)break;
+   const buttons=[...zone.querySelectorAll('button')].filter(button=>
+    profileButton(button)&&button.getClientRects().length);
+   const profiles=[];
+   for(const button of buttons.slice(0,24)){
+    let card=null;
+    for(let node=button.parentElement;node&&node!==zone;node=node.parentElement){
+     if(buttons.some(other=>other!==button&&node.contains(other)))break;
+     if(node.querySelector('button[aria-label="Edit chat profile"],button[aria-label="Show profile details"]'))card=node;
+     if(card===node&&node.querySelector(IMAGE_BUTTON))break;
+    }
+    const nameNode=card?.querySelector(HEADINGS);
+    const name=nameNode?.textContent.trim().slice(0,80);
+    if(!name||name===PROFILE_PROMPT)continue;
+    const sibling=nameNode.nextElementSibling;
+    const description=sibling?.matches('p,span,div')&&!sibling.querySelector('button')?sibling.textContent.trim().slice(0,100):'';
+    const img=card.querySelector(IMAGE_BUTTON+' img')||card.querySelector('img');
+    profiles.push({button,name,description,avatar:img?.currentSrc||img?.getAttribute('src')||''});
+   }
+   if(profiles.length)return profiles;
+  }
+  return [];
+ }
+ function readRoomOpening(doc,{profileRequired=false,profileChosen=false}={}){
   const log=doc.querySelector('[aria-label="Chat messages"]');
-  if(!log)return {atStart:false,backdrop:null,introKeys:[],backdropImage:null};
+  if(!log)return {atStart:profileRequired,backdrop:null,introKeys:[],backdropImage:null};
   const rows=[...log.querySelectorAll(VIRTUAL_ROW)];
   const divider=rows.findIndex(row=>messageKey(row)==='player-character-divider');
   // A long opening image can keep the divider unmounted. Zeta's intro action
   // still identifies a new chat while the first message area is visible.
   const introAction=[...log.querySelectorAll('[data-key="intro-info"] button:not([disabled])')].some(button=>
    button.textContent?.trim()==='첫 장면 없이 시작'&&button.getClientRects().length>0);
-  const opening=divider>=0?divider===rows.length-1&&(introAction||Math.abs(log.scrollTop)<2):introAction;
+  const opening=profileRequired||(divider>=0?divider===rows.length-1&&(introAction||profileChosen||Math.abs(log.scrollTop)<2):introAction);
   // Scripted dialogue before the divider can include the player's own bubble.
   const atStart=opening&&!log.querySelector('[data-key^="local-reply-"]');
   const introRows=divider>=0?rows.slice(0,divider):atStart?rows:[];
@@ -165,5 +196,5 @@
  function readChoices(dock){
   return choiceEntries(dock).map(({text,parts})=>({text,parts}));
  }
- return {runs,readStory,readMessageOrder,readRoomOpening,readPlayer,readChoices,choiceEntries};
+ return {runs,readStory,readMessageOrder,readRoomOpening,readOpeningProfiles,readPlayer,readChoices,choiceEntries};
 });

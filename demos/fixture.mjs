@@ -12,6 +12,6 @@ window.addEventListener('message',async event=>{
  if(!frame)return;
  if(event.source!==frame.contentWindow||event.origin!==location.origin||event.data?.channel!=='zeta-touch-fixture')return;
  const request=event.data;let result;
- try{if(!['context','prepare','stage','send','sendChoice','startOpening'].includes(request.type))throw new Error('unsupported');const context=request.type==='context'?adapter.context():await adapter[request.type](request);result={ok:true,context};}catch(error){result={ok:false,code:error.code,message:error.message};}
+ try{if(!['context','prepare','stage','send','sendChoice','startOpening','selectOpeningProfile'].includes(request.type))throw new Error('unsupported');const context=request.type==='context'?adapter.context():await adapter[request.type](request);result={ok:true,context};}catch(error){result={ok:false,code:error.code,message:error.message};}
  frame.contentWindow.postMessage({channel:'zeta-touch-fixture-response',requestId:request.requestId,result},location.origin);
 });

@@ -864,3 +864,39 @@ test('cancelled send keeps the editor and a room reset clears the waiting turn',
  assert.equal(f.get('#novel').dataset.awaiting,'false');
  assert.equal(f.get('[data-line]').textContent,'새 방 대사');
 });
+
+test('the opening shows profile cards on its last page and sends only the chosen token', t=>{
+ const picked=[];
+ const f=harness(t);
+ f.novel.onProfile=token=>picked.push(token);
+ const story=[
+  {id:'intro',messageId:'intro',kind:'narration',text:'첫 장면'},
+  {id:'picture',messageId:'intro',kind:'illustration',text:''}
+ ];
+ const openingProfiles=[
+  {token:'a',name:'프로필',description:'같은 이름',available:true},
+  {token:'b',name:'프로필',description:'같은 이름',available:true}
+ ];
+ const context={story,openingProfiles,profileRequired:true,atStart:true,draft:'',draftKnown:false,editable:false};
+ f.novel.sync(context,true,{mode:'reading'});
+ const picker=f.get('[data-opening-profiles]');
+ const list=f.get('[data-profile-list]');
+ assert.equal(picker.hidden,true);
+ f.emit('[data-read-cue]');
+ assert.equal(picker.hidden,false);
+ assert.equal(f.get('[data-opening-actions]').hidden,true);
+ const second=list.children[1];
+ f.novel.setOpeningControls({blocked:true});
+ second.dispatchEvent(new Event('click'));
+ assert.deepEqual(picked,[]);
+ f.novel.setOpeningControls({blocked:false});
+ second.dispatchEvent(new Event('click'));
+ assert.deepEqual(picked,['b']);
+ f.novel.sync({...context,openingProfiles:[],profileRequired:false,editable:true,canStart:true});
+ f.novel.setOpeningControls({editable:true,canStart:true,blocked:false});
+ assert.equal(picker.hidden,true);
+ assert.equal(f.get('[data-opening-actions]').hidden,false);
+ assert.equal(f.get('[data-opening-start]').disabled,false);
+ second.dispatchEvent(new Event('click'));
+ assert.deepEqual(picked,['b']);
+});

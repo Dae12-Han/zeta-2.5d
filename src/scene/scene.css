@@ -111,6 +111,17 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
  border-inline-start:2px solid #d8b78570;padding-inline-start:12px;
 }
 .novel-mode [data-line]:focus-visible{outline:1px solid #e2c49b;outline-offset:7px;border-radius:3px}
+.opening-profile-picker{margin:12px 0 16px}
+.opening-profile-picker h2{margin:0 0 10px;color:#f4e1c5;font-size:14px;font-weight:600}
+.opening-profile-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:8px;max-height:30vh;overflow:auto;padding:3px}
+.opening-profile-list button{min-width:0;padding:8px;display:grid;gap:4px;text-align:left;border:1px solid #d8bc9650;border-radius:8px;background:#201b27;color:#f6e8d2}
+.opening-profile-list button:disabled{opacity:.55}
+.opening-profile-list button:focus-visible{outline:2px solid #e3c59a;outline-offset:1px}
+.opening-profile-list img{display:block;width:100%;height:clamp(48px,11vh,104px);object-fit:cover;object-position:center 30%;border-radius:4px}
+.opening-profile-list strong,.opening-profile-list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.opening-profile-list span,[data-profile-note]{color:#d8caba;font-size:11px}
+[data-profile-note]{margin:8px 0 0}
+.novel-mode[data-composing=true] .opening-profile-picker{display:none}
 .novel-mode .dialogue-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .novel-mode .dialogue-bottom:has(#connect:not([hidden])) :is(nav,.scene-actions){display:none}
 .novel-mode #connect{margin-left:auto;padding:11px 16px;border:0;border-radius:25px;background:#e4c8a2;color:#352837;font-size:12px;font-weight:600}
