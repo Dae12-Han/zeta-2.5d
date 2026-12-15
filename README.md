@@ -32,10 +32,10 @@
     <th width="25%">너에게 닿기</th>
   </tr>
   <tr>
-    <td valign="top">새 방에서는 도입부를 처음부터 읽고, <strong>바로 시작</strong>으로 첫 답변을 받거나 <strong>직접 입력</strong>으로 첫 대사를 보내요. 도입 이미지가 있으면 배경으로 보여요.<br><br><a href="docs/images/readme/cassian-opening.jpg"><img src="docs/images/readme/cassian-opening.jpg" width="172" alt="연회장 배경 위에 보이는 시작 지문과 바로 시작, 직접 입력 버튼"></a></td>
-    <td valign="top">화자에 맞춰 캐릭터가 바뀌어요. 대사는 정자체, 행동과 나레이션은 기울임체로 읽고, 이전 페이지도 다시 넘겨 볼 수 있어요. 대화 중 삽화는 앞뒤 대사 사이에 한 장면으로 표시돼요.<br><br><a href="docs/images/readme/cassian-reading.jpg"><img src="docs/images/readme/cassian-reading.jpg" width="172" alt="카시안의 이름과 대사, 이전·다음 대사 버튼이 보이는 대사창"></a></td>
-    <td valign="top">마지막 대사에서 한 번 더 넘기면 내 캐릭터가 등장하고, 같은 대사 칸에서 답장하거나 제타가 제안한 선택지를 골라요.</td>
-    <td valign="top">얼굴 아래에서 쓰다듬기·볼 당기기 같은 동작을 고르고, 안내에 따라 직접 움직여 답장에 쓸 행동 문장을 준비해요.</td>
+    <td valign="top">도입부를 읽고, 바로 시작하거나 첫 대사를 써요.<br><br><a href="docs/images/readme/cassian-opening.jpg"><img src="docs/images/readme/cassian-opening.jpg" width="172" alt="연회장 배경 위에 보이는 시작 지문과 바로 시작, 직접 입력 버튼"></a></td>
+    <td valign="top">대사와 삽화를 한 장면씩 넘겨 봐요.<br><br><a href="docs/images/readme/cassian-reading.jpg"><img src="docs/images/readme/cassian-reading.jpg" width="172" alt="카시안의 이름과 대사, 이전·다음 대사 버튼이 보이는 대사창"></a></td>
+    <td valign="top">직접 쓰거나 제타의 답장 선택지를 골라요.</td>
+    <td valign="top">쓰다듬거나 볼을 당겨 답장에 담아요.</td>
   </tr>
   <tr>
     <th width="25%">전체 화면</th>
@@ -44,10 +44,10 @@
     <th width="25%">눈맞춤에 답하기</th>
   </tr>
   <tr>
-    <td valign="top">사이드 패널의 <strong>전체 화면</strong>으로 현재 제타 탭을 채워요. 제타로 돌아간 뒤 같은 방의 패널을 다시 열면 읽던 대사와 미전송 초안을 이어갈 수 있어요.<br><br><a href="docs/images/readme/cassian-fullscreen.jpg"><img src="docs/images/readme/cassian-fullscreen.jpg" width="172" alt="카시안의 대사와 제타로 돌아가기 버튼이 보이는 전체 화면"></a></td>
-    <td valign="top">지원하는 미소·눈 감기·고개 숙임을 읽는 순간 화면에도 표현해요. 미소·눈 감기에는 표정 이미지가 필요해요.</td>
-    <td valign="top">준비한 캐릭터 이미지 파일을 등록해요. 캐릭터별로 이 브라우저에 저장되고, 다음에 장면을 열 때도 불러와요.</td>
-    <td valign="top">지원하는 눈맞춤 지문에서 시선을 피했다 다시 마주 보는 행동을 준비해요.</td>
+    <td valign="top">장면을 제타 탭 전체로 펼쳐요.<br><br><a href="docs/images/readme/cassian-fullscreen.jpg"><img src="docs/images/readme/cassian-fullscreen.jpg" width="172" alt="카시안의 대사와 제타로 돌아가기 버튼이 보이는 전체 화면"></a></td>
+    <td valign="top">지문에 맞춰 미소나 눈 감기를 보여줘요.</td>
+    <td valign="top">내가 준비한 이미지로 외형을 바꿔요.</td>
+    <td valign="top">시선을 피했다 다시 마주 봐요.</td>
   </tr>
 </table>
 
