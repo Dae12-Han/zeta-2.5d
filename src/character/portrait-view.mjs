@@ -56,9 +56,8 @@ export class PortraitView{
   document.querySelector('[data-touch-target]').textContent=metrics.prepared?`대화 상대 · ${name} · 준비한 외형`:`대화 상대 · ${name}`;this.layout();
  }
  setLook(offset){
-  this.look=Math.max(-1,Math.min(1,offset));this.stage.style.translate=(-this.look*innerWidth*.48)+'px 0';
-  document.body.style.setProperty('--eye-turn',String(this.look));
-  document.body.style.setProperty('--eye-pan-cover',String(Math.abs(this.look)*.1));
+  document.body.style.setProperty('--eye-turn',String(offset));
+  document.body.style.setProperty('--eye-distance',String(Math.abs(offset)));
  }
  layout(){
   if(!this.metrics)return;
@@ -68,7 +67,6 @@ export class PortraitView{
   document.body.dataset.portrait=layout.mode;
   for(const [key,value]of Object.entries({size:layout.side,x:layout.x,y:layout.y}))this.stage.style.setProperty('--portrait-'+key,value+'px');
   const r=layout.image;
-  this.setLook(this.look||0);
   Object.assign(this.frame.style,{left:r.x-layout.x+'px',top:r.y-layout.y+'px',width:r.width+'px',height:r.height+'px'});
   // Plain diagnostics are observable DOM attributes, not a separate layout path.
   this.stage.dataset.layout=JSON.stringify({mode:layout.mode,face:layout.face,image:layout.image,dialogueTop:dialogue.top});

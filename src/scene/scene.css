@@ -220,7 +220,8 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode[data-prepared=true][data-portrait=cutout] .scene-backdrop{background:url('../../assets/backgrounds/evening-room.png') center/cover no-repeat}
 .novel-mode[data-prepared=true][data-portrait=cutout] .scene-backdrop:before{display:none}
 .novel-mode #gesture-demo .expression-canvas{position:absolute;inset:0;z-index:1}
-.novel-mode #gesture-demo[data-expression=true] .gr-stage>canvas:not(.expression-canvas){visibility:hidden}
+.novel-mode:not([data-eye-active=true]) #gesture-demo[data-expression=true] .gr-stage>canvas:not(.expression-canvas),
+.novel-mode[data-eye-active=true] #gesture-demo .expression-canvas{visibility:hidden}
 .novel-mode #gesture-demo[data-expression=true] [data-hotspot],.novel-mode #gesture-demo[data-expression=true] [data-palm],.novel-mode #gesture-demo[data-expression=true] [data-contact]{display:none}
 .expression-guide,.expression-contact{display:none;position:absolute;pointer-events:none;z-index:2;transform:translate(-50%,-50%)}
 .novel-mode[data-touch-open=true] #gesture-demo[data-expression=true] .expression-guide{display:block;border:1px dashed #fff8;border-radius:50%;font-size:0;background:#fff1}
@@ -231,8 +232,14 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .expression-settings summary{cursor:pointer;color:#e7cda8}.expression-settings p{font-size:11px;line-height:1.7;color:#bfb2c4}
 .expression-settings button{font-size:11px;margin:10px 4px 0 0;padding:7px 9px}
 
-.novel-mode #gesture-demo .gr-stage{transition:translate .12s ease-out}
-.novel-mode .scene-backdrop{transform:translateX(calc(var(--eye-turn,0)*-3vw)) scale(calc(1 + var(--eye-pan-cover,0)));transition:transform .12s ease-out}
+.novel-mode #gesture-demo .gr-stage{transition:translate .22s ease-out,scale .28s ease-out,filter .22s ease-out}
+.novel-mode[data-eye-active=true] #gesture-demo .gr-stage{
+ translate:calc(var(--eye-turn)*clamp(-148px,-15vw,-46px)) calc(var(--eye-distance)*-2vh);
+ scale:calc(1.12 - var(--eye-distance)*.08);
+ filter:brightness(calc(1 - var(--eye-distance)*.22));
+}
+.novel-mode[data-eye-active=true][data-eye-pose=returned] #gesture-demo .gr-stage{scale:1.18}
+.novel-mode .scene-backdrop{transform:translateX(calc(var(--eye-turn,0)*-3vw)) scale(calc(1 + var(--eye-distance,0)*.1));transition:transform .22s ease-out}
 .novel-mode .scene-actions{flex-wrap:wrap;justify-content:flex-end}
 .novel-mode .scene-actions button:disabled{opacity:.4;cursor:default}
 .eye-surface[hidden],.eye-sheet[hidden],[data-eye-open][hidden]{display:none!important}
@@ -250,9 +257,15 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .eye-steps li{flex:1;counter-increment:eye-step;border-top:1px solid #ffffff20;padding-top:10px}
 .eye-steps li:before{content:'0' counter(eye-step);font:10px ui-monospace,monospace;margin-right:9px;opacity:.7}
 .eye-steps [data-done=true]{color:#f1d5ab;border-color:#e3c59aa0}
+.eye-steps [aria-current=step]{color:#ffe5be;border-color:#ffe5be;font-weight:700}
 .eye-sheet p{font:12px/1.7 system-ui;color:#e3d5c0;min-height:21px;margin:12px 0 18px}
 .eye-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .novel-mode .eye-sheet [data-eye-confirm]{background:#e4c8a2;color:#352837;border-color:#e4c8a2}
+.novel-mode .eye-sheet button:not(:disabled):not([data-eye-cancel]):is(:focus-visible,:hover){border-color:#ffe5be;box-shadow:0 0 0 1px #ffe5be80}
 .eye-sheet button:disabled{opacity:.4;cursor:default}
+@media(prefers-reduced-motion:reduce){
+ .novel-mode[data-eye-active=true] #gesture-demo .gr-stage{translate:none;scale:none}
+ .novel-mode[data-eye-active=true] .scene-backdrop{transform:none}
+}
 @media(max-width:650px){.novel-mode .eye-sheet{padding:16px}.eye-steps{font-size:10px}.eye-steps li:before{margin-right:5px}.eye-sheet p{font-size:11px}.novel-mode .eye-sheet button{font-size:10px;padding:9px 12px}.novel-mode .eye-surface{inset:110px 0 270px}.eye-surface p{font-size:11px}.eye-actions{justify-content:space-between;gap:5px}}
 @media(max-height:620px){.novel-mode .eye-surface{inset:80px 0 210px}.novel-mode .eye-sheet{padding:12px 18px}.eye-steps{margin:12px 0 6px}.eye-sheet p{margin:8px 0 10px}}

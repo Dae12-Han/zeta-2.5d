@@ -15,6 +15,9 @@ export function mountSceneModes({root,novel,gestures,expression,portrait,prepare
   touch:{cancel:()=>{gestures.cancel();expression.cancel();}}
  },show:mode=>{if(mode!=='compose')novel.closeChoices();modeView?.render(mode);onModeChange(mode);}});
  modeView=new SceneModeView({session,focusCompose:()=>novel.focusReply()});modeView.render('reading');
- eyeView=new EyeContactView({root,session:eyeContact,showLook:value=>portrait.setLook(value),onOpen:()=>session.enter('eye-contact')});
+ eyeView=new EyeContactView({
+  root,session:eyeContact,onOpen:()=>session.enter('eye-contact'),onPrepared:()=>session.enter('compose'),
+  showLook:offset=>{portrait.setLook(offset??0);gestures.setSceneGaze(offset);}
+ });
  return {session,eyeContact};
 }
