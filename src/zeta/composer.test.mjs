@@ -526,7 +526,7 @@ test('opening profiles remain distinct, reject changed cards and select without 
    click(){selected=index;ready=true;}
   }
  }));
- globalThis.ZetaStory.readOpeningProfiles=()=>ready?null:cards;
+ globalThis.ZetaStory.readOpeningProfiles=()=>ready?null:{cards};
  const initial=f.adapter.context();
  assert.equal(initial.profileRequired,true);
  assert.equal(initial.canStart,false);
@@ -534,7 +534,7 @@ test('opening profiles remain distinct, reject changed cards and select without 
  const [first,second]=initial.openingProfiles;
  assert.notEqual(first.token,second.token);
  assert.equal(f.adapter.context().openingProfiles[1].token,second.token);
- assert.equal(new URL(second.url).searchParams.get('w'),'256');
+ assert.equal(new URL(second.url).searchParams.get('w'),'480');
  await assert.rejects(f.adapter.selectOpeningProfile({key:'room-b',token:second.token}),{code:'room_changed'});
  cards[1]={...cards[1],avatar:'https://image.zeta-ai.io/user-plot-chat-profile-image/replaced.png'};
  await assert.rejects(f.adapter.selectOpeningProfile({...f.request,token:second.token}),{code:'profiles_changed'});
@@ -554,9 +554,32 @@ test('opening profiles remain distinct, reject changed cards and select without 
 test('an in-flight profile selection cannot confirm in a different room', async t => {
  const f=openingFixture(t);
  f.adapter.settle=async()=>f.changeRoom();
- globalThis.ZetaStory.readOpeningProfiles=()=>[card];
+ globalThis.ZetaStory.readOpeningProfiles=()=>({cards:[card]});
  const card={name:'프로필',description:'',avatar:'',button:{disabled:false,getAttribute:()=>null,click(){}}};
  const [{token}]=f.adapter.context().openingProfiles;
  await assert.rejects(f.adapter.selectOpeningProfile({...f.request,token}),{code:'room_changed'});
+ assert.equal(f.clicks(),0);
+});
+
+test('opening profile details, create and edit use only the requested native controls',async t=>{
+ const f=openingFixture(t);
+ const clicks=[];
+ const control=label=>({isConnected:true,disabled:false,getAttribute:()=>null,click(){clicks.push(label);}});
+ const detailsButton=control('details'),create=control('create'),edit=control('edit'),button=control('select');
+ const card={name:'새 캐릭터',description:'역할',button,edit,detailsButton,custom:true};
+ globalThis.ZetaStory.readOpeningProfiles=()=>({cards:[card],create});
+ globalThis.ZetaStory.readProfileDetails=entry=>entry.button===button?'설명\n최근 사건':'';
+ const context=f.adapter.context();
+ const [profile]=context.openingProfiles;
+ assert.equal(context.canCreateOpeningProfile,true);
+ assert.equal(profile.custom,true);
+ assert.equal(profile.canEdit,true);
+ assert.equal(profile.canReadDetails,true);
+ await assert.rejects(f.adapter.openingProfileDetails({...f.request,token:'stale'}),{code:'profiles_changed'});
+ await assert.rejects(f.adapter.openingProfileDetails({...f.request,key:'other',token:profile.token}),{code:'room_changed'});
+ assert.deepEqual(await f.adapter.openingProfileDetails({...f.request,token:profile.token}),{details:'설명\n최근 사건'});
+ assert.deepEqual(f.adapter.openOpeningProfileEditor({...f.request,token:null}),{});
+ assert.deepEqual(f.adapter.openOpeningProfileEditor({...f.request,token:profile.token}),{});
+ assert.deepEqual(clicks,['details','details','create','edit']);
  assert.equal(f.clicks(),0);
 });

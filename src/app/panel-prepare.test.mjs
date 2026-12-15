@@ -24,7 +24,7 @@ function harness(active=true,initialDraft='내 대사') {
   };
   const conflict={hidden:true};
   const novel=Object.assign(Object.create(NovelView.prototype),{
-    profileButtons:[],input:{value:nativeDraft},base:nativeDraft,latest:nativeDraft,dirty:false,
+    profileButtons:[],profileCreate:{},input:{value:nativeDraft},base:nativeDraft,latest:nativeDraft,dirty:false,
     root:{querySelector:()=>conflict},chip:{hidden:true},replySpeaker:{},timeline:{update(){}},render(){},
     accept(text){accepted.push(text);NovelView.prototype.accept.call(this,text);},
     prepared(text){prepared.push(text);NovelView.prototype.prepared.call(this,text);}

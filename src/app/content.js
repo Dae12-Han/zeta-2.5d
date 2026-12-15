@@ -5,7 +5,7 @@
  if(globalThis.zetaTouchConnected||!(room()||chatFrame()))return;
  globalThis.zetaTouchConnected=true;
  if(top){
-  let scene=null,transfer=null,resume=null;
+  let scene=null,transfer=null,resume=null,profileEditing=null;
   // The old launcher can remain in the document after Chrome reloads the extension.
   const existing=[...document.documentElement.children].find(child=>
    child.tagName==='BUTTON'&&child.textContent==='✧ 터치 장면'&&child.style.zIndex==='2147483646');
@@ -28,14 +28,37 @@
      }:null,
      onClose:()=>{
       if(transfer?.url===location.href)resume=transfer;
-      scene=null;transfer=null;
+      scene=null;transfer=null;profileEditing=null;
+      button.textContent='✧ 터치 장면';
      }
     });
    }
    return true;
   }
-  button.addEventListener('click',()=>open());document.documentElement.append(button);
-  const refresh=()=>{button.hidden=!room();if(!room()&&scene)scene.close();};refresh();setInterval(refresh,1000);
+  function resumeProfileScene(){
+   if(!scene||!profileEditing)return;
+   profileEditing=null;
+   button.textContent='✧ 터치 장면';
+   scene.host.hidden=false;
+   scene.host.shadowRoot.querySelector('iframe').focus();
+  }
+  button.addEventListener('click',()=>{
+   if(profileEditing)resumeProfileScene();
+   else open();
+  });
+  document.documentElement.append(button);
+  function refresh(){
+   button.hidden=!room();
+   if(scene&&(!room()||profileEditing&&profileEditing.url!==location.href)){scene.close();return;}
+   if(!profileEditing)return;
+   const editor=[...document.querySelectorAll('h1,h2,h3,h4,[role="heading"],[role="dialog"]')].some(node=>{
+    const title=node.getAttribute('aria-label')||node.textContent.trim();
+    return /^대화 프로필 (편집|추가|만들기|생성)$/.test(title)&&node.getClientRects().length;
+   });
+   if(editor)profileEditing.seen=true;
+   else if(profileEditing.seen)resumeProfileScene();
+  }
+  refresh();setInterval(refresh,700);
   const matchesTransfer=request=>scene&&room()&&transfer?.url===location.href&&transfer.key===request.key&&transfer.id===request.handoff;
   chrome.runtime.onMessage.addListener((request,sender,respond)=>{
    if(sender.id!==chrome.runtime.id||request?.channel!=='zeta-touch-v1')return false;
@@ -46,6 +69,17 @@
     }else if(open({url:request.url,key:request.key,state:request.state})){
      respond({ok:true,context:{}});
     }else respond({ok:false,message:'이 대화방의 전체 화면이 이미 열려 있어요.'});
+   }
+   if(request.type==='scene-profile-editor'){
+    if(!scene||!room()||request.url!==location.href||(transfer&&transfer.key!==request.key)){
+     respond({ok:false,code:'room_changed',message:'현재 제타 대화방을 확인해 주세요.'});
+    }else{
+     profileEditing={url:location.href,seen:false};
+     scene.host.hidden=true;
+     button.textContent='✧ 장면으로 돌아가기';
+     refresh();
+     respond({ok:true,context:{}});
+    }
    }
    if(request.type==='scene-handoff'){
     const matches=matchesTransfer(request);
@@ -75,7 +109,7 @@
  chrome.runtime.onMessage.addListener((request,sender,respond)=>{
   if(sender.id!==chrome.runtime.id||request?.channel!=='zeta-touch-v1')return false;
   try{adapter.context();}catch{return false;}
-  if(!['context','prepare','stage','send','sendChoice','startOpening','selectOpeningProfile'].includes(request.type))return false;
+  if(!['context','prepare','stage','send','sendChoice','startOpening','selectOpeningProfile','openingProfileDetails','openOpeningProfileEditor'].includes(request.type))return false;
   Promise.resolve().then(()=>request.type==='context'?adapter.context():adapter[request.type](request)).then(
    context=>respond({ok:true,context}),error=>respond({ok:false,code:error.code||'failed',message:error.message})
   );return true;

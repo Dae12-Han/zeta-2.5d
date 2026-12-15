@@ -36,34 +36,71 @@
  function readMessageOrder(doc){return messageRows(doc).map(messageKey);}
  const HEADINGS='h1,h2,h3,h4,h5,h6,[role="heading"]';
  const PROFILE_PROMPT='프로필을 선택하세요';
- const profileButton=button=>button.textContent.trim()==='선택';
+ const EDIT_PROFILE='button[aria-label="Edit chat profile"]';
+ const PROFILE_DETAILS='button[aria-label="Show profile details"]';
+ const MY_PROFILES='[aria-label="My chat profiles"]';
+ const visible=node=>Boolean(node?.getClientRects().length);
+ const buttonLabel=button=>button.getAttribute('aria-label')||button.textContent.trim();
+ function profileText(card){
+  return (card.innerText||card.textContent).trim().replace(/\s*\n선택$/, '');
+ }
+ function readProfileDetails({card,name,description}){
+  if(!card?.isConnected)return '';
+  let text=profileText(card);
+  if(text.startsWith(name))text=text.slice(name.length).trimStart();
+  if(description&&text.startsWith(description))text=text.slice(description.length).trimStart();
+  return text==='선택'?'':text.trim().slice(0,4000);
+ }
  function readOpeningProfiles(doc){
   const title=[...doc.querySelectorAll(HEADINGS)].find(heading=>
-   heading.textContent?.trim()===PROFILE_PROMPT&&heading.getClientRects().length);
+   heading.textContent?.trim()===PROFILE_PROMPT&&visible(heading));
   if(!title)return null;
-  for(let zone=title.parentElement,level=0;zone&&level<5;zone=zone.parentElement,level++){
-   if(zone===doc.body)break;
-   const buttons=[...zone.querySelectorAll('button')].filter(button=>
-    profileButton(button)&&button.getClientRects().length);
-   const profiles=[];
-   for(const button of buttons.slice(0,24)){
-    let card=null;
-    for(let node=button.parentElement;node&&node!==zone;node=node.parentElement){
-     if(buttons.some(other=>other!==button&&node.contains(other)))break;
-     if(node.querySelector('button[aria-label="Edit chat profile"],button[aria-label="Show profile details"]'))card=node;
-     if(card===node&&node.querySelector(IMAGE_BUTTON))break;
+  let cards=[];
+  for(let zone=title.parentElement,level=0;zone&&zone!==doc.body&&level<7;zone=zone.parentElement,level++){
+   const library=zone.querySelector(MY_PROFILES);
+   if(!cards.length){
+    const buttons=[...zone.querySelectorAll('button')].filter(button=>
+     !library?.contains(button)&&button.textContent.trim()==='선택'&&visible(button));
+    for(const button of buttons.slice(0,24)){
+     let card=null;
+     for(let node=button.parentElement;node&&node!==zone;node=node.parentElement){
+      if(buttons.some(other=>other!==button&&node.contains(other)))break;
+      if(node.querySelector(EDIT_PROFILE+','+PROFILE_DETAILS))card=node;
+      if(card===node&&node.querySelector(IMAGE_BUTTON))break;
+     }
+     if(!card)continue;
+     const nameNode=[...card.querySelectorAll(HEADINGS)].find(visible);
+     const [firstLine,secondLine]=profileText(card).split('\n').map(line=>line.trim()).filter(Boolean);
+     const name=(nameNode?.textContent.trim()||firstLine||'').slice(0,80);
+     if(!name||name===PROFILE_PROMPT)continue;
+     const sibling=nameNode?.nextElementSibling;
+     const summary=nameNode?(sibling?.matches('p,span,div')&&!sibling.querySelector('button')&&visible(sibling)?sibling.textContent.trim():''):secondLine;
+     const description=summary&&summary.length<=100&&summary!=='선택'&&!summary.includes('\n')?summary:'';
+     const img=card.querySelector(IMAGE_BUTTON+' img')||card.querySelector('img');
+     const entry={button,card,name,description,avatar:img?.currentSrc||img?.getAttribute('src')||'',
+      edit:card.querySelector(EDIT_PROFILE),detailsButton:card.querySelector(PROFILE_DETAILS)};
+     cards.push({...entry,details:readProfileDetails(entry)});
     }
-    const nameNode=card?.querySelector(HEADINGS);
-    const name=nameNode?.textContent.trim().slice(0,80);
-    if(!name||name===PROFILE_PROMPT)continue;
-    const sibling=nameNode.nextElementSibling;
-    const description=sibling?.matches('p,span,div')&&!sibling.querySelector('button')?sibling.textContent.trim().slice(0,100):'';
-    const img=card.querySelector(IMAGE_BUTTON+' img')||card.querySelector('img');
-    profiles.push({button,name,description,avatar:img?.currentSrc||img?.getAttribute('src')||''});
    }
-   if(profiles.length)return profiles;
+   if(!library)continue;
+   const buttons=[...library.querySelectorAll('button')].filter(visible);
+   const create=buttons.find(button=>['대화 프로필 추가','Add chat profile','Create chat profile'].includes(buttonLabel(button)));
+   const personal=buttons.filter(button=>button!==create&&!button.matches(EDIT_PROFILE));
+   for(const button of personal.slice(0,24)){
+    const img=button.querySelector('img');
+    const name=(buttonLabel(button)||img?.alt||'').slice(0,80);
+    if(!name)continue;
+    let edit=null;
+    for(let node=button.parentElement;node&&node!==library;node=node.parentElement){
+     if(personal.some(other=>other!==button&&node.contains(other)))break;
+     edit=node.querySelector(EDIT_PROFILE);
+     if(edit)break;
+    }
+    cards.push({button,name,edit,custom:true,description:'',avatar:img?.currentSrc||img?.getAttribute('src')||''});
+   }
+   return {cards,create};
   }
-  return [];
+  return {cards};
  }
  function readRoomOpening(doc,{profileRequired=false,profileChosen=false}={}){
   const log=doc.querySelector('[aria-label="Chat messages"]');
@@ -196,5 +233,5 @@
  function readChoices(dock){
   return choiceEntries(dock).map(({text,parts})=>({text,parts}));
  }
- return {runs,readStory,readMessageOrder,readRoomOpening,readOpeningProfiles,readPlayer,readChoices,choiceEntries};
+ return {runs,readStory,readMessageOrder,readRoomOpening,readOpeningProfiles,readProfileDetails,readPlayer,readChoices,choiceEntries};
 });
