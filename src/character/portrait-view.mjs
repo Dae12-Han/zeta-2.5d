@@ -1,15 +1,18 @@
 import {portraitLayout} from './portrait-layout.mjs';
 import {imageMetrics} from './image-metrics.mjs';
 export class ReadingPortraitView{
- constructor(frame,caption,dialogue){
-  Object.assign(this,{frame,caption,dialogue});
+ constructor(frame,caption,dialogue,illustrationStatus){
+  Object.assign(this,{frame,caption,dialogue,illustrationStatus});
   const resize=()=>this.layout();
   this.observer=new ResizeObserver(resize);
   this.observer.observe(dialogue);
   window.addEventListener('resize',resize);
  }
- show(mode,character,image){
+ show(mode,character,image,status){
   document.body.dataset.readingPortrait=mode;
+  const notice=status==='loading'?'삽화를 불러오는 중…':status==='error'?'삽화를 불러오지 못했어요.':'';
+  this.illustrationStatus.hidden=!notice;
+  this.illustrationStatus.textContent=notice;
   this.caption.hidden=!character;
   this.caption.textContent=character?`현재 인물 · ${character.name}`:'';
   this.frame.hidden=!image;

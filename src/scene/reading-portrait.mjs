@@ -15,7 +15,8 @@ export class ReadingPortrait{
   const previous=this.request;
   if(previous?.key===key&&(!previous.failed||previous.pageId===pageId))return;
   const request={key,pageId,failed:false};this.request=request;
-  this.show(mode,character);
+  if(illustration)this.show(mode,character,null,'loading');
+  else this.show(mode,character);
   if(!character&&!illustration)return;
   try{
    const image=illustration?await this.loadIllustration(illustration.imageUrl):await this.load(character);
@@ -23,6 +24,7 @@ export class ReadingPortrait{
    if(this.request===request)this.show(mode,character,image);
   }catch{
    request.failed=true;
+   if(illustration&&this.request===request)this.show(mode,character,null,'error');
   }
  }
 }

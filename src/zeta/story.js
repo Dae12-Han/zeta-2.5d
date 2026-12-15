@@ -48,9 +48,15 @@
   const atStart=opening&&!log.querySelector('[data-key^="local-reply-"]');
   const introRows=divider>=0?rows.slice(0,divider):atStart?rows:[];
   const introKeys=introRows.map(messageKey);
+  const first=introRows[0];
+  // Later illustrations use the same URL path as the backdrop. Only read the backdrop
+  // while the virtual list still includes the beginning of the opening.
+  if(first?.getAttribute('data-index')!=='0'&&(!first||messageKey(first)!=='intro-info')){
+   return {atStart,backdrop:null,introKeys,backdropImage:null};
+  }
   for(const img of log.querySelectorAll(IMAGE_BUTTON+' img')){
    const row=img.closest?.(VIRTUAL_ROW);
-   if(!introRows.length||row&&!introRows.includes(row))continue;
+   if(row&&!introRows.includes(row))continue;
    const url=illustrationURL(img);
    if(url?.pathname.startsWith('/plot-intro-image/')){
     return {atStart,backdrop:url.href,introKeys,backdropImage:img};

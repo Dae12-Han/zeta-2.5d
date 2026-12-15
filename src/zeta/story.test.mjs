@@ -71,6 +71,8 @@ test('the opening backdrop stays behind the scene and subsequent illustrations f
   return {img,button};
  };
  const background=fixtureMessage('message-backdrop',[]);
+ const backgroundKey=background.getAttribute;
+ background.getAttribute=name=>name==='data-index'?'0':backgroundKey(name);
  const cover=makeImage(background,base+'ballroom.webp');
  background.querySelectorAll=()=>[cover.button];
  const dialogue=fixtureMessage('message-dialogue',['전하, 오늘은 일찍 왔습니다.']);
@@ -101,7 +103,12 @@ test('the opening backdrop stays behind the scene and subsequent illustrations f
  assert.equal(story[1].id,'message-image:image:0');
  assert.equal(story[1].intro,true);
  assert.equal(story[1].imageAlt,'대화 속 삽화');
- rows.splice(0,rows.length,rows.at(-1),standalone);
+ rows.splice(0,rows.length,standalone,rows.at(-1));
+ messages.splice(0,messages.length,standalone);
+ const scrolled=readRoomOpening(doc);
+ assert.equal(scrolled.backdrop,null,'a partial opening must not replace the backdrop');
+ assert.equal(readStory(doc,scrolled)[0].imageUrl,base+'dance.webp');
+ rows.reverse();
  assert.equal(readRoomOpening(doc).backdrop,null,'a later image must never replace the backdrop');
 });
 test('a scripted player line before the divider does not skip the first scene or count as a sent reply',()=>{
