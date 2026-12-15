@@ -440,7 +440,7 @@ fullscreenButton.addEventListener('click',async()=>{
   if(syncing)await syncing;
   const selected=binding;
   if(!selected||connectionPaused){showDisplayNote('현재 제타 대화방을 다시 확인해 주세요.');return;}
-  await link.bound(selected,{type:'open-scene',url:selected.url,state:sceneSnapshot()});
+  await link.openScene(selected,sceneSnapshot());
   awaitingSceneReturn=identity(selected);
   if(api.sidePanel?.close){
    try{

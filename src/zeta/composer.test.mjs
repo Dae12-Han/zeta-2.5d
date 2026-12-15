@@ -405,6 +405,50 @@ test('in-page launch resolves the room from its content script when tabs omits U
  await assert.rejects(missing.active(),/제타 대화방 탭을 선택/);
 });
 
+test('fullscreen repairs a missing top-frame listener in an already connected chat without reloading',async()=>{
+ const tab={id:15,url:'https://zeta-ai.io/ko/rooms/first'};
+ const files=['src/scene/overlay.js','src/app/content.js'];
+ const calls=[];
+ let attached=false;
+ const link=new ZetaLink({
+  tabs:{query:async()=>[tab],async sendMessage(id,message,options){
+   calls.push(message.type);
+   assert.equal(id,tab.id);
+   if(message.type==='context'){
+    assert.equal(options,undefined);
+    return {ok:true,context:{key:'frame:first'}};
+   }
+   assert.deepEqual(options,{frameId:0});
+   if(!attached)throw new Error('Could not establish connection. Receiving end does not exist.');
+   assert.equal(message.key,'frame:first');
+   return {ok:true,context:message.state||null};
+  }},
+  runtime:{getManifest:()=>({content_scripts:[{js:files}]})},
+  scripting:{async executeScript(options){
+   calls.push('inject');
+   assert.deepEqual(options,{target:{tabId:tab.id,frameIds:[0]},files});
+   attached=true;
+  }}
+ });
+ const binding=await link.context();
+ const state={position:{sourceId:'message-art:image:0',offset:0},draft:{text:'읽다가 적은 답장',base:''}};
+ assert.deepEqual(await link.openScene(binding,state),state);
+ await link.bound(binding,{type:'scene-handoff'});
+ assert.deepEqual(calls,['context','open-scene','inject','open-scene','scene-handoff']);
+});
+
+test('fullscreen recovery does not open a scene after the selected room changes',async()=>{
+ const first={id:15,url:'https://zeta-ai.io/ko/rooms/first'};
+ let active=first,opens=0;
+ const link=new ZetaLink({
+  tabs:{query:async()=>[active],async sendMessage(){opens++;return undefined;}},
+  runtime:{getManifest:()=>({content_scripts:[{js:['src/app/content.js']}]})},
+  scripting:{async executeScript(){active={...active,url:'https://zeta-ai.io/ko/rooms/second'};}}
+ });
+ await assert.rejects(link.openScene({tabId:first.id,url:first.url,context:{key:'frame:first'}},{}),{code:'room_changed'});
+ assert.equal(opens,1);
+});
+
 test('manual reconnection discards work when the room changes in the same tab',async()=>{
  const first={id:12,url:'https://zeta-ai.io/ko/rooms/first'};
  const second={id:12,url:'https://zeta-ai.io/ko/rooms/second'};
