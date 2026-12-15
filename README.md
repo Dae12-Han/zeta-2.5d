@@ -9,7 +9,7 @@
 
 **제타 웹 대화방 위에서 동작하는 크롬 확장**이에요. 손길은 행동 문장으로 준비되고, 내 말을 더해 직접 보내면 이어지는 답변은 제타가 만들어 줘요. 지금은 개발 중인 프로토타입이에요.
 
-[설치·실행](#설치-안내) · [화면으로 보는 사용법](docs/USER_GUIDE.md) · [서비스 아키텍처](#서비스-아키텍처) · [개발자 안내](docs/DEVELOPMENT_GUIDE.md)
+[설치·실행](#설치-안내) · [화면으로 보는 사용법](docs/USER_GUIDE.md) · [답장 선택지 사용법](docs/USER_GUIDE.md#제타-답장-선택지-쓰기) · [서비스 아키텍처](#서비스-아키텍처) · [개발자 안내](docs/DEVELOPMENT_GUIDE.md)
 
 [![함유찬의 대사와 터치·대답 버튼이 있는 실제 제타 장면.](docs/images/readme/scene-dialogue.jpg)](docs/USER_GUIDE.md)
 

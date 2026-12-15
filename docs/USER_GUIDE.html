@@ -33,7 +33,7 @@ dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:95vw;
 <body>
 <header class="top"><div class="wrap">
  <a class="brand" href="#intro">너와, 다음 장면 <span>/ 사용 안내</span></a>
- <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#opening">첫 대화</a><a href="#images">이미지 준비</a><a href="#download">제타 다운로드</a><a href="#register">이미지 등록</a><a href="#touch">너에게 닿기</a><a href="#send">대답하기</a><a href="#help">도움말</a></nav>
+ <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#opening">첫 대화</a><a href="#images">이미지 준비</a><a href="#download">제타 다운로드</a><a href="#register">이미지 등록</a><a href="#touch">너에게 닿기</a><a href="#send">답장·선택지</a><a href="#help">도움말</a></nav>
 </div></header>
 <main class="wrap">
 <div id="intro" class="intro">
@@ -120,7 +120,7 @@ npm run build</code></pre>
    <figcaption><span>첫 지문과 <strong>바로 시작</strong>·<strong>직접 입력</strong>이 보이는 새 대화방</span><button class="capture-zoom" type="button" data-zoom="opening" aria-label="새 대화의 첫 장면 확대">크게 보기 ↗</button></figcaption>
   </figure>
  </div>
- <p class="guide-next"><a href="#images">캐릭터 외형 바꾸기 ↓</a> · <a href="#send">답장 선택지 사용법 ↓</a></p>
+ <p class="guide-next"><a href="#images">캐릭터 외형 바꾸기 ↓</a> · <a href="#reply-choices">답장 선택지 사용법 ↓</a></p>
 </section>
 
 <section id="images" class="step">
@@ -233,7 +233,7 @@ npm run build</code></pre>
  <div class="step-head"><span class="step-num" aria-hidden="true">09</span><div><h2 id="send-title">제타 선택지로 답하거나 직접 쓰기</h2><p>상대의 마지막 대사에서 <strong>›</strong>를 누르면 내 차례가 돼요.</p></div></div>
  <div class="split">
   <div class="copy">
-   <h3>제타 답장 선택지 쓰기</h3>
+   <h3 id="reply-choices">제타 답장 선택지 쓰기</h3>
    <p>제타 대화방 메뉴에서 <strong>선택지</strong>를 켜면 내 차례에 제타가 제안한 문장이 보여요.</p>
    <ul>
     <li><strong>선택지 본문</strong>을 누르면 그 문장이 즉시 전송돼요.</li>
