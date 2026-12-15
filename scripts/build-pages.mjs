@@ -5,8 +5,8 @@ import path from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const output=path.join(root,'dist/pages');
 const images=[
- 'scene','images','touch','compose',
- 'chrome-developer','chrome-load','zeta-room-launch','scene-settings',
+ 'scene','images','opening','touch','compose','choices','eye-contact',
+ 'chrome-developer','chrome-load','zeta-room-launch','fullscreen','scene-settings',
  'zeta-create-plot','zeta-image-menu','zeta-image-generator','zeta-image-download','register-image'
 ];
 const source=await readFile(path.join(root,'docs/USER_GUIDE.html'),'utf8');
