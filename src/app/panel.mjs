@@ -184,7 +184,7 @@ function pauseConnection(paused){
  }
 }
 const roomDrafts=new Map();
-let draftRecoveryRevision=0;
+let draftWriteRevision=0;
 function rememberDraft(){
  if(!binding)return;
  novel.closeChoices();
@@ -210,7 +210,7 @@ async function sync(reconnect=false){
 }
 async function syncRoom(reconnect){
  const connect=$('#connect');
- const draftRevisionAtStart=draftRecoveryRevision;
+ const draftRevisionAtStart=draftWriteRevision;
  try{
   const next=await link.context({preserveFromTabId:binding?.tabId,reconnect});
   if(!next){
@@ -231,7 +231,7 @@ async function syncRoom(reconnect){
    }
   }
   const room=identity(next),changed=room!==identity(binding);
-  if(!changed&&draftRevisionAtStart!==draftRecoveryRevision)return;
+  if(!changed&&draftRevisionAtStart!==draftWriteRevision)return;
   pauseConnection(false);
   if(isFixture&&!next.context.avatars.length)next.context.avatars=[{name:next.context.story.find(b=>b.kind==='speech')?.speaker||'유찬',url:'local-demo'}];
   const avatars=next.context.avatars,select=$('#character');
@@ -307,6 +307,7 @@ async function prepare({action,mode}){
   let request={type:'prepare',action:targeted,id};
   if(draftAtRequest!==null){
    const draft=mergeAction(draftAtRequest,targeted,selected.context.maxLength);
+   draftWriteRevision++;
    request={type:'stage',text:draft,expected:novel.base,id};
   }
   const context=await link.bound(selected,request);
@@ -322,10 +323,8 @@ async function prepare({action,mode}){
  }catch(error){
   if(own!==epoch)return false;
   // The native UI may have applied the draft before the transport failed.
-  if(error.code==='no_connection'&&selection===characterRevision&&draftAtRequest!==null){
-   draftRecoveryRevision++;
+  if(error.code==='no_connection'&&selection===characterRevision&&draftAtRequest!==null)
    novel.keepDraftUntilSync(novel.text!==draftAtRequest);
-  }
   pendingId=null;say(selection!==characterRevision?changedCharacterMessage:error.message,true);return false;
  }
  finally{preparing=false;if(binding)update(binding.context);}
