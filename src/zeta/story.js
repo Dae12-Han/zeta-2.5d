@@ -1,15 +1,28 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.ZetaStory=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  const MAX_STORY_TEXT=30000,MAX_STORY_BEATS=120;
+ const IMAGE_BUTTON='button[aria-label="View image"]';
+ const VIRTUAL_ROW='[data-index][data-key]';
+ function illustrationURL(img){
+  const src=img?.getAttribute('src')||img?.currentSrc;
+  if(!src||src.length>2048)return null;
+  try{
+   const url=new URL(src);
+   return url.origin==='https://image.zeta-ai.io'&&!url.username&&!url.password?url:null;
+  }catch{return null;}
+ }
  // Ordered semantic runs: emphasis is narration; plain text belongs to the row's speaker.
- function runs(node,narration=false,result=[]){
+ function runs(node,narration=false,result=[],readImage){
   if(node.nodeType===3){
    const text=node.textContent;if(!text)return result;
    const kind=narration?'narration':'speech',last=result.at(-1);
    if(last?.kind===kind)last.text+=text;else result.push({kind,text});
-  }else if(!['BUTTON','SVG','IMG','SCRIPT','STYLE'].includes(node.tagName)){
-   if(node.tagName==='BR')return runs({nodeType:3,textContent:'\n'},narration,result);
-   for(const child of node.childNodes||[])runs(child,narration||node.tagName==='EM',result);
+  }else if(node.tagName==='BUTTON'){
+   const image=node.matches?.(IMAGE_BUTTON)&&readImage?.(node);
+   if(image)result.push(image);
+  }else if(!['SVG','IMG','SCRIPT','STYLE'].includes(node.tagName)){
+   if(node.tagName==='BR')return runs({nodeType:3,textContent:'\n'},narration,result,readImage);
+   for(const child of node.childNodes||[])runs(child,narration||node.tagName==='EM',result,readImage);
   }
   return result;
  }
@@ -23,8 +36,8 @@
  function readMessageOrder(doc){return messageRows(doc).map(messageKey);}
  function readRoomOpening(doc){
   const log=doc.querySelector('[aria-label="Chat messages"]');
-  if(!log)return {atStart:false,backdrop:null,introKeys:[]};
-  const rows=[...log.querySelectorAll('[data-index][data-key]')];
+  if(!log)return {atStart:false,backdrop:null,introKeys:[],backdropImage:null};
+  const rows=[...log.querySelectorAll(VIRTUAL_ROW)];
   const divider=rows.findIndex(row=>messageKey(row)==='player-character-divider');
   // A long opening image can keep the divider unmounted. Zeta's intro action
   // still identifies a new chat while the first message area is visible.
@@ -35,15 +48,21 @@
   const atStart=opening&&!log.querySelector('[data-key^="local-reply-"]');
   const introRows=divider>=0?rows.slice(0,divider):atStart?rows:[];
   const introKeys=introRows.map(messageKey);
-  for(const img of log.querySelectorAll('button[aria-label="View image"] img')){
-   try{
-    const url=new URL(img.getAttribute('src'));
-    if(url.origin==='https://image.zeta-ai.io'&&!url.username&&!url.password&&url.pathname.startsWith('/plot-intro-image/')){
-     return {atStart,backdrop:url.href,introKeys};
-    }
-   }catch{}
+  const first=introRows[0];
+  // Later illustrations use the same URL path as the backdrop. Only read the backdrop
+  // while the virtual list still includes the beginning of the opening.
+  if(first?.getAttribute('data-index')!=='0'&&(!first||messageKey(first)!=='intro-info')){
+   return {atStart,backdrop:null,introKeys,backdropImage:null};
   }
-  return {atStart,backdrop:null,introKeys};
+  for(const img of log.querySelectorAll(IMAGE_BUTTON+' img')){
+   const row=img.closest?.(VIRTUAL_ROW);
+   if(row&&!introRows.includes(row))continue;
+   const url=illustrationURL(img);
+   if(url?.pathname.startsWith('/plot-intro-image/')){
+    return {atStart,backdrop:url.href,introKeys,backdropImage:img};
+   }
+  }
+  return {atStart,backdrop:null,introKeys,backdropImage:null};
  }
  function chatAvatar(chat,message){
   // A virtual row can wrap several speakers. Look for the avatar beside this bubble.
@@ -63,7 +82,7 @@
   }
   return null;
  }
- function readStory(doc,{atStart=false,introKeys=[]}={}){
+ function readStory(doc,{atStart=false,introKeys=[],backdropImage=null}={}){
   const rows=messageRows(doc),intro=new Set(introKeys),groups=[];
   const messages=atStart?rows:rows.slice(-3).reverse();
   let budget=MAX_STORY_TEXT,remaining=MAX_STORY_BEATS;
@@ -71,14 +90,31 @@
    if(budget<=0||remaining<=0)break;
    const messageId=messageKey(message);
    const beats=[];
-   const chats=[...message.querySelectorAll('.chat')];
-   chats.forEach((chat,chatIndex)=>{
+   let chatIndex=0,imageIndex=0;
+   const readImage=button=>{
+    const img=button.querySelector('img'),url=illustrationURL(img);
+    if(!url||img===backdropImage)return null;
+    return {kind:'illustration',imageUrl:url.href,imageAlt:img.getAttribute('alt')?.trim().slice(0,160)||'대화 속 삽화'};
+   };
+   const addImage=run=>{
+    if(!run||remaining<=0)return;
+    const beat={...run,id:`${messageId}:image:${imageIndex++}`,messageId,text:''};
+    if(intro.has(messageId))beat.intro=true;
+    beats.push(beat);
+    remaining--;
+   };
+   for(const chat of message.querySelectorAll('.chat, '+IMAGE_BUTTON)){
+    if(chat.tagName==='BUTTON'){
+     if(!chat.closest('.chat'))addImage(readImage(chat));
+     continue;
+    }
     const img=chatAvatar(chat,message),user=isUserChat(chat);
     const name=img?.getAttribute('alt')||'',avatar=img?.getAttribute('src')||'';
     const paragraphs=[...(chat.childNodes||[])].filter(c=>c.nodeType===1||c.textContent?.trim());
     let index=0;
     for(const paragraph of paragraphs.length?paragraphs:[chat]){
-     for(const run of runs(paragraph)){
+     for(const run of runs(paragraph,false,[],readImage)){
+      if(run.kind==='illustration'){addImage(run);continue;}
       const text=run.text.trim();if(!text||budget<=0||remaining<=0)continue;
       const kind=user?'user':name?run.kind:'narration';
       const beat={id:`${messageId}:${chatIndex}:${index++}`,messageId,kind,speaker:kind==='narration'?'':name,actor:user?'':name,text:text.slice(0,budget),avatar};
@@ -93,7 +129,8 @@
       budget-=text.length;remaining--;
      }
     }
-   });
+    chatIndex++;
+   }
    groups.push(beats);
   }
   if(!atStart)groups.reverse();

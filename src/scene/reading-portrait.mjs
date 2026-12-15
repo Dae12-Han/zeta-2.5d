@@ -9,19 +9,22 @@ export function readingCharacter(beat,avatars){
 }
 
 export class ReadingPortrait{
- constructor({load,show}){this.load=load;this.show=show;this.request=null;}
- async select({room='',character=null,mode='background',pageId=''}={}){
-  const key=JSON.stringify([room,mode,appearanceKey(character)]);
+ constructor({load,loadIllustration,show}){Object.assign(this,{load,loadIllustration,show,request:null});}
+ async select({room='',character=null,illustration=null,mode=illustration?'illustration':'background',pageId=''}={}){
+  const key=JSON.stringify([room,mode,illustration?.imageUrl||appearanceKey(character)]);
   const previous=this.request;
   if(previous?.key===key&&(!previous.failed||previous.pageId===pageId))return;
   const request={key,pageId,failed:false};this.request=request;
-  this.show(mode,character);
-  if(!character)return;
+  if(illustration)this.show(mode,character,null,'loading');
+  else this.show(mode,character);
+  if(!character&&!illustration)return;
   try{
-   const image=await this.load(character);
+   const image=illustration?await this.loadIllustration(illustration.imageUrl):await this.load(character);
+   if(illustration)image.alt=illustration.imageAlt;
    if(this.request===request)this.show(mode,character,image);
   }catch{
    request.failed=true;
+   if(illustration&&this.request===request)this.show(mode,character,null,'error');
   }
  }
 }

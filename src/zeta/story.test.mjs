@@ -46,20 +46,70 @@ test('the divider and only a real Zeta intro image identify a room opening and b
  const log={scrollTop:0,querySelector:()=>null,
   querySelectorAll:selector=>selector.includes('intro-info')?introActions:selector.startsWith('button')?images:rows};
  const doc={querySelector:()=>log};
- assert.deepEqual(readRoomOpening(doc),{atStart:true,backdrop:image,introKeys:['intro-info','message-intro']});
+ assert.deepEqual(readRoomOpening(doc),{atStart:true,backdrop:image,introKeys:['intro-info','message-intro'],backdropImage:images.at(-1)});
  log.scrollTop=-30;
- assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image,introKeys:['intro-info','message-intro']});
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image,introKeys:['intro-info','message-intro'],backdropImage:images.at(-1)});
  log.scrollTop=0;
  rows.push(row('message-reply'));
- assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image,introKeys:['intro-info','message-intro']});
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:image,introKeys:['intro-info','message-intro'],backdropImage:images.at(-1)});
  images.pop();
- assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:null,introKeys:['intro-info','message-intro']});
+ assert.deepEqual(readRoomOpening(doc),{atStart:false,backdrop:null,introKeys:['intro-info','message-intro'],backdropImage:null});
  introActions.push({textContent:'첫 장면 없이 시작',getClientRects:()=>[{}]});
  assert.equal(readRoomOpening(doc).atStart,false);
  rows.splice(-2);
  assert.equal(readRoomOpening(doc).atStart,true);
  log.querySelector=()=>({}); // A streaming response is present.
  assert.equal(readRoomOpening(doc).atStart,false);
+});
+
+test('the opening backdrop stays behind the scene and subsequent illustrations follow the original reading order',()=>{
+ const base='https://image.zeta-ai.io/plot-intro-image/';
+ const makeImage=(owner,src,insideChat=false)=>{
+  const img={getAttribute:name=>name==='src'?src:'',closest:()=>owner};
+  const button={...node('BUTTON'),querySelector:()=>img,closest:()=>insideChat?{}:null,
+   matches:selector=>selector==='button[aria-label="View image"]'};
+  return {img,button};
+ };
+ const background=fixtureMessage('message-backdrop',[]);
+ const backgroundKey=background.getAttribute;
+ background.getAttribute=name=>name==='data-index'?'0':backgroundKey(name);
+ const cover=makeImage(background,base+'ballroom.webp');
+ background.querySelectorAll=()=>[cover.button];
+ const dialogue=fixtureMessage('message-dialogue',['전하, 오늘은 일찍 왔습니다.']);
+ const standalone=fixtureMessage('message-image',[]);
+ const dance=makeImage(standalone,base+'dance.webp');
+ const untrusted=makeImage(standalone,'https://example.com/plot-intro-image/untrusted.webp');
+ standalone.querySelectorAll=()=>[dance.button,untrusted.button];
+ const narration=fixtureMessage('message-narration',['앞','뒤']);
+ const [chat]=narration.querySelectorAll();
+ chat.parentElement.querySelector=()=>null;
+ const inline=makeImage(narration,base+'detail.webp',true);
+ chat.childNodes=[node('P',text('귀족들의 탄성이 흘렀다.'),inline.button,text('시선이 두 사람에게 쏠렸다.'))];
+ narration.querySelectorAll=()=>[chat,inline.button];
+ const messages=[background,dialogue,standalone,narration];
+ const rows=[...messages,{getAttribute:()=> 'player-character-divider'}];
+ const log={scrollTop:0,querySelector:()=>null,querySelectorAll:selector=>{
+  if(selector==='[data-index][data-key]')return rows;
+  if(selector.includes('intro-info'))return [];
+  if(selector.startsWith('button'))return [cover.img,dance.img,untrusted.img,inline.img];
+  return messages;
+ }};
+ const doc={querySelector:()=>log},opening=readRoomOpening(doc);
+ assert.equal(opening.backdrop,base+'ballroom.webp');
+ const story=readStory(doc,opening);
+ assert.deepEqual(story.map(beat=>beat.imageUrl||beat.text),[
+  '전하, 오늘은 일찍 왔습니다.',base+'dance.webp','귀족들의 탄성이 흘렀다.',base+'detail.webp','시선이 두 사람에게 쏠렸다.'
+ ]);
+ assert.equal(story[1].id,'message-image:image:0');
+ assert.equal(story[1].intro,true);
+ assert.equal(story[1].imageAlt,'대화 속 삽화');
+ rows.splice(0,rows.length,standalone,rows.at(-1));
+ messages.splice(0,messages.length,standalone);
+ const scrolled=readRoomOpening(doc);
+ assert.equal(scrolled.backdrop,null,'a partial opening must not replace the backdrop');
+ assert.equal(readStory(doc,scrolled)[0].imageUrl,base+'dance.webp');
+ rows.reverse();
+ assert.equal(readRoomOpening(doc).backdrop,null,'a later image must never replace the backdrop');
 });
 test('a scripted player line before the divider does not skip the first scene or count as a sent reply',()=>{
  const intro=fixtureMessage('message-intro-0',['오늘도 평화로운 아침..이었다']);

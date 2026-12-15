@@ -36,6 +36,58 @@ test('a late portrait from another character or room must not replace the curren
  assert.deepEqual(frames.at(-1),['narration',null]);
 });
 
+test('a story illustration replaces the reading portrait only while its page is open',async()=>{
+ const frames=[];
+ let resolve;
+ const illustration={imageUrl:'https://image.zeta-ai.io/plot-intro-image/dance.webp',imageAlt:'연회장의 두 인물'};
+ const portrait=new ReadingPortrait({
+  load:async()=>raven,
+  loadIllustration:url=>{
+   assert.equal(url,illustration.imageUrl);
+   return new Promise(done=>{resolve=done;});
+  },
+  show:(...frame)=>frames.push(frame)
+ });
+ await portrait.select({room:'one',character:raven});
+ const late=portrait.select({room:'one',illustration,pageId:'art'});
+ assert.deepEqual(frames.at(-1),['illustration',null,null,'loading']);
+ await portrait.select({room:'one',character:raven});
+ resolve({});await late;
+ assert.deepEqual(frames.at(-1),['background',raven,raven]);
+ const revisited=portrait.select({room:'one',illustration,pageId:'art'});
+ const image={};
+ resolve(image);await revisited;
+ assert.deepEqual(frames.at(-1),['illustration',null,image]);
+ assert.equal(image.alt,'연회장의 두 인물');
+});
+
+test('an illustration reports failed loading only on its own page and can load when revisited',async()=>{
+ const frames=[];
+ const requests=[];
+ const portrait=new ReadingPortrait({
+  load:async()=>raven,
+  loadIllustration:()=>new Promise((resolve,reject)=>requests.push({resolve,reject})),
+  show:(...frame)=>frames.push(frame)
+ });
+ const page={room:'one',pageId:'art',illustration:{imageUrl:'image',imageAlt:'연회장'}};
+ const first=portrait.select(page);
+ requests[0].reject(new Error('image unavailable'));
+ await first;
+ assert.deepEqual(frames.at(-1),['illustration',null,null,'error']);
+ await portrait.select(page);
+ assert.equal(requests.length,1);
+ await portrait.select({room:'one',character:raven});
+ const late=portrait.select(page);
+ await portrait.select({room:'two',character:kailus});
+ requests[1].reject(new Error('late error'));
+ await late;
+ assert.deepEqual(frames.at(-1),['background',kailus,raven]);
+ const current=portrait.select(page);
+ const image={};requests[2].resolve(image);
+ await current;
+ assert.deepEqual(frames.at(-1),['illustration',null,image]);
+});
+
 test('successive pages for the same character share a load, and action mode clears the reading portrait',async()=>{
  const frames=[];let loads=0,finish;
  const portrait=new ReadingPortrait({
