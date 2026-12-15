@@ -417,6 +417,7 @@ $('#apply-expressions').addEventListener('click',()=>{
  void appearance.apply({kind:'files',base:$('#expression-base').files[0],joy:$('#expression-joy').files[0]||null});
 });
 const fullscreenButton=$('#scene-fullscreen'),displayNote=$('[data-scene-display-note]');
+const sceneTransferBusy=()=>preparing||submitting||uncertain!==null||uncertainChoiceTurn!==null;
 function sceneSnapshot(){
  return {
   position:novel.timeline.position,
@@ -431,7 +432,7 @@ function showDisplayNote(text=''){
 fullscreenButton.hidden=isOverlay||isFixture;
 fullscreenButton.addEventListener('click',async()=>{
  if(!binding||connectionPaused){showDisplayNote('제타 대화방을 먼저 연결해 주세요.');return;}
- if(preparing||submitting||uncertain!==null||uncertainChoiceTurn!==null){
+ if(sceneTransferBusy()){
   showDisplayNote('답장 처리가 끝난 뒤 전체 화면을 열어 주세요.');return;
  }
  fullscreenButton.disabled=true;
@@ -440,7 +441,11 @@ fullscreenButton.addEventListener('click',async()=>{
   if(syncing)await syncing;
   const selected=binding;
   if(!selected||connectionPaused){showDisplayNote('현재 제타 대화방을 다시 확인해 주세요.');return;}
-  await link.bound(selected,{type:'open-scene',url:selected.url,state:sceneSnapshot()});
+  await link.openScene(selected,()=>{
+   if(identity(binding)!==identity(selected)||connectionPaused)throw new Error('현재 제타 대화방을 다시 확인해 주세요.');
+   if(sceneTransferBusy())throw new Error('답장 처리가 끝난 뒤 전체 화면을 열어 주세요.');
+   return sceneSnapshot();
+  });
   awaitingSceneReturn=identity(selected);
   if(api.sidePanel?.close){
    try{
@@ -464,7 +469,7 @@ if(sceneHandoff){
   try{
    if(syncing)await syncing;
    if(!transferredBinding){showDisplayNote('제타 대화방에 연결되면 다시 돌아가기를 눌러 주세요.');return;}
-   if(preparing||submitting||uncertain!==null||uncertainChoiceTurn!==null){
+   if(sceneTransferBusy()){
     showDisplayNote('답장 처리가 끝난 뒤 제타로 돌아가 주세요.');return;
    }
    await link.request(transferredBinding.tabId,{

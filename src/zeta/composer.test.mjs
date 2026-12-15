@@ -405,6 +405,86 @@ test('in-page launch resolves the room from its content script when tabs omits U
  await assert.rejects(missing.active(),/제타 대화방 탭을 선택/);
 });
 
+test('fullscreen repairs a missing top-frame listener and hands off edits made during reconnection',async()=>{
+ const tab={id:15,url:'https://zeta-ai.io/ko/rooms/first'};
+ const files=['src/scene/overlay.js','src/app/content.js'];
+ const calls=[];
+ let attached=false;
+ let draft='연결 전 초안';
+ const link=new ZetaLink({
+  tabs:{query:async()=>[tab],async sendMessage(id,message,options){
+   calls.push(message.type);
+   assert.equal(id,tab.id);
+   if(message.type==='context'){
+    assert.equal(options,undefined);
+    return {ok:true,context:{key:'frame:first'}};
+   }
+   assert.deepEqual(options,{frameId:0});
+   if(!attached)throw new Error('Could not establish connection. Receiving end does not exist.');
+   if(message.type==='room-location')return {ok:true,context:{url:tab.url}};
+   assert.equal(message.key,'frame:first');
+   return {ok:true,context:message.state||null};
+  }},
+  runtime:{getManifest:()=>({content_scripts:[{js:files}]})},
+  scripting:{async executeScript(options){
+   calls.push('inject');
+   assert.deepEqual(options,{target:{tabId:tab.id,frameIds:[0]},files});
+   draft='연결을 기다리며 고친 초안';
+   attached=true;
+  }}
+ });
+ const binding=await link.context();
+ const state=()=>({position:{sourceId:'message:0:0',offset:0},draft:{text:draft,base:''}});
+ assert.deepEqual(await link.openScene(binding,state),state());
+ assert.equal(draft,'연결을 기다리며 고친 초안');
+ await link.bound(binding,{type:'scene-handoff'});
+ assert.deepEqual(calls,['context','room-location','inject','room-location','context','open-scene','scene-handoff']);
+});
+
+test('fullscreen recovery does not open a scene after the selected room changes',async()=>{
+ const first={id:15,url:'https://zeta-ai.io/ko/rooms/first'};
+ let active=first,opens=0;
+ const link=new ZetaLink({
+  tabs:{query:async()=>[active],async sendMessage(){opens++;return undefined;}},
+  runtime:{getManifest:()=>({content_scripts:[{js:['src/app/content.js']}]})},
+  scripting:{async executeScript(){active={...active,url:'https://zeta-ai.io/ko/rooms/second'};}}
+ });
+ await assert.rejects(link.openScene({tabId:first.id,url:first.url,context:{key:'frame:first'}},()=>({})),{code:'room_changed'});
+ assert.equal(opens,1);
+});
+
+test('fullscreen rejects a replaced chat frame even when the tab and room URL did not change',async()=>{
+ const tab={id:15,url:'https://zeta-ai.io/ko/rooms/first'};
+ const requests=[];
+ const link=new ZetaLink({tabs:{query:async()=>[tab],async sendMessage(_,message){
+  requests.push(message.type);
+  if(message.type==='room-location')return {ok:true,context:{url:tab.url}};
+  return {ok:true,context:{key:'frame:replacement'}};
+ }}});
+ const binding={tabId:tab.id,url:tab.url,context:{key:'frame:original'}};
+ await assert.rejects(link.openScene(binding,()=>assert.fail('a replaced room cannot transfer state')),{code:'room_changed'});
+ assert.deepEqual(requests,['room-location','context']);
+});
+
+test('fullscreen does not repeat a mount request when its acknowledgement is lost',async()=>{
+ const tab={id:15,url:'https://zeta-ai.io/ko/rooms/first'};
+ let mounts=0,injections=0;
+ const link=new ZetaLink({
+  tabs:{query:async()=>[tab],async sendMessage(_,message){
+   if(message.type==='room-location')return {ok:true,context:{url:tab.url}};
+   if(message.type==='context')return {ok:true,context:{key:'frame:first'}};
+   mounts++;
+   throw new Error('The message port closed before a response was received.');
+  }},
+  runtime:{getManifest:()=>({content_scripts:[{js:['src/app/content.js']}]})},
+  scripting:{async executeScript(){injections++;}}
+ });
+ const binding={tabId:tab.id,url:tab.url,context:{key:'frame:first'}};
+ await assert.rejects(link.openScene(binding,()=>({})),{code:'no_connection'});
+ assert.equal(mounts,1);
+ assert.equal(injections,0);
+});
+
 test('manual reconnection discards work when the room changes in the same tab',async()=>{
  const first={id:12,url:'https://zeta-ai.io/ko/rooms/first'};
  const second={id:12,url:'https://zeta-ai.io/ko/rooms/second'};
