@@ -231,8 +231,8 @@ async function syncRoom(reconnect){
    }
   }
   const room=identity(next),changed=room!==identity(binding);
-  if(!changed&&draftRevisionAtStart!==draftWriteRevision)return;
-  pauseConnection(false);
+  const staleDraftRead=!changed&&draftRevisionAtStart!==draftWriteRevision;
+  if(!staleDraftRead)pauseConnection(false);
   if(isFixture&&!next.context.avatars.length)next.context.avatars=[{name:next.context.story.find(b=>b.kind==='speech')?.speaker||'유찬',url:'local-demo'}];
   const avatars=next.context.avatars,select=$('#character');
   if(changed){
@@ -244,8 +244,8 @@ async function syncRoom(reconnect){
    if(avatars.length||isFixture)void restoreAppearance();
    else $('#portrait-status').textContent='채팅에서 사진을 찾지 못했어요. 위에서 캐릭터 사진을 직접 골라 주세요.';
    say('보내기 전에 답장을 확인해 주세요.');
-  }else binding=next;
-  void roomBackdrop.select(new URL(next.url).pathname+'|'+next.context.key,next.context.backdrop);
+  }else if(!staleDraftRead)binding=next;
+  if(!staleDraftRead)void roomBackdrop.select(new URL(next.url).pathname+'|'+next.context.key,next.context.backdrop);
   if(!changed){
    const previous=select.selectedOptions[0];
    const optionsChanged=avatars.length!==select.options.length||avatars.some((avatar,index)=>{
@@ -260,6 +260,8 @@ async function syncRoom(reconnect){
    const selected=select.selectedOptions[0];
    if(selected?.value!==previous?.value||selected?.textContent!==previous?.textContent)void restoreAppearance();
   }
+  // An avatar update can supersede the preparation without restoring the old draft.
+  if(staleDraftRead)return;
   readingRevision=JSON.stringify((next.context.story||[]).map(b=>[b.id,b.kind,b.actor,b.speaker,b.text]));
   latestReplyId=[...(next.context.story||[])].reverse().find(b=>b.kind!=='user')?.messageId||'';
   if(novel.sync(next.context,changed,{mode:sceneModes.mode}))pendingId=null;

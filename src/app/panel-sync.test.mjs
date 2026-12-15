@@ -355,6 +355,44 @@ test('an earlier poll cannot restore a cleared draft while preparation is still 
  assert.equal(novel.dirty,true);
 });
 
+test('a same-room avatar refresh can supersede an older preparation without overwriting its draft',async()=>{
+ const f=makePanel(),novel=f.env.novel;
+ f.context.draft='';
+ f.context.preferredAvatar=firstAvatar.url;
+ await f.env.sync();
+ novel.input.value='장면에서 쓴 답장';
+ novel.markDraftEdited();
+
+ const {tabs}=f.env.link.api,{query,sendMessage}=tabs;
+ let signalRead,releaseRead,signalStage,finishStage;
+ const readStarted=new Promise(resolve=>{signalRead=resolve;});
+ const readHeld=new Promise(resolve=>{releaseRead=resolve;});
+ const stageWritten=new Promise(resolve=>{signalStage=resolve;});
+ tabs.query=async()=>{tabs.query=query;signalRead();await readHeld;return query();};
+ tabs.sendMessage=(id,message)=>{
+  if(message.type!=='stage')return sendMessage(id,message);
+  f.context.draft=message.text;
+  return new Promise(resolve=>{finishStage=resolve;signalStage();});
+ };
+
+ const poll=f.env.sync();
+ await readStarted;
+ const pending=f.env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'});
+ await stageWritten;
+ f.context.avatars=[lastAvatar];
+ f.context.preferredAvatar=lastAvatar.url;
+ releaseRead();
+ await poll;
+ const selectedAfterPoll=f.select.value;
+ finishStage({ok:true,context:{...f.context}});
+
+ assert.equal(await pending,false);
+ assert.equal(selectedAfterPoll,lastAvatar.url);
+ assert.equal(f.env.pendingId,null);
+ assert.equal(novel.chip.hidden,true);
+ assert.equal(novel.text,'장면에서 쓴 답장');
+});
+
 for (const outcome of ['switch during injection', 'late failure', 'late success']) {
  test(`manual connection preserves the original room draft on ${outcome}`, async () => {
   const f = makePanel();
