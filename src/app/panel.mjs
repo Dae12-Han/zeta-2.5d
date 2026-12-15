@@ -55,7 +55,9 @@ const roomBackdrop=new RoomBackdrop({
  }
 });
 const readingView=new ReadingPortraitView($('#reading-portrait'),$('[data-reading-target]'),$('#novel'));
-const readingPortrait=new ReadingPortrait({load:loadReadingPortrait,show:(...args)=>readingView.show(...args)});
+const readingPortrait=new ReadingPortrait({
+ load:loadReadingPortrait,loadIllustration:loadSafeImage,show:(...args)=>readingView.show(...args)
+});
 const appearance=new AppearanceSession({store:appearanceStore,present:presentAppearance,report:message=>{$('#appearance-status').textContent=message;}});
 mountAppearanceBackup({store:appearanceStore,refresh:()=>restoreAppearance()});
 const feedback=$('[data-story-reaction]');
@@ -94,6 +96,10 @@ function updateReadingPortrait(beat,mode=sceneModes?.mode){
  if(!novel.active||mode!=='reading'){
   void readingPortrait.select({mode:'target'});
   return true;
+ }
+ if(beat?.kind==='illustration'){
+  void readingPortrait.select({room:identity(binding),illustration:beat,pageId:beat.id});
+  return false;
  }
  const character=readingCharacter(beat,binding?.context.avatars||[]);
  if(character&&appearanceKey(character)===appearance.key){

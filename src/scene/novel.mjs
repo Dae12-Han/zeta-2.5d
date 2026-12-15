@@ -366,7 +366,7 @@ export class NovelView {
  }
  updateCue(){
   this.cue.textContent=!this.reveal.complete?'클릭하면 바로 읽기':this.hasNext?'클릭하여 계속 ▷':this.nextIsReply?'이제, 내 차례':'';
-  this.next.setAttribute('aria-label',this.nextIsReply&&this.reveal.complete?'내 차례로':'다음 대사');
+  this.next.setAttribute('aria-label',this.nextIsReply&&this.reveal.complete?'내 차례로':this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
  }
  renderLine(text){
   const sent=this.sentReply;
@@ -398,7 +398,7 @@ export class NovelView {
   this.replyBack.hidden=!waiting;
   this.openingActions.hidden=!this.atStart||waiting;
   this.sceneActions.hidden=this.atStart;
-  this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='narration'?'':b.kind==='user'?b.speaker||'나':b.speaker):this.atStart||waiting?'첫 장면':'연결을 기다리는 중';
+  this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='user'?b.speaker||'나':b.kind==='speech'?b.speaker||'':''):this.atStart||waiting?'첫 장면':'연결을 기다리는 중';
   this.root.querySelector('[data-progress]').textContent=sent?'':t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';
   this.root.querySelector('[data-prev]').disabled=waiting||t.index===0;
   this.next.disabled=waiting||!this.hasNext&&!this.nextIsReply;
@@ -406,7 +406,7 @@ export class NovelView {
   this.line.setAttribute('aria-disabled',String(waiting));
   this.composeButton.hidden=this.nextIsReply;
   this.composeButton.disabled=this.input.disabled||Boolean(this.waiting);
-  const text=(sent?.displayText??b?.text)||(this.atStart||waiting?'':'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.');
+  const text=sent?.displayText??b?.text??(this.atStart||waiting?'':'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.');
   this.line.hidden=!text;
   this.line.dataset.action=String(b?.kind==='narration'||b?.isAction===true);
   this.line.setAttribute('aria-label',text);

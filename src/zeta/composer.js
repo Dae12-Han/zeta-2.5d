@@ -178,7 +178,8 @@
    if(this.sending||this.choiceAttempt?.key===key&&this.choiceAttempt.turnId===turnId){
     fail('busy','이미 선택지를 전송했어요. 제타 대화창을 확인해 주세요.');
    }
-   const dock=this.doc.querySelector(CHAT_DOCK),story=globalThis.ZetaStory?.readStory(this.doc)||[];
+   const dock=this.doc.querySelector(CHAT_DOCK),opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc);
+   const story=globalThis.ZetaStory?.readStory(this.doc,opening)||[];
    const choices=dock&&this.directInput(dock)&&!this.composer()?globalThis.ZetaStory?.choiceEntries(dock):[];
    const choice=Number.isInteger(index)&&index>=0?choices?.[index]:null;
    const last=story.at(-1);
