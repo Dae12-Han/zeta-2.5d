@@ -71,6 +71,7 @@ export class NovelView {
   });
   this.root.querySelector('[data-prev]').addEventListener('click',()=>this.step(-1));
   this.next.addEventListener('click',()=>this.advance());
+  this.cue.addEventListener('click',()=>this.advance());
   this.replyBack.addEventListener('click',()=>{
    if(!this.waitingOnScene)return;
    this.resetReply();this.render();
@@ -365,7 +366,16 @@ export class NovelView {
   else if(this.hasNext)this.step(1);
  }
  updateCue(){
-  this.cue.textContent=!this.reveal.complete?'클릭하면 바로 읽기':this.hasNext?'클릭하여 계속 ▷':this.nextIsReply?'이제, 내 차례':'';
+  const label=!this.reveal.complete?'클릭하면 바로 읽기':this.hasNext?'클릭하여 계속 ▷':this.nextIsReply?'이제, 내 차례':'';
+  const cueHadFocus=document.activeElement===this.cue;
+  this.cue.textContent=label;
+  this.cue.hidden=!label;
+  if(!label&&cueHadFocus){
+   const openingControl=!this.openingActions.hidden&&
+    [this.openingStart,this.openingWrite].find(button=>!button.disabled);
+   const readingControl=!this.line.hidden&&this.line.tabIndex>=0?this.line:this.root.querySelector('[data-prev]:enabled');
+   (openingControl||readingControl)?.focus();
+  }
   this.next.setAttribute('aria-label',this.nextIsReply&&this.reveal.complete?'내 차례로':this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
  }
  renderLine(text){

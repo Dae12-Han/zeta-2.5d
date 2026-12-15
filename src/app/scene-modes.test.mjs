@@ -27,6 +27,7 @@ function harness(t,prepare=async()=>true,onChoice=()=>{},onStart=()=>{}){
  const root=get('#novel');root.querySelector=get;root.querySelectorAll=selector=>selector==='[data-eye-step]'?[get('step1'),get('step2'),get('step3')]:[get('[data-eye-away]'),get('[data-eye-return]')];
  get('[data-eye-sheet]').querySelectorAll=root.querySelectorAll;
  const doc=Object.assign(new EventTarget(),{querySelector:get,createElement:tagName=>Object.assign(new Element(),{tagName}),body:{dataset:{},classList:{contains:()=>true}}});
+ Object.defineProperty(doc,'activeElement',{get:()=>doc.focused});
  Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280,matchMedia:()=>({matches:true})});
  t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
  let mounted,touchCancelled=0,expressionCancelled=0;
@@ -71,6 +72,21 @@ test('opening a new room offers direct entry and only moves on when the first re
  assert.equal(f.novel.timeline.current.id,'first');
  assert.equal(f.get('[data-reply-status]').textContent,'');
  assert.equal(f.get('[data-scene-actions]').hidden,false);
+});
+
+test('continuing from an illustration moves focus when the cue disappears',t=>{
+ const f=harness(t);
+ const story=[
+  {id:'illustration',messageId:'intro',kind:'illustration',text:''},
+  {id:'last',messageId:'intro',kind:'speech',text:'마지막 도입 대사'}
+ ];
+ f.novel.sync({story,atStart:true,draft:'',editable:true},true);
+ f.novel.setOpeningControls({canStart:true,editable:true,blocked:false});
+ f.get('[data-read-cue]').focus();
+ f.emit('[data-read-cue]');
+ assert.equal(f.novel.timeline.current.id,'last');
+ assert.equal(f.get('[data-read-cue]').hidden,true);
+ assert.equal(f.doc.activeElement,f.get('[data-opening-start]'));
 });
 
 test('a late opening starts at page one once per room and then preserves the reading position',t=>{
