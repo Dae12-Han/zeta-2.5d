@@ -100,10 +100,19 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode #novel{position:fixed;left:var(--gutter);right:var(--gutter);bottom:42px;z-index:3;max-width:1100px;margin:0 auto;animation:scene-rise .55s ease-out}
 .novel-mode .dialogue{position:relative;background:linear-gradient(110deg,#292532ee,#252230da);border:1px solid #e3c59a55;border-radius:3px 3px 18px 3px;box-shadow:0 18px 70px #08091260;backdrop-filter:blur(20px);padding:24px 38px 13px;box-sizing:border-box}
 .novel-mode:not([data-composing=true]) .dialogue{
- block-size:var(--reading-dialogue-height);display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+ min-block-size:var(--reading-dialogue-height);
+ display:grid;
+ grid-template-rows:auto minmax(min-content,1fr) auto auto;
 }
 .novel-mode .dialogue-top{grid-row:1}
-.novel-mode .dialogue-copy{grid-row:2;position:relative;min-block-size:0;margin-block:8px}
+.novel-mode .dialogue-copy{
+ grid-row:2;
+ position:relative;
+ min-block-size:3.5rem;
+ margin-block:8px;
+ /* The current page length shouldn't determine the grid's minimum size. */
+ contain:size;
+}
 .novel-mode [data-line]{block-size:100%;margin:0;overflow:auto;overscroll-behavior:contain;cursor:pointer}
 .novel-mode .dialogue-line-measure{position:absolute;inset:0 0 auto;margin:0;visibility:hidden;pointer-events:none}
 .novel-mode [data-action-chip]{grid-row:3}

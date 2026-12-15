@@ -135,6 +135,8 @@
   const images=openingBoundaryMissing?backdropRows.flatMap(row=>[...row.querySelectorAll('img')]):
    log.querySelectorAll(IMAGE_BUTTON+' img');
   for(const img of images){
+   // With no opening boundary, a chat bubble or illustration button belongs to the story.
+   if(openingBoundaryMissing&&img.closest('.chat, '+IMAGE_BUTTON))continue;
    const row=img.closest?.(VIRTUAL_ROW);
    if(row&&!backdropRows.includes(row))continue;
    const url=illustrationURL(img);

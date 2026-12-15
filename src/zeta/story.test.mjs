@@ -66,7 +66,10 @@ test('a reopened active room can recover its visible opening backdrop without th
  const base='https://image.zeta-ai.io/plot-intro-image/';
  const makeRow=(key,index,src)=>{
   const row={getAttribute:name=>name==='data-key'?key:index,querySelectorAll:()=>images};
-  const images=src?[{getAttribute:name=>name==='src'?src:null,closest:()=>row}]:[];
+  const images=src?[{
+   getAttribute:name=>name==='src'?src:null,
+   closest:selector=>selector==='[data-index][data-key]'?row:null
+  }]:[];
   return row;
  };
  const header=makeRow('intro-info','0');
@@ -89,6 +92,55 @@ test('a reopened active room can recover its visible opening backdrop without th
  assert.equal(readRoomOpening(doc).backdrop,base+'ballroom.webp');
  rows.shift();
  assert.equal(readRoomOpening(doc).backdrop,null,'a virtualized reply on its own is not an opener');
+});
+
+test('a first reply keeps its illustration when an active room has no opening backdrop',()=>{
+ const imageUrl='https://image.zeta-ai.io/plot-intro-image/reply.webp';
+ const guide={getAttribute:name=>name==='data-index'?'0':'first-guide',querySelectorAll:()=>[]};
+ const reply=fixtureMessage('message-first-reply',['첫 답변']);
+ const getReplyAttribute=reply.getAttribute;
+ reply.getAttribute=name=>name==='data-index'?'1':getReplyAttribute(name);
+
+ const [chat]=reply.querySelectorAll();
+ chat.parentElement.querySelector=()=>null;
+ const image={
+  getAttribute:name=>name==='src'?imageUrl:null,
+  closest:selector=>selector==='[data-index][data-key]'?reply:button
+ };
+ const button={
+  ...node('BUTTON'),
+  closest:()=>null,
+  querySelector:()=>image,
+  matches:selector=>selector==='button[aria-label="View image"]'
+ };
+ const after=fixtureMessage('message-second-reply',['다음 답변']);
+ after.querySelectorAll()[0].parentElement.querySelector=()=>null;
+ const messages=[reply,after];
+ const log={
+  scrollTop:0,
+  querySelector:()=>null,
+  querySelectorAll:selector=>{
+   if(selector==='[data-index][data-key]')return [guide,...messages];
+   if(selector.includes('intro-info'))return [];
+   return messages;
+  }
+ };
+ const doc={querySelector:()=>log};
+
+ const assertReadingOrder=()=>{
+  const opening=readRoomOpening(doc);
+  assert.equal(opening.backdrop,null);
+  assert.deepEqual(readStory(doc,opening).map(beat=>beat.imageUrl||beat.text),[
+   '첫 답변',imageUrl,'다음 답변'
+  ]);
+ };
+
+ reply.querySelectorAll=selector=>selector==='img'?[image]:[chat,button];
+ assertReadingOrder();
+
+ chat.childNodes=[node('P',text('첫 답변'),button)];
+ button.closest=()=>chat;
+ assertReadingOrder();
 });
 
 test('the opening backdrop stays behind the scene and subsequent illustrations follow the original reading order',()=>{
