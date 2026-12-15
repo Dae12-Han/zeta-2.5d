@@ -67,7 +67,7 @@ test('eye view displays the published classification without recomputing policy'
  const previous=globalThis.document;globalThis.document={body:{dataset:{}}};t.after(()=>{globalThis.document=previous;});
  const element=()=>({dataset:{},setAttribute(name,value){this[name]=value;}});
  const view=Object.assign(Object.create(EyeContactView.prototype),{surface:element(),sheet:{...element(),querySelectorAll:()=>[]},launch:element(),confirm:element(),cancel:element(),note:element(),root:element(),showLook:()=>{}});
- for(const [position,label]of [['away','시선을 피한 상태'],['center','다시 정면'],['turning','시선을 돌리는 중']]){
+ for(const [position,label]of [['away','시선을 피한 상태'],['center','마주 본 상태'],['turning','시선을 돌리는 중']]){
   view.render({phase:'preview',available:true,offset:0,position,action:'',avoided:false,returned:false});
   assert.equal(view.surface['aria-valuetext'],label);
  }

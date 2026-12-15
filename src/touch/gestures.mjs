@@ -11,6 +11,8 @@ export class GestureDemo{
   this.palm=root.querySelector('[data-palm]');
   this.springs={pullX:new Spring(260,30),pullY:new Spring(260,30),lift:new Spring(170,22),turn:new Spring(170,22),gazeX:new Spring(180,24),gazeY:new Spring(180,24),roll:new Spring(210,23),shiftX:new Spring(190,23),recoil:new Spring(220,17),blush:new Spring(35,12)};
   this.springs.shiftY=new Spring(110,22);
+  this.sceneGaze=null;
+  this.reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const buttons=root.querySelector('.gr-modes');buttons.replaceChildren();
   for(const [id,config] of Object.entries(modes)){const button=document.createElement('button');button.type='button';button.dataset.gestureMode=id;button.textContent=config.label;button.addEventListener('click',()=>this.setMode(id));buttons.append(button);}
   root.querySelector('[data-gesture-replay]').addEventListener('click',()=>this.replay());root.querySelector('[data-gesture-action]').addEventListener('click',()=>{if(this.ready)this.prepareAction();});
@@ -68,8 +70,21 @@ export class GestureDemo{
   if(this.mode==='cheek'){this.springs.pullX.target=target.x;this.springs.pullY.target=target.y;}else{this.springs.lift.target=target.lift;this.springs.turn.target=target.x;}
   this.status.textContent=this.mode==='cheek'?'볼의 작은 부분만 손길을 따라와요.':'턱을 받친 손을 따라 얼굴이 살짝 들려요.';this.wake();
  }
- follow(p){const target=gazeTarget(p);this.springs.gazeX.target=target.x;this.springs.gazeY.target=target.y;this.showContact(p);this.wake();}
- leaveGaze(){this.springs.gazeX.target=this.springs.gazeY.target=0;this.contact.hidden=true;this.wake();}
+ follow(p){if(this.sceneGaze!==null)return;const target=gazeTarget(p);this.springs.gazeX.target=target.x;this.springs.gazeY.target=target.y;this.showContact(p);this.wake();}
+ leaveGaze(){if(this.sceneGaze!==null)return;this.springs.gazeX.target=this.springs.gazeY.target=0;this.contact.hidden=true;this.wake();}
+ setSceneGaze(offset){
+  if(this.sceneGaze===offset)return;
+  this.sceneGaze=offset;
+  if(offset===null){
+   this.springs.gazeX.clear();this.springs.gazeY.clear();
+  }else{
+   this.springs.gazeX.target=offset;this.springs.gazeY.target=Math.abs(offset)*.7;
+   if(this.reduceMotion.matches)for(const spring of [this.springs.gazeX,this.springs.gazeY]){
+    spring.value=spring.target;spring.velocity=0;
+   }
+  }
+  this.wake();
+ }
  pulse(element,point){element.style.left=`${point.x*100}%`;element.style.top=`${point.y*100}%`;element.classList.remove('is-active');void element.offsetWidth;element.classList.add('is-active');}
  react(mode,drag,now){
   if(mode==='kiss'){const side=drag.hit.index===0?-1:1;this.springs.blush.target=1;this.springs.roll.target=side*.025;this.springs.shiftX.target=side*.006;this.effectEnd=now+1250;this.pulse(this.hearts,drag.hit.center);this.status.textContent='고개가 살짝 기울고 볼에 홍조가 번져요.';return true;}
@@ -97,7 +112,10 @@ export class GestureDemo{
  cancel(){
   this.preview=null;this.effectEnd=0;this.charge=this.energy=0;this.lean=null;this.leanStage='idle';const pointer=this.pointer,capture=this.capture;this.pointer=null;this.capture=null;this.drag=null;this.contact.hidden=true;this.palm.hidden=true;
   if(pointer!==null&&capture?.hasPointerCapture(pointer))capture.releasePointerCapture(pointer);
-  for(const spring of Object.values(this.springs))spring.clear();if(this.raf)cancelAnimationFrame(this.raf);this.raf=0;if(this.impact)this.impact.classList.remove('is-active');if(this.hearts)this.hearts.classList.remove('is-active');if(this.ready)this.wake();
+  for(const [key,spring]of Object.entries(this.springs)){
+   if(this.sceneGaze===null||key!=='gazeX'&&key!=='gazeY')spring.clear();
+  }
+  if(this.raf)cancelAnimationFrame(this.raf);this.raf=0;if(this.impact)this.impact.classList.remove('is-active');if(this.hearts)this.hearts.classList.remove('is-active');if(this.ready)this.wake();
  }
  replay(){
   if(!this.ready)return;const g=this.geometry,map={lean:leanSpots(g)[0],tickle:g.tickle,flick:g.forehead,kiss:g.cheeks[0],boop:g.nose,cheek:g.cheeks[0],chin:g.chin,gaze:{x:.3,y:.35}},start=map[this.mode];this.begin({...start});this.preview={start:performance.now(),point:{...start}};this.wake();

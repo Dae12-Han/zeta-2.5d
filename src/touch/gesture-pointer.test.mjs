@@ -57,7 +57,7 @@ function wiredContact(t){
  }
  class Spring{constructor(){this.target=0;}clear(){this.target=0;}}
  const document=Object.assign(new EventTarget(),{createElement:()=>new Element()});
- globalThis.document=document;globalThis.window=Object.assign(new EventTarget(),{ZetaReaction:{Spring}});
+ globalThis.document=document;globalThis.window=Object.assign(new EventTarget(),{ZetaReaction:{Spring},matchMedia:()=>({matches:false})});
  t.after(()=>{globalThis.window=oldWindow;globalThis.document=oldDocument;});
  const elements=new Map(),hotspots=[new Element(),new Element()];
  const root={dataset:{},querySelector(selector){if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);},querySelectorAll(selector){return selector==='[data-hotspot]'?hotspots:elements.get('.gr-modes')?.children||[];}};
@@ -72,6 +72,23 @@ function wiredContact(t){
  return {gesture,actions,logs,emit};
 }
 
+test('scene gaze keeps its iris target through touch cancellation and clears on exit',t=>{
+ const {gesture,actions}=wiredContact(t);
+ gesture.setSceneGaze(1);
+ gesture.leaveGaze();
+ gesture.cancel();
+ assert.equal(gesture.springs.gazeX.target,1);
+ assert.equal(gesture.springs.gazeY.target,.7);
+ gesture.setSceneGaze(0);
+ assert.equal(gesture.springs.gazeX.target,0);
+ assert.equal(gesture.springs.gazeY.target,0);
+ gesture.setSceneGaze(-1);
+ assert.equal(gesture.springs.gazeX.target,-1);
+ gesture.setSceneGaze(null);
+ assert.equal(gesture.springs.gazeX.target,0);
+ assert.equal(gesture.springs.gazeY.target,0);
+ assert.deepEqual(actions,[]);
+});
 test('wired capture loss before pointerup completes the released drag exactly once',t=>{
  const f=wiredContact(t);f.emit('pointerdown');f.emit('lostpointercapture',{x:950});f.emit('pointerup',{x:950});
  assert.equal(f.actions.length,1);assert.equal(f.logs.at(-1).cancelled,false);assert.equal(f.logs.at(-1).committed,true);

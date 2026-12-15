@@ -16,6 +16,7 @@ class Element extends EventTarget{
  contains(child){return (this.children||[]).some(node=>node===child||node?.contains?.(child));}
  get firstElementChild(){return this.children?.[0]||null;}
  setAttribute(key,value){this.attrs[key]=value;}
+ hasAttribute(key){return Object.hasOwn(this.attrs,key);}
  focus(){document.focused=this;}
  getBoundingClientRect(){return {width:300,height:300};}
  setPointerCapture(id){this.capture=id;}hasPointerCapture(id){return this.capture===id;}
@@ -27,19 +28,20 @@ function harness(t,prepare=async()=>true,onChoice=()=>{},onStart=()=>{}){
  const elements=new Map(),get=selector=>{if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);};
  const root=get('#novel');root.querySelector=get;root.querySelectorAll=selector=>selector==='[data-eye-step]'?[get('step1'),get('step2'),get('step3')]:[get('[data-eye-away]'),get('[data-eye-return]')];
  get('[data-eye-sheet]').querySelectorAll=root.querySelectorAll;
+ get('[data-eye-away]').setAttribute('data-eye-away','');
  const doc=Object.assign(new EventTarget(),{querySelector:get,createElement:tagName=>Object.assign(new Element(),{tagName}),body:{dataset:{},classList:{contains:()=>true}}});
  Object.defineProperty(doc,'activeElement',{get:()=>doc.focused});
  Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280,matchMedia:()=>({matches:true})});
  t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
  let mounted,touchCancelled=0,expressionCancelled=0;
  const novel=new NovelView({onChange:()=>{},onChoice,onStart,onMode:mode=>mounted.session.enter(mode),onPrepared:()=>mounted.session.complete('touch')});
- const portrait={look:0,setLook(value){this.look=value;}};
- mounted=mountSceneModes({root,novel,portrait,prepare,gestures:{cancel(){touchCancelled++;}},expression:{cancel(){expressionCancelled++;}}});
+ const portrait={look:0,setLook(value){this.look=value;}},gaze=[];
+ mounted=mountSceneModes({root,novel,portrait,prepare,gestures:{cancel(){touchCancelled++;},setSceneGaze(offset){gaze.push(offset);}},expression:{cancel(){expressionCancelled++;}}});
  const source={id:'beat',messageId:'reply',kind:'narration',actor:'하루',text:'그는 당신과 눈을 맞췄다.'};
  const read=(change={})=>{const frame={roomKey:'room',target:'하루',beat:source,source,visibleText:source.text,revision:'v1',latestId:'reply',ready:true,active:true,...change};mounted.eyeContact.read(frame);};
  read();
  const emit=(selector,type='click',props={})=>{const event=new Event(type,{cancelable:true});Object.assign(event,props);get(selector).dispatchEvent(event);return event;};
- return {...mounted,novel,doc,get,emit,read,portrait,cancelled:()=>[touchCancelled,expressionCancelled]};
+ return {...mounted,novel,doc,get,emit,read,portrait,gaze,cancelled:()=>[touchCancelled,expressionCancelled]};
 }
 test('opening a new room offers direct entry and only moves on when the first response arrives',t=>{
  let starts=0;
@@ -390,6 +392,32 @@ test('entering the reply while native suggestions are loading still offers them 
  f.emit('[data-choices-back]');
  assert.equal(sheet.hidden,false);
  assert.equal(f.get('[data-reply-options]').firstElementChild.firstElementChild.textContent,current.text);
+});
+test('eye contact routes each visible step to the portrait and iris renderer before preparing a reply',async t=>{
+ const actions=[],f=harness(t,async value=>{actions.push(value);return true;});
+ f.emit('[data-eye-open]');
+ assert.equal(f.doc.body.dataset.eyePose,'center');
+ assert.equal(f.get('[data-eye-return]').disabled,true);
+ assert.equal(f.get('[data-eye-confirm]').disabled,true);
+ f.emit('[data-eye-away]');
+ assert.equal(f.doc.body.dataset.eyePose,'away');
+ assert.equal(f.portrait.look,1);
+ assert.equal(f.get('[data-eye-away]').disabled,true);
+ assert.equal(f.get('[data-eye-return]').disabled,false);
+ assert.equal(f.get('step2').attrs['aria-current'],'step');
+ f.emit('[data-eye-return]');
+ assert.equal(f.doc.body.dataset.eyePose,'returned');
+ assert.equal(f.portrait.look,0);
+ assert.equal(f.get('step3').attrs['aria-current'],'step');
+ assert.deepEqual(f.gaze.slice(-3),[0,1,0]);
+ assert.deepEqual(actions,[]);
+ f.emit('[data-eye-confirm]');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.gaze.at(-1),null);
+ assert.equal(f.doc.body.dataset.eyeActive,'false');
+ assert.equal(f.session.mode,'compose');
+ assert.equal(f.doc.focused,f.novel.input);
+ assert.deepEqual(actions,[{mode:'eye-contact',action:'*잠시 시선을 피했다가 다시 눈을 맞춘다.*'}]);
 });
 test('preparing eye contact rejects UI switches and touch input before cancelling or changing focus',async t=>{
  let resolve;const f=harness(t,()=>new Promise(done=>{resolve=done;}));
