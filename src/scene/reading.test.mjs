@@ -67,3 +67,21 @@ test('an unusually long sentence still wraps between words without losing the or
  assert.equal(pages.map(page=>page.text).join(''),text);
  assert.ok(pages.slice(0,-1).every(page=>page.text.endsWith(' ')&&Array.from(page.text).length<=84));
 });
+
+test('opening a wider scene resumes the same text offset after repagination',async()=>{
+ const {paginateBeats,Timeline}=await import('./reading.mjs');
+ const source={id:'scene',messageId:'m',kind:'speech',text:'같은 장면을 다른 폭에서도 이어 읽어요. '.repeat(24)};
+ const narrow=new Timeline();
+ narrow.update(paginateBeats([source],84));
+ narrow.step(3);
+ const position=narrow.position;
+ const wide=new Timeline();
+ wide.update(paginateBeats([source],170));
+ wide.resume(position);
+ assert.equal(wide.position.sourceId,position.sourceId);
+ assert.ok(wide.position.offset<=position.offset);
+ assert.ok(wide.position.offset+Array.from(wide.current.text).length>position.offset);
+ const current=wide.current.id;
+ wide.resume({sourceId:'other-room',offset:0});
+ assert.equal(wide.current.id,current);
+});

@@ -30,13 +30,17 @@ export class ReadingPortraitView{
  }
 }
 export class PortraitView{
- constructor(stage){
+ constructor(stage,{touchSheet=null}={}){
+  this.dialogue=document.querySelector('#novel');this.touchSheet=touchSheet;
   this.stage=stage;this.fallback=document.createElement('img');this.fallback.className='portrait-fallback';this.fallback.alt='터치할 얼굴을 찾지 못한 원본 이미지';stage.append(this.fallback);this.frame=document.createElement('div');this.frame.className='portrait-frame';stage.append(this.frame);
-  this.observer=new ResizeObserver(()=>this.layout());this.observer.observe(document.querySelector('#novel'));
+  this.observer=new ResizeObserver(()=>this.layout());this.observer.observe(this.dialogue);
+  if(touchSheet)this.observer.observe(touchSheet);
   window.addEventListener('resize',()=>this.layout());
  }
  set(metrics,preview,name){
   this.metrics=metrics;document.body.style.setProperty('--portrait-backdrop',`url("${preview}")`);
+  const touchCharacter=this.touchSheet?.querySelector('[data-touch-character]');
+  if(touchCharacter)touchCharacter.textContent=name;
   document.querySelector('[data-touch-target]').textContent=metrics.prepared?`대화 상대 · ${name} · 준비한 외형`:`대화 상대 · ${name}`;this.layout();
  }
  setLook(offset){
@@ -46,7 +50,8 @@ export class PortraitView{
  }
  layout(){
   if(!this.metrics)return;
-  const dialogue=document.querySelector('#novel').getBoundingClientRect();
+  const touchOpen=document.body.dataset.touchOpen==='true';
+  const dialogue=(touchOpen&&this.touchSheet||this.dialogue).getBoundingClientRect();
   const layout=portraitLayout({...this.metrics,viewportWidth:innerWidth,viewportHeight:innerHeight,dialogueTop:dialogue.top||innerHeight-240});
   document.body.dataset.portrait=layout.mode;
   for(const [key,value]of Object.entries({size:layout.side,x:layout.x,y:layout.y}))this.stage.style.setProperty('--portrait-'+key,value+'px');

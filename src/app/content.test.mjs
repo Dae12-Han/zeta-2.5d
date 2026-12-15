@@ -6,19 +6,32 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('./content.js',import.meta.url),'utf8');
 
 function documentFrame(url,{top=true}={}){
- const listeners=[],children=[];
+ const listeners=[],children=[],overlays=[],timers=[];
  const window={};
  window.top=top?window:{};
  const env=vm.createContext({
-  window,location:new URL(url),setInterval(){},
+  window,location:new URL(url),crypto:globalThis.crypto,setInterval(){},setTimeout:callback=>timers.push(callback),
   document:{
    documentElement:{children,append:node=>children.push(node)},
-   createElement:()=>({style:{},addEventListener(){}})
+   createElement:()=>Object.assign(new EventTarget(),{style:{}})
   },
   ZetaComposer:{Composer:class{context(){return {key:'room'};}}},
-  chrome:{runtime:{id:'extension',onMessage:{addListener:listener=>listeners.push(listener)}}}
+  ZetaSceneOverlay:{mountSceneOverlay:(_doc,options)=>{
+   const messages=[],frame={contentWindow:{postMessage:(message,origin)=>messages.push({message,origin})}};
+   const overlay={...options,messages,closed:false,close(){
+    if(this.closed)return;
+    this.closed=true;
+    options.onClose();
+   }};
+   overlay.leave=()=>options.requestClose?options.requestClose(frame,()=>overlay.close()):overlay.close();
+   overlays.push(overlay);
+   return overlay;
+  }},
+  chrome:{runtime:{id:'extension',getURL:path=>'chrome-extension://extension/'+path,
+   onMessage:{addListener:listener=>listeners.push(listener)}}}
  });
- return {listeners,children,load:()=>vm.runInContext(source,env)};
+ return {listeners,children,overlays,load:()=>vm.runInContext(source,env),
+  runTimers:()=>{while(timers.length)timers.shift()();}};
 }
 
 test('connecting an already open room replaces its old launcher and avoids duplicate listeners',()=>{
@@ -32,6 +45,76 @@ test('connecting an already open room replaces its old launcher and avoids dupli
  assert.equal(room.children.length,1);
  assert.equal(room.children[0].textContent,'✧ 터치 장면');
  assert.equal(room.listeners.length,2);
+});
+
+test('clicking the in-page launcher opens an ordinary scene that closes immediately',()=>{
+ const room=documentFrame('https://zeta-ai.io/ko/rooms/example');
+ room.load();
+ room.children[0].dispatchEvent(new Event('click'));
+ const [scene]=room.overlays;
+ assert.equal(new URL(scene.url).searchParams.has('handoff'),false);
+ scene.leave();
+ assert.equal(scene.closed,true);
+});
+
+test('full-scene state is retryable within the same room and return waits for the latest draft',()=>{
+ const url='https://zeta-ai.io/ko/rooms/example',key='frame:one';
+ const room=documentFrame(url);
+ room.load();
+ const [listen]=room.listeners;
+ const request=(type,options={})=>{
+  let response;
+  listen({channel:'zeta-touch-v1',type,key,...options},{id:'extension'},result=>{response=result;});
+  return structuredClone(response);
+ };
+ const state={position:{sourceId:'intro',offset:90},draft:{text:'미전송 대사',base:''},mode:'compose'};
+ assert.equal(request('open-scene',{url:url+'-other',state}).code,'room_changed');
+ assert.equal(room.overlays.length,0);
+ assert.equal(request('open-scene',{url,state}).ok,true);
+ const [scene]=room.overlays;
+ const handoff=new URL(scene.url).searchParams.get('handoff');
+ assert.ok(handoff);
+ assert.equal(request('open-scene',{url,state}).ok,false);
+ assert.equal(request('scene-handoff',{key:'frame:other',handoff}).context,null);
+ assert.equal(request('scene-handoff',{handoff:'old-scene'}).context,null);
+ assert.deepEqual(request('scene-handoff',{handoff}).context,state);
+ assert.deepEqual(request('scene-handoff',{handoff}).context,state);
+
+ const returned={...state,position:{sourceId:'later',offset:0},draft:{text:'수정한 대사',base:''}};
+ scene.leave();
+ room.runTimers();
+ assert.equal(scene.closed,false);
+ assert.equal(scene.messages.length,1);
+ assert.equal(request('scene-return',{handoff,key:'frame:other',state:returned}).code,'room_changed');
+ assert.equal(request('scene-return',{handoff:'old-scene',state:returned}).code,'room_changed');
+ assert.equal(scene.closed,false);
+ scene.leave();
+ assert.equal(scene.messages.length,2);
+ assert.equal(request('scene-return',{handoff,state:returned}).ok,true);
+ room.runTimers();
+ assert.equal(scene.closed,true);
+ assert.equal(request('scene-resume',{key:'frame:other'}).context,null);
+ assert.deepEqual(request('scene-resume').context,returned);
+ assert.equal(request('scene-resume').context,null);
+});
+
+test('closing before the full scene attaches restores the original sidebar snapshot',()=>{
+ const url='https://zeta-ai.io/ko/rooms/example';
+ const room=documentFrame(url);
+ room.load();
+ const [listen]=room.listeners;
+ const request=(type,options)=>{
+  let response;
+  listen({channel:'zeta-touch-v1',type,key:'frame:one',...options},{id:'extension'},result=>{response=result;});
+  return structuredClone(response);
+ };
+ const state={position:null,draft:{text:'사이드패널 초안',base:''},mode:'compose'};
+ assert.equal(request('open-scene',{url,state}).ok,true);
+ const [scene]=room.overlays;
+ scene.leave();
+ assert.equal(scene.closed,true);
+ assert.equal(scene.messages.length,0);
+ assert.deepEqual(request('scene-resume').context,state);
 });
 
 test('reconnected scripts add a listener in the chat frame and ignore unrelated documents',()=>{

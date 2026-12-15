@@ -4,6 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import {AppearanceSession, appearanceKey} from '../character/appearance-session.mjs';
 import {NovelView} from '../scene/novel.mjs';
+import {Timeline} from '../scene/reading.mjs';
 import {SceneModeSession} from '../scene/scene-mode-session.mjs';
 import {ZetaLink, targetedAction} from '../zeta/link.mjs';
 import {mergeAction} from '../zeta/draft-policy.mjs';
@@ -15,6 +16,8 @@ const prepareCode = panel.slice(panel.indexOf('async function prepare('), panel.
 const connectCode = panel.slice(panel.indexOf("$('#connect').addEventListener"), panel.indexOf("$('#character').addEventListener('change',"));
 const characterChangeStart = panel.indexOf("$('#character').addEventListener('change',");
 const characterChangeCode = panel.slice(characterChangeStart, panel.indexOf("$('#narration-enabled').addEventListener", characterChangeStart));
+const snapshotCode = panel.slice(panel.indexOf('function sceneSnapshot()'), panel.indexOf('fullscreenButton.hidden'));
+const returnCode = panel.slice(panel.lastIndexOf('if(sceneHandoff){'), panel.lastIndexOf('await sync();'));
 const origin = 'https://zeta-ai.io';
 const original = {id: 1, url: origin + '/ko/rooms/first'};
 const creator = {id: 2}; // Chrome can omit the URL when the extension has no access to it.
@@ -28,7 +31,7 @@ class Option {
  }
 }
 
-function makePanel({initiallyConnected=true}={}) {
+function makePanel({initiallyConnected=true,handoff=null}={}) {
  let active = original;
  let connected=initiallyConnected;
  const context = {key: 'first', draft: '제타 입력', avatars: [firstAvatar, lastAvatar], story: [], editable: true};
@@ -47,6 +50,7 @@ function makePanel({initiallyConnected=true}={}) {
   async sendMessage(id, {type}) {
    requests.push([id, type]);
    if (type === 'room-location') throw new Error('Could not establish connection.');
+   if (type === 'scene-resume') return {ok:true,context:null};
    assert.equal(type, 'context');
    if(!connected)throw new Error('Could not establish connection. Receiving end does not exist.');
    return {ok: true, context: id === original.id ? context : anotherContext};
@@ -79,13 +83,18 @@ function makePanel({initiallyConnected=true}={}) {
   report() {}
  });
  const novel = Object.assign(Object.create(NovelView.prototype), {
-  input: {value: ''}, replySpeaker: {}, root: {dataset: {}}, chip: {hidden: true}, timeline: {reset() {}, update() {}},
+  input: {value: ''}, replySpeaker: {}, root: {dataset: {}}, chip: {hidden: true}, timeline: new Timeline(),
   compose() {}, render() {}, renderConflict() {}, setChoiceControlsDisabled() {}, setOpeningControls() {}
  });
  Object.defineProperty(novel,'active',{value:true});
  const sceneModes = new SceneModeSession({participants: {}});
+ const parent={},displayNote={};
+ let onClose;
  const env = vm.createContext({
   Option, URL, link, appearance, appearanceKey, novel, sceneModes, isFixture: false,
+  isOverlay: Boolean(handoff),sceneHandoff:handoff,transferredBinding:null,lastResumeRoom:'',awaitingSceneReturn:'',returning:false,
+  window:{addEventListener(type,listener){assert.equal(type,'message');onClose=listener;}},
+  location:{origin:'chrome-extension://extension'},parent,displayNote,
   roomBackdrop:{select:async()=>{}},
   crypto:{randomUUID:()=> 'request-id'}, eyeContact:{reset(){}}, targetedAction, mergeAction,
   identity: binding => binding ? [binding.tabId, binding.url, binding.context.key].join('|') : '',
@@ -100,8 +109,11 @@ function makePanel({initiallyConnected=true}={}) {
  vm.runInContext(prepareCode, env);
  vm.runInContext(connectCode, env);
  vm.runInContext(characterChangeCode, env);
- return {env, context, select, controls, requests, saved,
+ vm.runInContext(snapshotCode, env);
+ vm.runInContext(returnCode, env);
+ return {env, context, select, controls, requests, saved,displayNote,
   activate(tab) { active = tab; },
+  closeScene() { return onClose({source:parent,origin,data:{channel:'zeta-touch-v1',type:'scene-close'}}); },
   selectAvatar(avatar) { select.value = avatar.url; select.onChange(); }
  };
 }
@@ -117,8 +129,73 @@ test('the panel connects an already open room on demand while a context poll is 
  assert.equal(button.disabled,false);
  assert.equal(f.env.novel.text,'제타 입력');
  assert.deepEqual(f.requests,[
-  [original.id,'context'],[original.id,'context'],[original.id,'context'],[original.id,'inject'],[original.id,'context']
+  [original.id,'context'],[original.id,'context'],[original.id,'context'],[original.id,'inject'],[original.id,'context'],
+  [original.id,'scene-resume']
  ]);
+});
+
+test('a full scene retries its launch state and renders only the original room',async()=>{
+ const f=makePanel({handoff:'scene-one'});
+ const {tabs}=f.env.link.api,sendMessage=tabs.sendMessage;
+ const state={position:{sourceId:'first-line',offset:0},draft:{text:'옮겨 온 초안',base:f.context.draft},mode:'compose'};
+ tabs.sendMessage=async(id,message)=>{
+  if(message.type!=='scene-handoff')return sendMessage(id,message);
+  assert.equal(message.handoff,'scene-one');
+  return {ok:true,context:id===original.id&&message.key==='first'?state:null};
+ };
+ f.activate(second);
+ await f.env.sync();
+ assert.equal(f.env.binding,null);
+ assert.equal(f.env.novel.text,'');
+
+ f.activate(original);
+ f.context.draftKnown=false;
+ await f.env.sync();
+ assert.equal(f.env.binding,null);
+ f.context.draftKnown=true;
+ f.context.story=[
+  {id:'first-line',messageId:'opening',kind:'speech',text:'처음 읽던 대사'},
+  {id:'last-line',messageId:'latest',kind:'speech',text:'가장 최근 대사'}
+ ];
+ await f.env.sync();
+ assert.equal(f.env.novel.timeline.current.id,'first-line');
+ assert.equal(f.env.novel.text,state.draft.text);
+ assert.equal(f.env.sceneModes.mode,'compose');
+
+ f.env.novel.input.value='전체 화면에서 고친 초안';
+ f.env.novel.markDraftEdited();
+ f.activate(second);
+ await f.env.sync();
+ assert.equal(f.env.binding.context.key,'first');
+ assert.equal(f.env.novel.text,'전체 화면에서 고친 초안');
+ assert.equal(f.controls.get('#send').disabled,true);
+});
+
+test('failed full-scene return leaves the draft available for a retry to the original tab',async()=>{
+ const f=makePanel({handoff:'scene-one'});
+ const {tabs}=f.env.link.api,sendMessage=tabs.sendMessage;
+ const returned=[];
+ tabs.sendMessage=async(id,message)=>{
+  if(message.type==='scene-handoff')return {ok:true,context:{mode:'compose'}};
+  if(message.type!=='scene-return')return sendMessage(id,message);
+  assert.equal(id,original.id);
+  assert.equal(message.key,'first');
+  assert.equal(message.handoff,'scene-one');
+  returned.push(message.state.draft.text);
+  return returned.length===1?{ok:false}:{ok:true,context:{}};
+ };
+ await f.env.sync();
+ f.env.novel.input.value='첫 번째 초안';
+ f.env.novel.markDraftEdited();
+ await f.closeScene();
+ assert.match(f.displayNote.textContent,/다시 눌러/);
+ assert.equal(f.env.novel.text,'첫 번째 초안');
+
+ f.env.novel.input.value='  다시 고친 초안\n둘째 줄';
+ f.env.novel.markDraftEdited();
+ f.activate(second);
+ await f.closeScene();
+ assert.deepEqual(returned,['첫 번째 초안','  다시 고친 초안\n둘째 줄']);
 });
 
 test('a missing native input is not mistaken for a cleared draft or send result',async()=>{

@@ -1,5 +1,7 @@
 #gesture-demo{margin:18px 0 28px;padding:18px;background:light-dark(#fff,#211b29);border:1px solid light-dark(#ded5e5,#41344d);border-radius:16px;max-width:680px}
 #gesture-demo h2{margin:0 0 12px}
+#gesture-demo .touch-sheet{display:contents}
+#gesture-demo .touch-sheet-heading{display:none}
 #gesture-demo .gr-modes{display:flex;gap:8px;flex-wrap:wrap}
 #gesture-demo .gr-modes [aria-pressed=true]{background:light-dark(#7650bc,#ae8de7);color:light-dark(#fff,#20132f);border-color:transparent}
 #gesture-demo .gr-stage{position:relative;width:min(100%,460px);margin:14px auto 0;aspect-ratio:1;overflow:hidden;border-radius:12px}
