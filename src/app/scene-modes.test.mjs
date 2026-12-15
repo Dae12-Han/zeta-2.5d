@@ -12,6 +12,7 @@ class Element extends EventTarget{
  set textContent(text){this.children=[text];}
  replaceChildren(...children){this.children=children;}
  append(...children){this.children=[...(this.children||[]),...children];}
+ prepend(...children){this.children=[...children,...(this.children||[])];}
  contains(child){return (this.children||[]).some(node=>node===child||node?.contains?.(child));}
  get firstElementChild(){return this.children?.[0]||null;}
  setAttribute(key,value){this.attrs[key]=value;}
@@ -27,6 +28,7 @@ function harness(t,prepare=async()=>true,onChoice=()=>{},onStart=()=>{}){
  const root=get('#novel');root.querySelector=get;root.querySelectorAll=selector=>selector==='[data-eye-step]'?[get('step1'),get('step2'),get('step3')]:[get('[data-eye-away]'),get('[data-eye-return]')];
  get('[data-eye-sheet]').querySelectorAll=root.querySelectorAll;
  const doc=Object.assign(new EventTarget(),{querySelector:get,createElement:tagName=>Object.assign(new Element(),{tagName}),body:{dataset:{},classList:{contains:()=>true}}});
+ Object.defineProperty(doc,'activeElement',{get:()=>doc.focused});
  Object.assign(globalThis,{document:doc,window:new EventTarget(),innerWidth:1280,matchMedia:()=>({matches:true})});
  t.after(()=>{for(const [key,value]of previous)if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];});
  let mounted,touchCancelled=0,expressionCancelled=0;
@@ -71,6 +73,21 @@ test('opening a new room offers direct entry and only moves on when the first re
  assert.equal(f.novel.timeline.current.id,'first');
  assert.equal(f.get('[data-reply-status]').textContent,'');
  assert.equal(f.get('[data-scene-actions]').hidden,false);
+});
+
+test('continuing from an illustration moves focus when the cue disappears',t=>{
+ const f=harness(t);
+ const story=[
+  {id:'illustration',messageId:'intro',kind:'illustration',text:''},
+  {id:'last',messageId:'intro',kind:'speech',text:'마지막 도입 대사'}
+ ];
+ f.novel.sync({story,atStart:true,draft:'',editable:true},true);
+ f.novel.setOpeningControls({canStart:true,editable:true,blocked:false});
+ f.get('[data-read-cue]').focus();
+ f.emit('[data-read-cue]');
+ assert.equal(f.novel.timeline.current.id,'last');
+ assert.equal(f.get('[data-read-cue]').hidden,true);
+ assert.equal(f.doc.activeElement,f.get('[data-opening-start]'));
 });
 
 test('a late opening starts at page one once per room and then preserves the reading position',t=>{
@@ -882,8 +899,10 @@ test('the opening shows profile cards on its last page and sends only the chosen
  const picker=f.get('[data-opening-profiles]');
  const list=f.get('[data-profile-list]');
  assert.equal(picker.hidden,true);
+ f.get('[data-read-cue]').focus();
  f.emit('[data-read-cue]');
  assert.equal(picker.hidden,false);
+ assert.equal(f.doc.activeElement,list.firstElementChild);
  assert.equal(f.get('[data-opening-actions]').hidden,true);
  const second=list.children[1];
  f.novel.setOpeningControls({blocked:true});
@@ -899,4 +918,26 @@ test('the opening shows profile cards on its last page and sends only the chosen
  assert.equal(f.get('[data-opening-start]').disabled,false);
  second.dispatchEvent(new Event('click'));
  assert.deepEqual(picked,['b']);
+});
+
+test('profile photos use validated images and never update a replaced card',async t=>{
+ const f=harness(t),list=f.get('[data-profile-list]');
+ const loaders=new Map();
+ f.novel.loadProfileImage=url=>new Promise((resolve,reject)=>loaders.set(url,{resolve,reject}));
+ const profile={token:'a',name:'프로필',available:true,url:'old'};
+ f.novel.setOpeningProfiles(true,[profile]);
+ const older=list.firstElementChild;
+ f.novel.setOpeningProfiles(true,[{...profile,token:'b',url:'current'},
+  {...profile,token:'c',url:'unavailable'}]);
+
+ const photo=f.doc.createElement('img');photo.src='blob:profile';
+ loaders.get('old').resolve(f.doc.createElement('img'));
+ loaders.get('current').resolve(photo);
+ loaders.get('unavailable').reject(new Error('Cannot load photo'));
+ await Promise.resolve();
+
+ assert.deepEqual(older.querySelectorAll('img'),[]);
+ assert.equal(list.firstElementChild.firstElementChild,photo);
+ assert.equal(list.children[1].textContent,'프로필');
+ assert.equal(list.children[1].disabled,false);
 });

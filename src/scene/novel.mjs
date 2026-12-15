@@ -1,4 +1,5 @@
 import {Timeline,TextReveal,paginateBeats,sentReplyParts} from './reading.mjs';
+import {loadSafeImage} from '../character/image-loader.mjs';
 
 function resolvePlayer(player,previous){
  if(!player||(!player.url&&previous?.name===player.name))return previous;
@@ -26,7 +27,7 @@ function replyKey(parts){
 }
 
 export class NovelView {
- constructor({onChange,onChoice=()=>{},onStart=()=>{},onProfile=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
+ constructor({onChange,onChoice=()=>{},onStart=()=>{},onProfile=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{},loadProfileImage=loadSafeImage}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
   this.base='';this.dirty=false;this.awaitingDraftSync=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
   this.observedMessages=new Set();
@@ -45,6 +46,7 @@ export class NovelView {
   this.profileList=this.root.querySelector('[data-profile-list]');
   this.profileNote=this.root.querySelector('[data-profile-note]');
   this.onProfile=onProfile;
+  this.loadProfileImage=loadProfileImage;
   this.profileButtons=[];
   this.openingStart.addEventListener('click',()=>onStart());
   this.openingWrite.addEventListener('click',()=>this.compose(true));
@@ -119,11 +121,7 @@ export class NovelView {
     button.type='button';
     button.setAttribute('aria-label',`${index+1}번 프로필 · ${profile.name}${profile.description?' · '+profile.description:''}`);
     button.disabled=Boolean(this.openingBlocked)||!profile.available;
-    if(profile.url){
-     const image=document.createElement('img');
-     image.src=profile.url;image.alt='';image.loading='lazy';
-     button.append(image);
-    }
+    if(profile.url)void this.showProfileImage(button,profile.url);
     const name=document.createElement('strong');name.textContent=profile.name;
     button.append(name);
     if(profile.description){
@@ -137,6 +135,14 @@ export class NovelView {
    this.profileList.replaceChildren(...this.profileButtons.map(({button})=>button));
    this.setProfileNotice('');
   }
+ }
+ async showProfileImage(button,url){
+  try{
+   const image=await this.loadProfileImage(url);
+   if(!this.profileList.contains(button))return;
+   image.alt='';
+   button.prepend(image);
+  }catch{} // The profile remains selectable by name if its photo is unavailable.
  }
  setProfileNotice(message){
   const status=message||(this.profileRequired&&!this.profileButtons.length?'제타 대화방에서 프로필을 선택해 주세요.':'');
@@ -412,8 +418,16 @@ export class NovelView {
  }
  updateCue(){
   const label=!this.reveal.complete?'클릭하면 바로 읽기':this.hasNext?'클릭하여 계속 ▷':this.nextIsReply?'이제, 내 차례':'';
+  const cueHadFocus=document.activeElement===this.cue;
   this.cue.textContent=label;
   this.cue.hidden=!label;
+  if(!label&&cueHadFocus){
+   const profileControl=!this.profilePicker.hidden&&this.profileButtons.find(({button})=>!button.disabled)?.button;
+   const openingControl=!this.openingActions.hidden&&
+    [this.openingStart,this.openingWrite].find(button=>!button.disabled);
+   const readingControl=!this.line.hidden&&this.line.tabIndex>=0?this.line:this.root.querySelector('[data-prev]:enabled');
+   (profileControl||openingControl||readingControl)?.focus();
+  }
   this.next.setAttribute('aria-label',this.nextIsReply&&this.reveal.complete?'내 차례로':this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
  }
  renderLine(text){
