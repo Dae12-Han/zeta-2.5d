@@ -34,7 +34,7 @@
   <tr>
     <td valign="top">도입부를 읽고, 바로 시작하거나 첫 대사를 써요.<br><br><a href="docs/images/readme/cassian-opening.jpg"><img src="docs/images/readme/cassian-opening.jpg" width="172" alt="연회장 배경 위에 보이는 시작 지문과 바로 시작, 직접 입력 버튼"></a></td>
     <td valign="top">대사와 삽화를 한 장면씩 넘겨 봐요.<br><br><a href="docs/images/readme/cassian-reading.jpg"><img src="docs/images/readme/cassian-reading.jpg" width="172" alt="카시안의 이름과 대사, 이전·다음 대사 버튼이 보이는 대사창"></a></td>
-    <td valign="top">직접 쓰거나 제타의 답장 선택지를 골라요.<br><br><a href="docs/images/readme/rofan-reply.jpg"><img src="docs/images/readme/rofan-reply.jpg" width="172" alt="연회장을 배경으로 제타에 보낼 답장 초안을 쓰는 화면"></a></td>
+    <td valign="top">직접 쓰거나 제타의 답장 선택지를 골라요.<br><br><a href="docs/images/readme/rofan-reply-profile.jpg"><img src="docs/images/readme/rofan-reply-profile.jpg" width="172" alt="내 캐릭터 또또의 이미지와 이름이 보이는 제타 답장 작성창"></a></td>
     <td valign="top">쓰다듬거나 볼을 당겨 답장에 담아요.<br><br><a href="docs/images/readme/rofan-touch.jpg"><img src="docs/images/readme/rofan-touch.jpg" width="172" alt="아르웬의 얼굴과 볼 당기기 등 터치 동작 메뉴"></a></td>
   </tr>
   <tr>
