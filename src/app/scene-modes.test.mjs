@@ -12,6 +12,7 @@ class Element extends EventTarget{
  set textContent(text){this.children=[text];}
  replaceChildren(...children){this.children=children;}
  append(...children){this.children=[...(this.children||[]),...children];}
+ prepend(...children){this.children=[...children,...(this.children||[])];}
  contains(child){return (this.children||[]).some(node=>node===child||node?.contains?.(child));}
  get firstElementChild(){return this.children?.[0]||null;}
  setAttribute(key,value){this.attrs[key]=value;}
@@ -879,4 +880,64 @@ test('cancelled send keeps the editor and a room reset clears the waiting turn',
  f.novel.sync({...context,story:[{...beat,id:'next-room',text:'새 방 대사'}],draft:''},true);
  assert.equal(f.get('#novel').dataset.awaiting,'false');
  assert.equal(f.get('[data-line]').textContent,'새 방 대사');
+});
+
+test('the opening shows profile cards on its last page and sends only the chosen token', t=>{
+ const picked=[];
+ const f=harness(t);
+ f.novel.onProfile=token=>picked.push(token);
+ const story=[
+  {id:'intro',messageId:'intro',kind:'narration',text:'첫 장면'},
+  {id:'picture',messageId:'intro',kind:'illustration',text:''}
+ ];
+ const openingProfiles=[
+  {token:'a',name:'프로필',description:'같은 이름',available:true},
+  {token:'b',name:'프로필',description:'같은 이름',available:true}
+ ];
+ const context={story,openingProfiles,profileRequired:true,atStart:true,draft:'',draftKnown:false,editable:false};
+ f.novel.sync(context,true,{mode:'reading'});
+ const picker=f.get('[data-opening-profiles]');
+ const list=f.get('[data-profile-list]');
+ assert.equal(picker.hidden,true);
+ f.get('[data-read-cue]').focus();
+ f.emit('[data-read-cue]');
+ assert.equal(picker.hidden,false);
+ assert.equal(f.doc.activeElement,list.firstElementChild);
+ assert.equal(f.get('[data-opening-actions]').hidden,true);
+ const second=list.children[1];
+ f.novel.setOpeningControls({blocked:true});
+ second.dispatchEvent(new Event('click'));
+ assert.deepEqual(picked,[]);
+ f.novel.setOpeningControls({blocked:false});
+ second.dispatchEvent(new Event('click'));
+ assert.deepEqual(picked,['b']);
+ f.novel.sync({...context,openingProfiles:[],profileRequired:false,editable:true,canStart:true});
+ f.novel.setOpeningControls({editable:true,canStart:true,blocked:false});
+ assert.equal(picker.hidden,true);
+ assert.equal(f.get('[data-opening-actions]').hidden,false);
+ assert.equal(f.get('[data-opening-start]').disabled,false);
+ second.dispatchEvent(new Event('click'));
+ assert.deepEqual(picked,['b']);
+});
+
+test('profile photos use validated images and never update a replaced card',async t=>{
+ const f=harness(t),list=f.get('[data-profile-list]');
+ const loaders=new Map();
+ f.novel.loadProfileImage=url=>new Promise((resolve,reject)=>loaders.set(url,{resolve,reject}));
+ const profile={token:'a',name:'프로필',available:true,url:'old'};
+ f.novel.setOpeningProfiles(true,[profile]);
+ const older=list.firstElementChild;
+ f.novel.setOpeningProfiles(true,[{...profile,token:'b',url:'current'},
+  {...profile,token:'c',url:'unavailable'}]);
+
+ const photo=f.doc.createElement('img');photo.src='blob:profile';
+ loaders.get('old').resolve(f.doc.createElement('img'));
+ loaders.get('current').resolve(photo);
+ loaders.get('unavailable').reject(new Error('Cannot load photo'));
+ await Promise.resolve();
+
+ assert.deepEqual(older.querySelectorAll('img'),[]);
+ assert.equal(list.firstElementChild.firstElementChild,photo);
+ assert.equal(list.children[1].textContent,'프로필');
+ assert.equal(list.children[1].disabled,false);
 });

@@ -1,4 +1,5 @@
 import {Timeline,TextReveal,paginateBeats,sentReplyParts} from './reading.mjs';
+import {loadSafeImage} from '../character/image-loader.mjs';
 
 function resolvePlayer(player,previous){
  if(!player||(!player.url&&previous?.name===player.name))return previous;
@@ -26,7 +27,7 @@ function replyKey(parts){
 }
 
 export class NovelView {
- constructor({onChange,onChoice=()=>{},onStart=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{}}) {
+ constructor({onChange,onChoice=()=>{},onStart=()=>{},onProfile=()=>{},onRead=()=>{},onMode=()=>true,onPrepared=()=>{},loadProfileImage=loadSafeImage}) {
   this.timeline=new Timeline();this.reveal=new TextReveal();
   this.base='';this.dirty=false;this.awaitingDraftSync=false;this.onChange=onChange;this.onRead=onRead;this.story=[];
   this.observedMessages=new Set();
@@ -41,6 +42,12 @@ export class NovelView {
   this.openingStart=this.root.querySelector('[data-opening-start]');
   this.openingWrite=this.root.querySelector('[data-opening-write]');
   this.openingNote=this.root.querySelector('[data-opening-note]');
+  this.profilePicker=this.root.querySelector('[data-opening-profiles]');
+  this.profileList=this.root.querySelector('[data-profile-list]');
+  this.profileNote=this.root.querySelector('[data-profile-note]');
+  this.onProfile=onProfile;
+  this.loadProfileImage=loadProfileImage;
+  this.profileButtons=[];
   this.openingStart.addEventListener('click',()=>onStart());
   this.openingWrite.addEventListener('click',()=>this.compose(true));
   this.replySpeaker=this.root.querySelector('[data-reply-speaker]');
@@ -97,8 +104,50 @@ export class NovelView {
  compose(open){return this.onMode?.(open?'compose':'reading')!==false;}
  focusReply(){(this.choicePage&&!this.choiceEditor?this.replyOptions.firstElementChild?.firstElementChild||this.directReply:this.input).focus();}
  setOpeningControls({canStart,editable,blocked}){
+  this.openingBlocked=blocked;
+  for(const {button,profile} of this.profileButtons)button.disabled=blocked||!profile.available;
   this.openingStart.disabled=blocked||!canStart||Boolean(this.text);
   this.openingWrite.disabled=blocked||!editable;
+ }
+ setOpeningProfiles(required,profiles,{reset=false}={}){
+  const wasRequired=this.profileRequired;
+  this.profileRequired=required;
+  if(!required&&!wasRequired)return;
+  const key=JSON.stringify(profiles);
+  if(reset||key!==this.profileKey){
+   this.profileKey=key;
+   this.profileButtons=profiles.map((profile,index)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.setAttribute('aria-label',`${index+1}번 프로필 · ${profile.name}${profile.description?' · '+profile.description:''}`);
+    button.disabled=Boolean(this.openingBlocked)||!profile.available;
+    if(profile.url)void this.showProfileImage(button,profile.url);
+    const name=document.createElement('strong');name.textContent=profile.name;
+    button.append(name);
+    if(profile.description){
+     const note=document.createElement('span');note.textContent=profile.description;button.append(note);
+    }
+    button.addEventListener('click',()=>{
+     if(!this.profilePicker.hidden&&!button.disabled&&this.profileList.contains(button))this.onProfile(profile.token);
+    });
+    return {button,profile};
+   });
+   this.profileList.replaceChildren(...this.profileButtons.map(({button})=>button));
+   this.setProfileNotice('');
+  }
+ }
+ async showProfileImage(button,url){
+  try{
+   const image=await this.loadProfileImage(url);
+   if(!this.profileList.contains(button))return;
+   image.alt='';
+   button.prepend(image);
+  }catch{} // The profile remains selectable by name if its photo is unavailable.
+ }
+ setProfileNotice(message){
+  const status=message||(this.profileRequired&&!this.profileButtons.length?'제타 대화방에서 프로필을 선택해 주세요.':'');
+  this.profileNote.textContent=status;
+  this.profileNote.hidden=!status;
  }
  setChoiceControlsDisabled(disabled){
   if(this.choicesLocked===disabled)return;
@@ -214,6 +263,7 @@ export class NovelView {
  sync(context,reset=false,{mode,preserveDraft=false}={}){
   const wasAtStart=this.atStart;
   this.atStart=context.atStart===true;
+  this.setOpeningProfiles(context.profileRequired===true,context.openingProfiles||[],{reset});
   this.story=context.story||[];
   const previous=this.observedMessages||new Set();
   const current=new Set(this.story.map(beat=>beat.messageId).filter(Boolean));
@@ -342,6 +392,7 @@ export class NovelView {
  }
  clear(){
   this.closeChoices();this.directEntry=false;this.atStart=false;this.openingSeen=null;this.choices=[];this.story=[];this.player=null;
+  this.setOpeningProfiles(false,[],{reset:true});
   if(this.openingNote)this.openingNote.textContent='';
   this.observedMessages=new Set();
   this.latest='';this.accept();this.timeline.reset();this.resetReply();
@@ -371,10 +422,11 @@ export class NovelView {
   this.cue.textContent=label;
   this.cue.hidden=!label;
   if(!label&&cueHadFocus){
+   const profileControl=!this.profilePicker.hidden&&this.profileButtons.find(({button})=>!button.disabled)?.button;
    const openingControl=!this.openingActions.hidden&&
     [this.openingStart,this.openingWrite].find(button=>!button.disabled);
    const readingControl=!this.line.hidden&&this.line.tabIndex>=0?this.line:this.root.querySelector('[data-prev]:enabled');
-   (openingControl||readingControl)?.focus();
+   (profileControl||openingControl||readingControl)?.focus();
   }
   this.next.setAttribute('aria-label',this.nextIsReply&&this.reveal.complete?'내 차례로':this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
  }
@@ -406,7 +458,8 @@ export class NovelView {
   const status=this.waiting?.opening?'제타에서 첫 장면을 기다리는 중…':sent?'제타에서 다음 답변을 기다리는 중…':'';
   if(this.replyStatus.textContent!==status)this.replyStatus.textContent=status;
   this.replyBack.hidden=!waiting;
-  this.openingActions.hidden=!this.atStart||waiting;
+  this.profilePicker.hidden=!this.atStart||!this.profileRequired||this.hasNext||waiting;
+  this.openingActions.hidden=!this.atStart||this.profileRequired||waiting;
   this.sceneActions.hidden=this.atStart;
   this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='user'?b.speaker||'나':b.kind==='speech'?b.speaker||'':''):this.atStart||waiting?'첫 장면':'연결을 기다리는 중';
   this.root.querySelector('[data-progress]').textContent=sent?'':t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';

@@ -75,7 +75,7 @@
  chrome.runtime.onMessage.addListener((request,sender,respond)=>{
   if(sender.id!==chrome.runtime.id||request?.channel!=='zeta-touch-v1')return false;
   try{adapter.context();}catch{return false;}
-  if(!['context','prepare','stage','send','sendChoice','startOpening'].includes(request.type))return false;
+  if(!['context','prepare','stage','send','sendChoice','startOpening','selectOpeningProfile'].includes(request.type))return false;
   Promise.resolve().then(()=>request.type==='context'?adapter.context():adapter[request.type](request)).then(
    context=>respond({ok:true,context}),error=>respond({ok:false,code:error.code||'failed',message:error.message})
   );return true;

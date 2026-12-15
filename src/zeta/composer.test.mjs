@@ -512,3 +512,51 @@ test('manual reconnection discards work when the room changes in the same tab',a
   assert.deepEqual(calls,expected);
  }
 });
+
+test('opening profiles remain distinct, reject changed cards and select without sending', async t => {
+ const f=openingFixture(t);
+ const query=f.doc.querySelector;
+ let ready=false,selected=-1;
+ f.doc.querySelector=selector=>ready&&selector.startsWith('textarea')?query(selector):null;
+ const cards=[0,1].map(index=>({
+  name:'같은 이름',description:'같은 소개',
+  avatar:`https://image.zeta-ai.io/user-plot-chat-profile-image/${index}.png`,
+  button:{
+   disabled:false,getAttribute:()=>null,
+   click(){selected=index;ready=true;}
+  }
+ }));
+ globalThis.ZetaStory.readOpeningProfiles=()=>ready?null:cards;
+ const initial=f.adapter.context();
+ assert.equal(initial.profileRequired,true);
+ assert.equal(initial.canStart,false);
+ assert.equal(initial.editable,false);
+ const [first,second]=initial.openingProfiles;
+ assert.notEqual(first.token,second.token);
+ assert.equal(f.adapter.context().openingProfiles[1].token,second.token);
+ assert.equal(new URL(second.url).searchParams.get('w'),'256');
+ await assert.rejects(f.adapter.selectOpeningProfile({key:'room-b',token:second.token}),{code:'room_changed'});
+ cards[1]={...cards[1],avatar:'https://image.zeta-ai.io/user-plot-chat-profile-image/replaced.png'};
+ await assert.rejects(f.adapter.selectOpeningProfile({...f.request,token:second.token}),{code:'profiles_changed'});
+ assert.equal(selected,-1);
+ const current=f.adapter.context().openingProfiles[1];
+ const choosing=f.adapter.selectOpeningProfile({...f.request,token:current.token});
+ await assert.rejects(f.adapter.selectOpeningProfile({...f.request,token:current.token}),{code:'busy'});
+ const confirmed=await choosing;
+ assert.equal(selected,1);
+ assert.equal(confirmed.profileRequired,false);
+ assert.equal(confirmed.canStart,true);
+ assert.equal(f.clicks(),0);
+ await assert.rejects(f.adapter.selectOpeningProfile({...f.request,token:current.token}),{code:'profiles_changed'});
+ assert.equal(f.clicks(),0);
+});
+
+test('an in-flight profile selection cannot confirm in a different room', async t => {
+ const f=openingFixture(t);
+ f.adapter.settle=async()=>f.changeRoom();
+ globalThis.ZetaStory.readOpeningProfiles=()=>[card];
+ const card={name:'프로필',description:'',avatar:'',button:{disabled:false,getAttribute:()=>null,click(){}}};
+ const [{token}]=f.adapter.context().openingProfiles;
+ await assert.rejects(f.adapter.selectOpeningProfile({...f.request,token}),{code:'room_changed'});
+ assert.equal(f.clicks(),0);
+});

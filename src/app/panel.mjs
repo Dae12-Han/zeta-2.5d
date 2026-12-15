@@ -67,7 +67,7 @@ const narration=new NarrationSession({present:cue=>{
  if(text){if(feedback.textContent!==text)feedback.textContent=text;feedback.hidden=false;}
  return applied;
 },clear:()=>{expression.clearNarration();feedback.hidden=true;}});
-const novel=new NovelView({onChoice:submitReply,onStart:startOpening,onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onRead:frame=>{
+const novel=new NovelView({onChoice:submitReply,onStart:startOpening,onProfile:selectOpeningProfile,onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onRead:frame=>{
  const targetVisible=updateReadingPortrait(frame.beat);
  const target=$('#character').selectedOptions[0]?.textContent||'',story=binding?.context.story||[];
  const participants=[...(binding?.context.avatars||[]).map(a=>a.name),...story.flatMap(b=>[b.actor,b.speaker])].filter(Boolean);
@@ -381,6 +381,33 @@ async function submitReply(choice=null){
  }finally{
   if(reading)novel.input.readOnly=false;
   submitting=false;if(binding)update(binding.context);
+ }
+}
+async function selectOpeningProfile(token){
+ if(!binding?.context.profileRequired||connectionPaused||preparing||submitting)return;
+ const own=epoch;
+ submitting=true;
+ update(binding.context);
+ novel.setProfileNotice('제타에 선택을 반영하는 중이에요…');
+ try{
+  if(syncing)await syncing;
+  if(own!==epoch||connectionPaused)return;
+  if(!binding?.context.openingProfiles?.some(profile=>profile.token===token&&profile.available)){
+   novel.setProfileNotice('제타 프로필이 바뀌었어요. 다시 골라 주세요.');
+   return;
+  }
+  const selected=binding;
+  const context=await link.bound(selected,{type:'selectOpeningProfile',token});
+  await link.checkActive(selected);
+  if(own!==epoch)return;
+  binding={...selected,context};
+  novel.sync(context);
+  novel.openingNote.textContent='프로필을 골랐어요. 첫 대화를 시작해 볼까요?';
+ }catch(error){
+  if(own===epoch)novel.setProfileNotice(error.message);
+ }finally{
+  submitting=false;
+  if(binding)update(binding.context);
  }
 }
 async function startOpening(){
