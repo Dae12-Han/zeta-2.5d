@@ -3,8 +3,10 @@ const initial=()=>({available:false,phase:'idle',offset:0,avoided:false,returned
 export class EyeContactSession{
  constructor({show=()=>{},prepare=async()=>false}={}){this.show=show;this.prepare=prepare;this.key='';this.state=initial();}
  read({roomKey='',target='',beat,source,visibleText='',revision='',latestId='',ready=false,active=false,players=[],participants=[]}={}){
-  const complete=!!beat&&visibleText===beat.text&&(beat.sourceOffset||0)+Array.from(visibleText).length===Array.from(source?.text||'').length;
-  const available=!!(roomKey&&target&&ready&&active&&complete&&beat?.kind==='narration'&&source?.messageId===latestId&&eyeContactCue({text:source.text,actor:source.actor,target,players,participants}));
+  const pageStart=beat?.sourceOffset||0;
+  const available=!!(roomKey&&target&&ready&&active&&visibleText&&beat?.kind==='narration'&&beat.text.startsWith(visibleText)&&source?.messageId===latestId&&eyeContactCue({
+   text:source.text,actor:source.actor,target,players,participants,pageStart,visibleEnd:pageStart+Array.from(visibleText).length
+  }));
   const key=JSON.stringify([roomKey,target,beat?.id,revision]);
   if(key!==this.key||!available){this.key=key;this.state=initial();}
   this.state.available=available;this.publish();

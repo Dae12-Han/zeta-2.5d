@@ -9,10 +9,42 @@ test('eye contact requires the selected actor and explicit player eyes or mutual
  assert.ok(eyeContactCue({target:'김하루',text:'하루는 당신과 눈을 맞췄다.'}));
  assert.ok(eyeContactCue({target:'A+B',text:'A+B는 당신과 눈을 맞췄다.'}));
 });
-test('objects, other actors, ambiguous aliases, quotes and incomplete or mixed narration are excluded',()=>{
- for(const text of ['그는 입장권을 바라봤다.','그는 민지의 눈을 바라봤다.','민지는 당신과 눈을 맞췄다.','그는 당신을 바라봤다.','그는 당신의 눈을 바라보려 했다.','그는 당신과 눈을 맞추지 않았다.','“그는 당신과 눈을 맞췄다.”','어제 그는 당신과 눈을 맞췄다.','그는 당신과 눈을 맞췄다','그는 당신과 눈을 맞췄다. 그리고 떠났다.'])assert.equal(eyeContactCue({...options,text}),null,text);
+test('recognizes shared gaze and a completed eye contact sentence inside a longer narration',()=>{
+ for(const text of [
+  '두 사람의 눈이 마주쳤다.',
+  '두 사람의 시선이 잠시 마주쳤다.',
+  '두 사람은 눈을 맞췄다.',
+  '하루와 봄의 눈이 마주쳤다.',
+  '당신과 하루의 시선이 마주쳤다.',
+  '연회장의 음악이 잦아들었다. 두 사람의 눈이 마주쳤다. 그리고 하루는 웃었다.',
+  '그는 당신과 눈을 맞췄다. 그리고 떠났다.',
+  '그는 당신과 눈을 맞췄다. “어떤 뜻이었나요?”',
+  '연회장의 음악이 잦아들었다.\n하루는 당신의 눈을 바라봤다.'
+ ])assert.ok(eyeContactCue({...options,text}),text);
+ assert.ok(eyeContactCue({...options,actor:'',text:'하루와 봄의 눈이 마주쳤다.'}));
+});
+test('objects, other actors, ambiguous pairs, quotes and incomplete or uncertain narration are excluded',()=>{
+ for(const text of [
+  '그는 입장권을 바라봤다.',
+  '그는 민지의 눈을 바라봤다.',
+  '민지는 당신과 눈을 맞췄다.',
+  '민지와 하루의 눈이 마주쳤다.',
+  '하루는 민지 앞에 섰다. 두 사람의 눈이 마주쳤다.',
+  '그는 당신을 바라봤다.',
+  '그는 당신의 눈을 바라보려 했다.',
+  '그는 당신과 눈을 맞추지 않았다.',
+  '“그는 당신과 눈을 맞췄다.”라고 봄이 말했다. 연회장은 조용했다.',
+  '하루는 당신에게 물었다. “두 사람의 눈이 마주쳤다.”',
+  '두 사람의 눈이 마주친 척했다.',
+  '두 사람의 눈이 마주쳤다?',
+  '두 사람의 눈이 마주쳤다면 어땠을까.',
+  '어제 그는 당신과 눈을 맞췄다.',
+  '그는 당신과 눈을 맞췄다'
+ ])assert.equal(eyeContactCue({...options,text}),null,text);
  assert.equal(eyeContactCue({target:'김하루',participants:['이하루'],text:'하루는 당신과 눈을 맞췄다.'}),null);
  assert.equal(eyeContactCue({target:'하루',text:'그는 당신과 눈을 맞췄다.'}),null);
+ assert.equal(eyeContactCue({...options,actor:'민지',text:'두 사람의 눈이 마주쳤다.'}),null);
+ assert.equal(eyeContactCue({...options,actor:'',text:'두 사람의 눈이 마주쳤다.'}),null);
 });
 test('drag regrabs preserve the current view, with reversible movement and bounded extremes',()=>{
  assert.equal(dragEyeContact(0,0,320,1000),1);assert.equal(dragEyeContact(1,320,0,1000),0);
@@ -26,6 +58,33 @@ test('only completed current supported narration enables eye response',()=>{
   const s=new EyeContactSession();s.read(Object.keys(change).length?{...frame,...change}:{});assert.equal(s.open(),false);
  }
  const s=new EyeContactSession();s.read(frame);assert.equal(s.open(),true);assert.equal(s.open(),false);
+});
+test('a cue becomes available at its full stop and expires after leaving the matching page',()=>{
+ const s=new EyeContactSession();
+ const cue='연회장에 불이 켜졌다. 두 사람의 눈이 마주쳤다.';
+ const tail=' 하루는 잔을 들어 올렸다.';
+ const source={...frame.source,text:cue+tail};
+ s.read({...frame,source,beat:source,visibleText:cue.slice(0,-1)});
+ assert.equal(s.state.available,false);
+ s.read({...frame,source,beat:source,visibleText:cue});
+ assert.equal(s.open(),true);
+ s.read({...frame,source,beat:source,visibleText:source.text});
+ assert.equal(s.state.phase,'preview');
+ const after={...source,id:'after',sourceOffset:cue.length,text:tail};
+ s.read({...frame,source,beat:after,visibleText:tail});
+ assert.equal(s.state.phase,'idle');
+ assert.equal(s.state.available,false);
+});
+test('a later cue can finish on the current page after an earlier cue and a Unicode prefix',()=>{
+ const before='🎶 두 사람의 눈이 마주쳤다. 그는 말없이';
+ const rest=' 당신의 눈을 바라봤다. 그리고 웃었다.';
+ const source={...frame.source,text:before+rest};
+ const beat={...source,id:'continuation',sourceOffset:Array.from(before).length,text:rest};
+ const s=new EyeContactSession();
+ s.read({...frame,source,beat,visibleText:' 당신의 눈을 바라봤다'});
+ assert.equal(s.open(),false);
+ s.read({...frame,source,beat,visibleText:' 당신의 눈을 바라봤다.'});
+ assert.equal(s.open(),true);
 });
 test('looking away then returning remembers the performed sequence, not just final offset',async()=>{
  const calls=[],s=new EyeContactSession({prepare:async action=>{calls.push(action);return true;}});s.read(frame);s.open();
