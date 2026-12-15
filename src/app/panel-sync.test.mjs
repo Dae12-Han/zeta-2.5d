@@ -261,6 +261,61 @@ test('a cleared scene draft survives reconnecting before the native input is vis
  assert.equal(novel.dirty,true);
 });
 
+test('a poll started before a preparation timeout cannot release the cleared draft',async()=>{
+ const f=makePanel(),novel=f.env.novel;
+ f.context.draft='';
+ f.context.preferredAvatar=firstAvatar.url;
+ await f.env.sync();
+ novel.input.value='지우려던 초안';
+ novel.markDraftEdited();
+
+ const {tabs}=f.env.link.api,{query,sendMessage}=tabs;
+ let validationStarted,releaseValidation,stageWritten,rejectStage;
+ const held=new Promise(resolve=>{validationStarted=resolve;});
+ const waitForValidation=new Promise(resolve=>{releaseValidation=resolve;});
+ const staged=new Promise(resolve=>{stageWritten=resolve;});
+ let captureOldDraft=true,holdNextQuery=false;
+ tabs.query=async()=>{
+  if(holdNextQuery){
+   holdNextQuery=false;
+   validationStarted();
+   await waitForValidation;
+  }
+  return query();
+ };
+ tabs.sendMessage=async(id,message)=>{
+  if(message.type==='stage'){
+   f.context.draft=message.text;
+   return new Promise((_,reject)=>{rejectStage=reject;stageWritten();});
+  }
+  const result=await sendMessage(id,message);
+  if(message.type==='context'&&captureOldDraft){
+   captureOldDraft=false;
+   holdNextQuery=true;
+   return structuredClone(result);
+  }
+  return result;
+ };
+
+ const olderPoll=f.env.sync();
+ await held;
+ const pending=f.env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'});
+ await staged;
+ novel.input.value='';
+ novel.markDraftEdited();
+ rejectStage(new Error('Message port closed before a response was received.'));
+ assert.equal(await pending,false);
+ releaseValidation();
+ await olderPoll;
+ await f.env.sync();
+
+ assert.equal(novel.text,'');
+ assert.equal(novel.latest,'*하루의 볼을 살짝 당긴다.*\n지우려던 초안');
+ assert.equal(novel.base,'');
+ assert.equal(novel.dirty,true);
+ assert.equal(novel.awaitingDraftSync,false);
+});
+
 for (const outcome of ['switch during injection', 'late failure', 'late success']) {
  test(`manual connection preserves the original room draft on ${outcome}`, async () => {
   const f = makePanel();
