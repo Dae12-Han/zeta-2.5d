@@ -5,7 +5,7 @@
  if(globalThis.zetaTouchConnected||!(room()||chatFrame()))return;
  globalThis.zetaTouchConnected=true;
  if(top){
-  let scene=null,transfer=null,resume=null,profileEditing=null;
+  let scene=null,transfer=null,resume=null,profileEditing=null,profileRead=null;
   // The old launcher can remain in the document after Chrome reloads the extension.
   const existing=[...document.documentElement.children].find(child=>
    child.tagName==='BUTTON'&&child.textContent==='✧ 터치 장면'&&child.style.zIndex==='2147483646');
@@ -47,14 +47,65 @@
    else open();
   });
   document.documentElement.append(button);
+  function profileEditorTitle(pattern){
+   return [...document.querySelectorAll('h1,h2,h3,h4,[role="heading"],[role="dialog"]')].find(node=>{
+    const title=node.getAttribute('aria-label')||node.textContent.trim();
+    return pattern.test(title)&&node.getClientRects().length;
+   });
+  }
+  function profileEditorFields(title,name){
+   const visible=node=>node.getClientRects().length;
+   for(let area=title;area&&area!==document.body;area=area.parentElement){
+    const descriptions=[...area.querySelectorAll('textarea')].filter(visible);
+    if(!descriptions.length)continue;
+    if(descriptions.length!==1)return null;
+    const names=[...area.querySelectorAll('input:not([type]),input[type="text"]')].filter(visible);
+    if(names.length!==1||names[0].value!==name)return null;
+    const dismiss=[...area.querySelectorAll('button,[role="button"]')].find(control=>
+     /^(취소|닫기|뒤로(?: 가기|가기)?|cancel|close|back|go back)$/i.test(
+      (control.getAttribute('aria-label')||control.getAttribute('title')||control.textContent).trim())&&
+     !control.disabled&&control.getAttribute('aria-disabled')!=='true'&&visible(control));
+    if(dismiss)return {description:descriptions[0],dismiss};
+    if(area.matches('dialog,[role="dialog"]'))return null;
+   }
+   return null;
+  }
+  const profileReadFailure={ok:false,code:'profile_details_unavailable',message:'프로필 설명을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'};
+  function watchProfileDescription({url,key,id,name}){
+   const watch={id,url,key,pending:true};
+   let finish,details,observer,timer;
+   watch.result=new Promise(resolve=>{
+    finish=response=>{
+     if(!watch.pending)return;
+     watch.pending=false;
+     observer.disconnect();clearTimeout(timer);resolve(response);
+    };
+    const read=()=>{
+     if(location.href!==url){finish(profileReadFailure);return;}
+     const title=profileEditorTitle(/^대화 프로필 편집$/);
+     if(details!==undefined){
+      if(!title)finish({ok:true,context:{details}});
+      return;
+     }
+     if(!title)return;
+     const fields=profileEditorFields(title,name);
+     if(!fields)return;
+     details=fields.description.value.trim().slice(0,4000);
+     fields.dismiss.click();
+     if(!profileEditorTitle(/^대화 프로필 편집$/))finish({ok:true,context:{details}});
+    };
+    observer=new MutationObserver(read);
+    observer.observe(document.body,{attributes:true,childList:true,subtree:true});
+    timer=setTimeout(()=>finish(profileReadFailure),1600);
+   });
+   watch.cancel=()=>finish(profileReadFailure);
+   return watch;
+  }
   function refresh(){
    button.hidden=!room();
    if(scene&&(!room()||profileEditing&&profileEditing.url!==location.href)){scene.close();return;}
    if(!profileEditing)return;
-   const editor=[...document.querySelectorAll('h1,h2,h3,h4,[role="heading"],[role="dialog"]')].some(node=>{
-    const title=node.getAttribute('aria-label')||node.textContent.trim();
-    return /^대화 프로필 (편집|추가|만들기|생성)$/.test(title)&&node.getClientRects().length;
-   });
+   const editor=profileEditorTitle(/^대화 프로필 (편집|추가|만들기|생성)$/);
    if(editor)profileEditing.seen=true;
    else if(profileEditing.seen)resumeProfileScene();
   }
@@ -69,6 +120,31 @@
     }else if(open({url:request.url,key:request.key,state:request.state})){
      respond({ok:true,context:{}});
     }else respond({ok:false,message:'이 대화방의 전체 화면이 이미 열려 있어요.'});
+   }
+   if(request.type==='scene-profile-description'){
+    const {phase,id,url,key,name}=request;
+    const matches=profileRead?.id===id&&profileRead.url===url&&profileRead.key===key;
+    if(phase==='cancel'&&matches){
+     profileRead.cancel();profileRead=null;
+     respond({ok:true,context:{}});
+    }else if(!room()||url!==location.href||!key||!id||(transfer&&transfer.key!==key)){
+     respond(profileReadFailure);
+    }else if(phase==='watch'){
+     if(profileRead?.pending||profileEditing||typeof name!=='string'||!name||profileEditorTitle(/^대화 프로필 (편집|추가|만들기|생성)$/)){
+      respond(profileReadFailure);
+     }else{
+      profileRead=watchProfileDescription({url,key,id,name});
+      respond({ok:true,context:{}});
+     }
+    }else if(phase==='read'&&matches){
+     const current=profileRead;
+     (async()=>{
+      const result=await current.result;
+      if(profileRead===current)profileRead=null;
+      respond(location.href===url?result:profileReadFailure);
+     })();
+     return true;
+    }else respond(profileReadFailure);
    }
    if(request.type==='scene-profile-editor'){
     if(!scene||!room()||request.url!==location.href||(transfer&&transfer.key!==request.key)){

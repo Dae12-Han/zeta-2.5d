@@ -49,7 +49,7 @@
      this.profileTokens.set(button,identity);
     }
     return {...entry,profile:{token:identity.token,name,description,url,custom:Boolean(custom),
-     details:details||'',canReadDetails:Boolean(details||available(detailsButton)),canEdit:available(edit),available:available(button)}};
+     details:details||'',canReadDetails:Boolean(details||available(detailsButton)||custom&&available(edit)),canEdit:available(edit),available:available(button)}};
    });
    return {entries,create:picker.create};
   }
@@ -173,7 +173,7 @@
    this.checkVisible();
    if(this.sending)fail('busy','제타에서 처리 중이에요.');
    const entry=this.openingProfiles()?.entries.find(({profile})=>profile.token===token);
-   if(!entry?.profile.canReadDetails)fail('profiles_changed','프로필이 바뀌었어요. 다시 골라 주세요.');
+   if(!entry||!entry.details&&!available(entry.detailsButton))fail('profiles_changed','프로필이 바뀌었어요. 다시 골라 주세요.');
    if(entry.details)return {details:entry.details};
    const {detailsButton,button,card}=entry;
    this.sending=true;
@@ -191,13 +191,15 @@
     if(this.getContext()===key&&button.isConnected&&detailsButton.isConnected)detailsButton.click();
    }
   }
-  openOpeningProfileEditor({key,token}){
+  openOpeningProfileEditor({key,token,expectedName}){
    this.checkRoom(key);
    this.checkVisible();
    if(this.sending)fail('busy','제타에서 처리 중이에요.');
-   const picker=this.openingProfiles();
-   const button=token===null?picker?.create:picker?.entries.find(({profile})=>profile.token===token)?.edit;
-   if(!available(button))fail('profiles_changed','제타 프로필 목록이 바뀌었어요. 다시 시도해 주세요.');
+   const picker=this.openingProfiles(),entry=picker?.entries.find(({profile})=>profile.token===token);
+   const button=token===null?picker?.create:entry?.edit;
+   if(!available(button)||expectedName!==undefined&&(!entry?.custom||entry.name!==expectedName)){
+    fail('profiles_changed','제타 프로필 목록이 바뀌었어요. 다시 시도해 주세요.');
+   }
    button.click();
    return {};
   }

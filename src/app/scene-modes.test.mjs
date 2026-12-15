@@ -919,7 +919,7 @@ test('photo details and explicit selection stay inside the same portrait picker'
  const picked=[],descriptions=[];
  const f=harness(t);
  f.novel.onProfile=token=>picked.push(token);
- f.novel.onProfileDetails=async token=>{descriptions.push(token);return '두 번째 인물의 배경';};
+ f.novel.onProfileDetails=async ({token})=>{descriptions.push(token);return '두 번째 인물의 배경';};
  const story=[
   {id:'intro',messageId:'intro',kind:'narration',text:'첫 장면'},
   {id:'picture',messageId:'intro',kind:'illustration',text:''}
@@ -931,6 +931,11 @@ test('photo details and explicit selection stay inside the same portrait picker'
  const context={story,openingProfiles,profileRequired:true,canCreateOpeningProfile:true,atStart:true,draft:'',draftKnown:false,editable:false};
  f.novel.sync(context,true,{mode:'reading'});
  const picker=f.get('[data-opening-profiles]'),list=f.get('[data-profile-list]');
+ assert.equal(Boolean(picker.open),false);
+ f.emit('[data-next]');
+ assert.equal(Boolean(picker.open),false);
+ assert.equal(f.get('[data-profile-open]').hidden,false);
+ f.novel.sync(context);
  assert.equal(Boolean(picker.open),false);
  f.emit('[data-next]');
  assert.equal(picker.open,true);

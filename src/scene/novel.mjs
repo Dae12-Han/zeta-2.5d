@@ -60,10 +60,7 @@ export class NovelView {
    if(this.openingProfile)this.closeProfileDetail();
    else this.dismissProfiles();
   });
-  this.profileOpen.addEventListener('click',()=>{
-   this.profileDismissed=false;
-   this.renderProfilePicker();
-  });
+  this.profileOpen.addEventListener('click',()=>this.openProfiles());
   this.profileCreate.addEventListener('click',()=>{
    if(this.profilePicker.open&&!this.profileCreate.hidden&&!this.profileCreate.disabled)this.onProfileEditor(null);
   });
@@ -116,6 +113,7 @@ export class NovelView {
   return sent?{name:sent.speaker,url:sent.avatar}:this.player;
  }
  get hasNext(){return this.timeline.index<this.timeline.beats.length-1;}
+ get canPickProfile(){return this.atStart&&this.profileRequired&&this.active&&!this.hasNext&&!this.waitingOnScene;}
  get nextIsReply(){
   const beat=this.timeline.current;
   return Boolean(beat&&beat.kind!=='user'&&!this.hasNext&&!this.waiting&&!this.atStart&&!this.input.disabled);
@@ -135,7 +133,7 @@ export class NovelView {
  setOpeningProfiles(required,profiles,{reset=false,canCreate=false}={}){
   const wasRequired=this.profileRequired;
   this.profileRequired=required;
-  if(reset||!required||!wasRequired)this.profileDismissed=false;
+  if(reset||!required||!wasRequired)this.profileRequested=false;
   if(!required&&!wasRequired)return;
   this.profileCreate.hidden=!required||!canCreate;
   const key=JSON.stringify([profiles,canCreate]);
@@ -250,8 +248,7 @@ export class NovelView {
   entry.photo.setAttribute('aria-hidden','true');
   entry.toggle.setAttribute('aria-expanded','true');
   entry.toggle.setAttribute('aria-label',`${entry.label} 설명 접기`);
-  entry.description.textContent=entry.details||(entry.profile.canReadDetails?'설명을 불러오는 중…':
-   entry.profile.custom&&entry.profile.canEdit?'편집에서 이 프로필의 설명을 볼 수 있어요.':'등록된 설명이 없어요.');
+  entry.description.textContent=entry.details||(entry.profile.canReadDetails?'설명을 불러오는 중…':'등록된 설명이 없어요.');
   entry.detail.scrollTop=0;
   entry.detail.tabIndex=0;
   entry.detail.focus();
@@ -263,7 +260,7 @@ export class NovelView {
   try{
    if(this.profileDetailRequest)await this.profileDetailRequest.catch(()=>{});
    if(this.openingProfile!==entry)return;
-   request=Promise.resolve(this.onProfileDetails(entry.profile.token));
+   request=Promise.resolve(this.onProfileDetails(entry.profile));
    this.profileDetailRequest=request;
    entry.details=await request||'등록된 설명이 없어요.';
    if(this.openingProfile===entry)entry.description.textContent=entry.details;
@@ -293,27 +290,28 @@ export class NovelView {
   this.profileNote.textContent=status;
   this.profileNote.hidden=!status;
  }
- dismissProfiles(){
-  if(this.openingProfile)this.closeProfileDetail({focus:false});
-  this.profileDismissed=true;
+ openProfiles(){
+  if(!this.canPickProfile)return;
+  this.profileRequested=true;
   this.renderProfilePicker();
-  this.profileOpen.focus();
+ }
+ dismissProfiles(){
+  this.profileRequested=false;
+  this.renderProfilePicker();
+  if(!this.profileOpen.hidden)this.profileOpen.focus();
  }
  renderProfilePicker(){
-  const available=this.active&&this.atStart&&this.profileRequired&&!this.hasNext&&!this.waitingOnScene;
-  if(!available){
-   if(this.openingProfile)this.closeProfileDetail({focus:false});
-   if(this.profilePicker.open)this.profilePicker.close();
-   this.profileDismissed=false;
-   this.profileOpen.hidden=true;
-   return;
-  }
-  const open=!this.profileDismissed;
+  const available=this.canPickProfile;
+  if(!available)this.profileRequested=false;
+  const open=available&&this.profileRequested;
   if(open&&!this.profilePicker.open){
    this.profilePicker.showModal();
    this.profileTitle.focus();
-  }else if(!open&&this.profilePicker.open)this.profilePicker.close();
-  this.profileOpen.hidden=open;
+  }else if(!open&&this.profilePicker.open){
+   this.closeProfileDetail({focus:false});
+   this.profilePicker.close();
+  }
+  this.profileOpen.hidden=!available||open;
  }
  setChoiceControlsDisabled(disabled){
   if(this.choicesLocked===disabled)return;
@@ -573,6 +571,7 @@ export class NovelView {
  advance(){
   if(this.waitingOnScene)return;
   if(!this.reveal.complete){this.line.textContent=this.reveal.finish();this.updateCue();this.notifyRead();return;}
+  if(this.canPickProfile){this.openProfiles();return;}
   if(this.nextIsReply){
    if(this.directEntry){
     this.choicePage=this.timeline.current.id;
@@ -591,9 +590,11 @@ export class NovelView {
    const openingControl=!this.openingActions.hidden&&
     [this.openingStart,this.openingWrite].find(button=>!button.disabled);
    const readingControl=!this.line.hidden&&this.line.tabIndex>=0?this.line:this.root.querySelector('[data-prev]:enabled');
-   if(!this.profilePicker.open)(openingControl||readingControl)?.focus();
+   const profileControl=this.profileOpen.hidden?null:this.profileOpen;
+   if(!this.profilePicker.open)(profileControl||openingControl||readingControl)?.focus();
   }
-  this.next.setAttribute('aria-label',this.nextIsReply&&this.reveal.complete?'내 차례로':this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
+  const nextAction=this.canPickProfile?'캐릭터 선택 열기':this.nextIsReply?'내 차례로':'';
+  this.next.setAttribute('aria-label',this.reveal.complete&&nextAction?nextAction:this.timeline.current?.kind==='illustration'?'다음 장면':'다음 대사');
  }
  renderLine(text){
   const sent=this.sentReply;
@@ -629,7 +630,7 @@ export class NovelView {
   this.root.querySelector('[data-speaker]').textContent=b?(b.kind==='user'?b.speaker||'나':b.kind==='speech'?b.speaker||'':''):this.atStart||waiting?'첫 장면':'연결을 기다리는 중';
   this.root.querySelector('[data-progress]').textContent=sent?'':t.beats.length?`${String(t.index+1).padStart(2,'0')} / ${String(t.beats.length).padStart(2,'0')}`:'—';
   this.root.querySelector('[data-prev]').disabled=waiting||t.index===0;
-  this.next.disabled=waiting||!this.hasNext&&!this.nextIsReply;
+  this.next.disabled=waiting||!(this.hasNext||this.nextIsReply||this.canPickProfile);
   this.line.tabIndex=waiting?-1:0;
   this.line.setAttribute('aria-disabled',String(waiting));
   this.composeButton.hidden=this.nextIsReply;

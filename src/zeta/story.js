@@ -96,7 +96,9 @@
      edit=node.querySelector(EDIT_PROFILE);
      if(edit)break;
     }
-    cards.push({button,name,edit,custom:true,description:'',avatar:img?.currentSrc||img?.getAttribute('src')||''});
+    const details=(button.getAttribute('aria-describedby')||'').split(/\s+/)
+     .map(id=>id&&doc.getElementById(id)?.textContent.trim()).filter(Boolean).join('\n').slice(0,4000);
+    cards.push({button,name,edit,custom:true,description:'',details,avatar:img?.currentSrc||img?.getAttribute('src')||''});
    }
    return {cards,create};
   }

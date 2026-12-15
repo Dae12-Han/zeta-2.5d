@@ -383,38 +383,59 @@ async function submitReply(choice=null){
   submitting=false;if(binding)update(binding.context);
  }
 }
-async function openingProfileRequest(message){
+async function openingProfileRequest(run){
  if(!binding?.context.profileRequired||connectionPaused||preparing||submitting){
   throw new Error('제타 프로필 목록이 준비되면 다시 시도해 주세요.');
  }
+ const own=epoch,room=identity(binding);
+ const checkRoom=()=>{
+  if(own!==epoch||identity(binding)!==room||connectionPaused)throw new Error('제타 대화방이 바뀌었어요.');
+ };
  submitting=true;
  update(binding.context);
  try{
   if(syncing)await syncing;
+  checkRoom();
   const selected=binding;
-  if(!selected?.context.profileRequired||connectionPaused)throw new Error('현재 제타 프로필 목록을 다시 확인해 주세요.');
-  const result=await link.bound(selected,message);
+  if(!selected.context.profileRequired)throw new Error('현재 제타 프로필 목록을 다시 확인해 주세요.');
+  const request=message=>{
+   checkRoom();
+   return link.bound(selected,message);
+  };
+  const result=await run(request,selected);
   await link.checkActive(selected);
-  if(identity(binding)!==identity(selected))throw new Error('제타 대화방이 바뀌었어요.');
-  return {selected,result};
+  checkRoom();
+  return result;
  }finally{
   submitting=false;
   if(binding)update(binding.context);
  }
 }
-async function readOpeningProfileDetails(token){
- const {result}=await openingProfileRequest({type:'openingProfileDetails',token});
- return result.details;
+async function readOpeningProfileDetails({token,custom,name}){
+ return openingProfileRequest(async(request,selected)=>{
+  if(!custom)return (await request({type:'openingProfileDetails',token})).details;
+  const watch={type:'scene-profile-description',url:selected.url,id:crypto.randomUUID()};
+  await request({...watch,phase:'watch',name});
+  let read=false;
+  try{
+   await request({type:'openOpeningProfileEditor',token,expectedName:name});
+   const result=await request({...watch,phase:'read'});
+   read=true;
+   return result.details;
+  }finally{
+   if(!read)void link.request(selected.tabId,{...watch,phase:'cancel',key:selected.context.key}).catch(()=>{});
+  }
+ });
 }
 async function openOpeningProfileEditor(token){
+ const own=epoch;
  try{
-  const {selected}=await openingProfileRequest({type:'openOpeningProfileEditor',token});
-  if(!isOverlay){
-   novel.setProfileNotice('제타 화면에서 작성하고 저장하면 여기에 표시돼요.');
-   return;
-  }
-  await link.bound(selected,{type:'scene-profile-editor',url:selected.url});
- }catch(error){novel.setProfileNotice(error.message);}
+  await openingProfileRequest(async(request,selected)=>{
+   await request({type:'openOpeningProfileEditor',token});
+   if(isOverlay)await request({type:'scene-profile-editor',url:selected.url});
+  });
+  if(!isOverlay&&own===epoch)novel.setProfileNotice('제타 화면에서 작성하고 저장하면 여기에 표시돼요.');
+ }catch(error){if(own===epoch)novel.setProfileNotice(error.message);}
 }
 async function selectOpeningProfile(token){
  if(!binding?.context.profileRequired||connectionPaused||preparing||submitting)return;

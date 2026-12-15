@@ -7,10 +7,18 @@ const source=readFileSync(new URL('./content.js',import.meta.url),'utf8');
 
 function documentFrame(url,{top=true}={}){
  const listeners=[],children=[],overlays=[],timers=[],intervals=[],headings=[];
+ let observer;
  const window={};
  window.top=top?window:{};
  const env=vm.createContext({
-  window,location:new URL(url),crypto:globalThis.crypto,setInterval:callback=>intervals.push(callback),setTimeout:callback=>timers.push(callback),
+  window,location:new URL(url),crypto:globalThis.crypto,setInterval:callback=>intervals.push(callback),
+  setTimeout(callback){timers.push(callback);return callback;},
+  clearTimeout(callback){const index=timers.indexOf(callback);if(index>=0)timers.splice(index,1);},
+  MutationObserver:class{
+   constructor(callback){this.callback=callback;}
+   observe(){observer=this.callback;}
+   disconnect(){if(observer===this.callback)observer=null;}
+  },
   document:{
    documentElement:{children,append:node=>children.push(node)},
    querySelectorAll:()=>headings,
@@ -31,7 +39,7 @@ function documentFrame(url,{top=true}={}){
   chrome:{runtime:{id:'extension',getURL:path=>'chrome-extension://extension/'+path,
    onMessage:{addListener:listener=>listeners.push(listener)}}}
  });
- return {listeners,children,overlays,headings,refresh:()=>intervals[0](),load:()=>vm.runInContext(source,env),
+ return {listeners,children,overlays,headings,mutate:()=>observer?.(),refresh:()=>intervals[0](),load:()=>vm.runInContext(source,env),
   runTimers:()=>{while(timers.length)timers.shift()();}};
 }
 
@@ -172,4 +180,35 @@ test('native profile editor temporarily reveals the room and restores the same s
  assert.equal(scene.host.hidden,false);
  assert.equal(room.children[0].textContent,'✧ 터치 장면');
  assert.equal(room.overlays.length,1);
+});
+
+test('profile details read only the requested editor and dismiss without saving',async()=>{
+ const url='https://zeta-ai.io/ko/rooms/example',room=documentFrame(url);
+ room.load();
+ const [listen]=room.listeners;
+ const request=(phase,options={})=>new Promise(resolve=>listen({
+  channel:'zeta-touch-v1',type:'scene-profile-description',key:'frame:one',id:'profile-read',url,phase,...options
+ },{id:'extension'},response=>resolve(structuredClone(response))));
+ assert.equal((await request('watch',{name:'세레나'})).ok,true);
+ assert.equal((await request('watch',{name:'다른 인물',id:'other'})).ok,false);
+ const read=request('read');
+ const name={value:'다른 인물',getClientRects:()=>[{}]};
+ const description={value:'달빛 도서관의 기록관',getClientRects:()=>[{}]};
+ const clicks=[];
+ const control=(label,click)=>({
+  getAttribute:()=>null,textContent:label,getClientRects:()=>[{}],click
+ });
+ const save=control('저장하기',()=>clicks.push('save'));
+ const dismiss=control('취소',()=>{clicks.push('dismiss');room.headings.pop();});
+ const heading={
+  getAttribute:()=>null,textContent:'대화 프로필 편집',getClientRects:()=>[{}],
+  querySelectorAll:selector=>selector==='textarea'?[description]:selector.startsWith('input')?[name]:[save,dismiss]
+ };
+ room.headings.push(heading);
+ room.mutate();
+ assert.deepEqual(clicks,[]);
+ name.value='세레나';
+ room.mutate();
+ assert.deepEqual(await read,{ok:true,context:{details:description.value}});
+ assert.deepEqual(clicks,['dismiss']);
 });
