@@ -316,6 +316,83 @@ test('a poll started before a preparation timeout cannot release the cleared dra
  assert.equal(novel.awaitingDraftSync,false);
 });
 
+test('an earlier poll cannot restore a cleared draft while preparation is still pending',async()=>{
+ const f=makePanel(),novel=f.env.novel;
+ f.context.draft='';
+ f.context.preferredAvatar=firstAvatar.url;
+ await f.env.sync();
+ novel.input.value='지우려던 초안';
+ novel.markDraftEdited();
+
+ const {tabs}=f.env.link.api,{query,sendMessage}=tabs;
+ let signalRead,releaseRead,signalStage,rejectStage;
+ const readStarted=new Promise(resolve=>{signalRead=resolve;});
+ const readHeld=new Promise(resolve=>{releaseRead=resolve;});
+ const stageWritten=new Promise(resolve=>{signalStage=resolve;});
+ tabs.query=async()=>{tabs.query=query;signalRead();await readHeld;return query();};
+ tabs.sendMessage=(id,message)=>{
+  if(message.type!=='stage')return sendMessage(id,message);
+  f.context.draft=message.text;
+  return new Promise((_,reject)=>{rejectStage=reject;signalStage();});
+ };
+
+ const poll=f.env.sync();
+ await readStarted;
+ const pending=f.env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'});
+ await stageWritten;
+ novel.input.value='';
+ novel.markDraftEdited();
+ releaseRead();
+ await poll;
+ const textWhilePreparing=novel.text;
+ rejectStage(new Error('Message port closed before a response was received.'));
+ assert.equal(await pending,false);
+ await f.env.sync();
+
+ assert.equal(textWhilePreparing,'');
+ assert.equal(novel.text,'');
+ assert.equal(novel.latest,'*하루의 볼을 살짝 당긴다.*\n지우려던 초안');
+ assert.equal(novel.dirty,true);
+});
+
+test('a same-room avatar refresh can supersede an older preparation without overwriting its draft',async()=>{
+ const f=makePanel(),novel=f.env.novel;
+ f.context.draft='';
+ f.context.preferredAvatar=firstAvatar.url;
+ await f.env.sync();
+ novel.input.value='장면에서 쓴 답장';
+ novel.markDraftEdited();
+
+ const {tabs}=f.env.link.api,{query,sendMessage}=tabs;
+ let signalRead,releaseRead,signalStage,finishStage;
+ const readStarted=new Promise(resolve=>{signalRead=resolve;});
+ const readHeld=new Promise(resolve=>{releaseRead=resolve;});
+ const stageWritten=new Promise(resolve=>{signalStage=resolve;});
+ tabs.query=async()=>{tabs.query=query;signalRead();await readHeld;return query();};
+ tabs.sendMessage=(id,message)=>{
+  if(message.type!=='stage')return sendMessage(id,message);
+  f.context.draft=message.text;
+  return new Promise(resolve=>{finishStage=resolve;signalStage();});
+ };
+
+ const poll=f.env.sync();
+ await readStarted;
+ const pending=f.env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'});
+ await stageWritten;
+ f.context.avatars=[lastAvatar];
+ f.context.preferredAvatar=lastAvatar.url;
+ releaseRead();
+ await poll;
+ const selectedAfterPoll=f.select.value;
+ finishStage({ok:true,context:{...f.context}});
+
+ assert.equal(await pending,false);
+ assert.equal(selectedAfterPoll,lastAvatar.url);
+ assert.equal(f.env.pendingId,null);
+ assert.equal(novel.chip.hidden,true);
+ assert.equal(novel.text,'장면에서 쓴 답장');
+});
+
 for (const outcome of ['switch during injection', 'late failure', 'late success']) {
  test(`manual connection preserves the original room draft on ${outcome}`, async () => {
   const f = makePanel();
