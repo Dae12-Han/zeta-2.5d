@@ -34,8 +34,8 @@
   <tr>
     <td valign="top">도입부를 읽고, 바로 시작하거나 첫 대사를 써요.<br><br><a href="docs/images/readme/cassian-opening.jpg"><img src="docs/images/readme/cassian-opening.jpg" width="172" alt="연회장 배경 위에 보이는 시작 지문과 바로 시작, 직접 입력 버튼"></a></td>
     <td valign="top">대사와 삽화를 한 장면씩 넘겨 봐요.<br><br><a href="docs/images/readme/cassian-reading.jpg"><img src="docs/images/readme/cassian-reading.jpg" width="172" alt="카시안의 이름과 대사, 이전·다음 대사 버튼이 보이는 대사창"></a></td>
-    <td valign="top">직접 쓰거나 제타의 답장 선택지를 골라요.</td>
-    <td valign="top">쓰다듬거나 볼을 당겨 답장에 담아요.</td>
+    <td valign="top">직접 쓰거나 제타의 답장 선택지를 골라요.<br><br><a href="docs/images/readme/rofan-reply.jpg"><img src="docs/images/readme/rofan-reply.jpg" width="172" alt="연회장을 배경으로 제타에 보낼 답장 초안을 쓰는 화면"></a></td>
+    <td valign="top">쓰다듬거나 볼을 당겨 답장에 담아요.<br><br><a href="docs/images/readme/rofan-touch.jpg"><img src="docs/images/readme/rofan-touch.jpg" width="172" alt="아르웬의 얼굴과 볼 당기기 등 터치 동작 메뉴"></a></td>
   </tr>
   <tr>
     <th width="25%">전체 화면</th>
@@ -45,9 +45,9 @@
   </tr>
   <tr>
     <td valign="top">장면을 제타 탭 전체로 펼쳐요.<br><br><a href="docs/images/readme/cassian-fullscreen.jpg"><img src="docs/images/readme/cassian-fullscreen.jpg" width="172" alt="카시안의 대사와 제타로 돌아가기 버튼이 보이는 전체 화면"></a></td>
-    <td valign="top">지문에 맞춰 미소나 눈 감기를 보여줘요.</td>
-    <td valign="top">내가 준비한 이미지로 외형을 바꿔요.</td>
-    <td valign="top">시선을 피했다 다시 마주 봐요.</td>
+    <td valign="top">지문에 맞춰 표정과 동작을 보여줘요.<br><br><a href="docs/images/readme/rofan-narration.jpg"><img src="docs/images/readme/rofan-narration.jpg" width="172" alt="아르웬의 행동 지문과 고개 숙임 연출 안내가 보이는 화면"></a></td>
+    <td valign="top">내가 준비한 이미지로 외형을 바꿔요.<br><br><a href="docs/images/readme/rofan-appearance.jpg"><img src="docs/images/readme/rofan-appearance.jpg" width="172" alt="아르웬의 기본 이미지와 표정 이미지를 골라 등록하는 화면"></a></td>
+    <td valign="top">시선을 피했다 다시 마주 봐요.<br><br><a href="docs/images/readme/rofan-eye.jpg"><img src="docs/images/readme/rofan-eye.jpg" width="172" alt="아르웬과 시선을 피했다 다시 마주 본 뒤 생긴 행동 문장"></a></td>
   </tr>
 </table>
 
