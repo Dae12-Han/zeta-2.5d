@@ -314,7 +314,12 @@ async function prepare({action,mode}){
   }
   const context=await link.bound(selected,request);
   if(own!==epoch)return false;
-  if(selection!==characterRevision){say(changedCharacterMessage,true);return false;}
+  if(selection!==characterRevision){
+   // The previous character's action can still have changed this room's native draft.
+   if(draftAtRequest!==null)novel.keepDraftUntilSync(novel.text!==draftAtRequest);
+   say(changedCharacterMessage,true);
+   return false;
+  }
   pendingId=id;binding={...selected,context};gestures.draft.value=context.draft;
   const draftEdited=draftAtRequest!==null&&novel.text!==draftAtRequest&&novel.text!==context.draft;
   if(draftAtRequest!==null&&!draftEdited){novel.accept(context.draft);novel.prepared(targeted);}
@@ -325,7 +330,7 @@ async function prepare({action,mode}){
  }catch(error){
   if(own!==epoch)return false;
   // The native UI may have applied the draft before the transport failed.
-  if(error.code==='no_connection'&&selection===characterRevision&&draftAtRequest!==null)
+  if(error.code==='no_connection'&&draftAtRequest!==null)
    novel.keepDraftUntilSync(novel.text!==draftAtRequest);
   pendingId=null;say(selection!==characterRevision?changedCharacterMessage:error.message,true);return false;
  }

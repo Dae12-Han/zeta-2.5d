@@ -355,7 +355,12 @@ test('an earlier poll cannot restore a cleared draft while preparation is still 
  assert.equal(novel.dirty,true);
 });
 
-test('a same-room avatar refresh can supersede an older preparation without overwriting its draft',async()=>{
+for(const {name,clear,timeout} of [
+ {name:'a typed draft survives a late success'},
+ {name:'a draft cleared before a late success stays empty',clear:'before'},
+ {name:'a draft cleared before a timeout stays empty',clear:'before',timeout:true},
+ {name:'a draft cleared after a timeout stays empty',clear:'after',timeout:true}
+])test(`when the same-room character changes, ${name}`,async()=>{
  const f=makePanel(),novel=f.env.novel;
  f.context.draft='';
  f.context.preferredAvatar=firstAvatar.url;
@@ -372,25 +377,37 @@ test('a same-room avatar refresh can supersede an older preparation without over
  tabs.sendMessage=(id,message)=>{
   if(message.type!=='stage')return sendMessage(id,message);
   f.context.draft=message.text;
-  return new Promise(resolve=>{finishStage=resolve;signalStage();});
+  return new Promise((resolve,reject)=>{
+   finishStage=()=>timeout
+    ?reject(new Error('Message port closed before a response was received.'))
+    :resolve({ok:true,context:{...f.context}});
+   signalStage();
+  });
  };
 
  const poll=f.env.sync();
  await readStarted;
  const pending=f.env.prepare({mode:'cheek',action:'*볼을 살짝 당긴다.*'});
  await stageWritten;
+ if(clear==='before'){novel.input.value='';novel.markDraftEdited();}
  f.context.avatars=[lastAvatar];
  f.context.preferredAvatar=lastAvatar.url;
  releaseRead();
  await poll;
  const selectedAfterPoll=f.select.value;
- finishStage({ok:true,context:{...f.context}});
+ finishStage();
 
  assert.equal(await pending,false);
+ if(clear==='after'){novel.input.value='';novel.markDraftEdited();}
+ await f.env.sync();
  assert.equal(selectedAfterPoll,lastAvatar.url);
+ assert.equal(f.select.value,lastAvatar.url);
  assert.equal(f.env.pendingId,null);
  assert.equal(novel.chip.hidden,true);
- assert.equal(novel.text,'장면에서 쓴 답장');
+ assert.equal(novel.text,clear?'':'장면에서 쓴 답장');
+ assert.equal(novel.latest,'*하루의 볼을 살짝 당긴다.*\n장면에서 쓴 답장');
+ assert.equal(novel.base,'');
+ assert.equal(novel.dirty,true);
 });
 
 for (const outcome of ['switch during injection', 'late failure', 'late success']) {
