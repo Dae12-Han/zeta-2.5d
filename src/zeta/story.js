@@ -181,6 +181,16 @@
   return null;
  }
  function isUserChat(chat){return !!chat.closest('.bg-bubble-user');}
+ function readChoiceMessages(doc){
+  const log=doc.querySelector('[aria-label="Chat messages"]');
+  const virtualRows=[...(log?.querySelectorAll(VIRTUAL_ROW)||[])];
+  // Optimistic messages can use keys outside the persistent transcript.
+  const rows=virtualRows.length?virtualRows:messageRows(doc);
+  return rows.map(row=>({
+   id:messageKey(row),
+   user:[...row.querySelectorAll('.chat')].some(chat=>isUserChat(chat)&&chat.textContent.trim())
+  }));
+ }
  function readPlayer(doc){
   for(const message of messageRows(doc).reverse()){
    const chat=[...message.querySelectorAll('.chat')].findLast(isUserChat);
@@ -273,5 +283,5 @@
  function readChoices(dock){
   return choiceEntries(dock).map(({text,parts})=>({text,parts}));
  }
- return {runs,readStory,readMessageOrder,readRoomOpening,readOpeningProfiles,readProfileDetails,readPlayer,readChoices,choiceEntries};
+ return {runs,readStory,readMessageOrder,readRoomOpening,readOpeningProfiles,readProfileDetails,readPlayer,readChoices,choiceEntries,readChoiceMessages};
 });
