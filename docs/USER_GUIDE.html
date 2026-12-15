@@ -4,56 +4,250 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>너와, 다음 장면 · 설치부터 첫 대화와 답장까지</title>
 <style>
-:root{color-scheme:dark;--bg:#17161d;--card:#222029;--ink:#f3eee7;--muted:#bcb3c1;--gold:#efd1a5;--line:#e5ccab29;font:16px/1.75 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:90px}body{margin:0;background:radial-gradient(ellipse at 80% 0,#3d2f3633,transparent 45%),var(--bg);color:var(--ink)}a{color:var(--gold);text-underline-offset:4px}button{font:inherit;cursor:pointer}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #f7d89d;outline-offset:5px}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}
-.top{position:sticky;top:0;z-index:5;background:#17161def;backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}.top .wrap{display:flex;align-items:center;gap:22px;padding:16px 0}.brand{color:var(--ink);text-decoration:none;font-size:18px;font-weight:750;white-space:nowrap}.brand span{color:var(--gold);font-weight:400}nav{display:flex;gap:18px;margin-left:auto;font-size:13px;overflow:auto;white-space:nowrap}nav a{color:var(--muted);text-decoration:none}nav a:hover{color:var(--gold)}
-.intro{padding:70px 0 45px}h1{font-size:clamp(34px,5.5vw,62px);line-height:1.25;letter-spacing:-.055em;margin:0 0 24px;max-width:820px}h1 em{font-style:normal;color:var(--gold)}.lead{font-size:17px;color:var(--muted);max-width:750px}.route{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}.route a{padding:6px 13px;border:1px solid var(--line);border-radius:25px;font-size:13px;text-decoration:none}.route a:hover{background:#efd1a519}.route .primary{background:var(--gold);color:#28212a;font-weight:700}.route .primary:hover{background:#f8e0bc}.notice{padding:15px 20px;border-left:3px solid var(--gold);background:#efd1a50b;border-radius:0 9px 9px 0;color:var(--muted);font-size:13px}.notice strong{color:var(--ink)}
-section.step{padding:42px 0 58px;border-top:1px solid var(--line)}.step-head{display:flex;gap:18px;align-items:flex-start;margin-bottom:24px}.step-num{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--gold);color:#28212a;font-size:13px;font-weight:750}.step-head h2{margin:0;font-size:26px;letter-spacing:-.04em;line-height:1.4}.step-head p{margin:8px 0 0;color:var(--muted);font-size:14px}.split{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}.split.narrow{grid-template-columns:.9fr 1.1fr}.copy h3{font-size:17px;margin:4px 0 10px}.copy p{color:var(--muted);font-size:14px}.copy strong{color:var(--ink)}.copy ol,.copy ul{padding-left:22px;font-size:14px;color:var(--muted)}.copy li{margin:12px 0}.copy code{color:var(--gold);font:inherit;font-weight:600}.flow-card{background:var(--card);border:1px solid var(--line);padding:22px;border-radius:12px;margin-top:22px}.flow-card p{margin:5px 0}.hint{font-size:12px!important;color:var(--muted)}
-figure{margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#25212c}.shot{position:relative;line-height:0}.shot svg{display:block;width:100%;height:auto}.zoom{position:absolute;right:12px;top:12px;z-index:1;background:#15131ee8;color:#fff;border:1px solid #fff4;border-radius:20px;font-size:11px;padding:6px 12px;line-height:1.5}.shot svg .mark{cursor:pointer;outline:none}.mark circle{fill:#f1d0a0;stroke:#2b2331;stroke-width:5}.mark text{font:700 14px -apple-system,sans-serif;fill:#29212b;text-anchor:middle;dominant-baseline:central;pointer-events:none}.mark:focus circle,.mark:hover circle,.mark[aria-pressed=true] circle{fill:#fff2ce;stroke:#fff;stroke-width:6}.highlight{fill:none;stroke:#f1d0a0;stroke-width:5;pointer-events:none}.gesture-arrow{fill:none;stroke:#f1d0a0;stroke-width:3;stroke-linecap:round;pointer-events:none}
-figcaption{padding:16px 20px;line-height:1.7;font-size:13px;color:var(--muted);border-top:1px solid var(--line);min-height:74px}figcaption strong{color:var(--gold)}.legend{list-style:none;padding:0!important;display:grid;gap:8px}.legend button{width:100%;display:flex;gap:11px;text-align:left;align-items:center;color:var(--muted);font-size:13px;border:1px solid var(--line);border-radius:9px;padding:12px 14px;background:var(--card)}.legend button b{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#efd1a519;color:var(--gold);font-size:12px}.legend button[aria-pressed=true]{border-color:#efd1a583;color:var(--ink)}.legend button:hover{border-color:var(--gold)}
-details{border-bottom:1px solid var(--line);padding:17px 0}summary{cursor:pointer;font-size:15px}details p{font-size:14px;color:var(--muted);margin:12px 0 4px}footer{border-top:1px solid var(--line);padding:28px 0 50px;color:var(--muted);font-size:12px}.links{display:flex;gap:20px;flex-wrap:wrap;margin-top:15px}
-dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:95vw;max-height:95dvh;background:#1b1921;color:var(--ink)}dialog::backdrop{background:#09080edb;backdrop-filter:blur(9px)}.lightbox-head{position:sticky;top:0;display:flex;align-items:center;gap:20px;justify-content:space-between;padding:12px 18px;background:#1b1921f5;font-size:13px}.lightbox-head button{border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);padding:5px 12px}dialog img{display:block;width:auto;max-width:92vw;height:auto}
-.beginner-steps{max-width:760px}
-.beginner-steps pre,.image-tip pre{padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere}
-.image-tip{padding:20px 22px;background:var(--card);border:1px solid var(--line);border-radius:12px}
-.image-tip h3{margin:0;font-size:15px}.image-tip p,.image-tip pre{font-size:13px;color:var(--muted)}
-.image-routes,.image-prompt{margin-bottom:24px}
-.guide-next{margin:24px 0 0;font-size:14px;font-weight:650}
-.capture-stack{display:grid;gap:14px;min-width:0}
-.guide-capture{width:100%;max-width:470px}
-.guide-capture.compact{max-width:360px}
-.guide-capture img{display:block;width:100%;height:auto}
-.guide-capture figcaption{padding:12px 16px;min-height:0;display:flex;align-items:baseline;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
-.guide-capture .capture-zoom{padding:0;border:0;background:transparent;color:var(--gold);text-decoration:underline;text-underline-offset:3px;font-size:inherit;flex:none}
-.capture-focus{position:absolute;border:2px solid #f8d899;border-radius:6px;pointer-events:none}
-@media(max-width:760px){html{scroll-padding-top:112px}.wrap{width:calc(100% - 32px)}.top .wrap{gap:12px;flex-wrap:wrap;padding:11px 0}nav{margin-left:0;width:100%;gap:20px;font-size:12px}.intro{padding:40px 0 30px}.split,.split.narrow{grid-template-columns:1fr;gap:20px}.step-head h2{font-size:23px}.step-head{gap:12px}.step-num{width:32px;height:32px}section.step{padding:30px 0 36px}.legend{grid-template-columns:1fr 1fr}.legend button{font-size:12px;padding:10px}.image-panel{width:min(100%,480px);margin:auto}.lead{font-size:15px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}@media print{.top,.zoom,dialog{display:none!important}body{background:#fff;color:#15121a}.wrap{width:100%}.intro{padding:12px 0}h1{font-size:30px}.lead,.copy p,.copy li,.hint,figcaption{color:#333!important}section.step{break-inside:avoid}.split{gap:20px}figure{max-width:80%;margin:auto}a{color:#4c385b}}
+:root {
+ color-scheme: dark;
+ --night: #1d1923;
+ --card: #2a2331;
+ --active: #3b2e3e;
+ --ink: #fbf4e8;
+ --muted: #d2c5cf;
+ --line: #59495d;
+ --gold: #efd1a5;
+ --accent: var(--gold);
+ font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+body { margin: 0; background: var(--night); color: var(--ink); }
+a { color: var(--accent); text-underline-offset: .22em; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid #f7d89d; outline-offset: 4px; }
+.wrap { width: min(1120px, calc(100% - 64px)); margin-inline: auto; }
+.skip { position: fixed; top: 8px; left: 8px; z-index: 10; padding: 8px 16px; background: var(--card); transform: translateY(-150%); }
+.skip:focus { transform: none; }
+
+.top {
+ position: sticky; top: 0; z-index: 5;
+ background: #1d1923f7; border-bottom: 1px solid #efd1a527;
+}
+.top .wrap { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 24px; }
+.brand { color: #fcf5e9; text-decoration: none; white-space: nowrap; font-size: 19px; font-weight: 750; letter-spacing: -.04em; }
+.brand span { color: var(--gold); }
+.top nav { display: flex; align-items: center; gap: clamp(16px, 3vw, 32px); }
+.top nav a { color: #e6dce3; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.top nav a:hover { color: var(--gold); }
+.top nav .repo { border: 1px solid #efd1a54d; border-radius: 8px; padding: 6px 12px; }
+
+.intro {
+ background: linear-gradient(transparent 72%, var(--night)), radial-gradient(ellipse at 82% 36%, #5f4134 0, #312535 38%, var(--night) 72%);
+ color: #fbf4e8;
+}
+.intro-grid {
+ display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+ gap: clamp(32px, 7vw, 108px); align-items: center; padding-block: 52px;
+}
+h1 {
+ font-size: clamp(36px, 5vw, 68px); line-height: 1.16;
+ letter-spacing: -.065em; margin: 0 0 22px; word-break: keep-all;
+}
+h1 em { color: var(--gold); font-style: normal; }
+.lead { color: #e1d5db; font-size: clamp(15px, 1.5vw, 18px); margin: 0; max-width: 33em; word-break: keep-all; }
+.route { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.route a {
+ display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px;
+ padding: 9px 17px; border: 1px solid #efd1a56b; border-radius: 8px;
+ color: #f5e8d7; font-size: 14px; font-weight: 700; text-decoration: none;
+}
+.route a:hover { background: #efd1a51a; }
+.route .primary { background: var(--gold); border-color: var(--gold); color: #261c23; }
+.route .primary:hover { background: #f9dfba; }
+.platform { margin: 12px 0 0; font-size: 13px; color: #cfbfca; }
+.hero-capture {
+ width: min(100%, 372px); justify-self: center; border-color: #efd1a56b;
+ background: #28212d; box-shadow: 0 24px 56px #0e0a1780;
+}
+.hero-capture img { display: block; width: 100%; height: auto; }
+.hero-capture figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; min-height: 0; padding: 11px 15px; color: #f4e6d6; border-color: #efd1a535; }
+.hero-capture .capture-zoom { color: var(--gold); }
+
+.topic-nav {
+ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+ padding-block: 20px; gap: 12px; border-bottom: 1px solid var(--line);
+}
+.topic-nav a {
+ display: flex; align-items: center; justify-content: space-between; gap: 10px;
+ min-height: 48px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 9px;
+ color: var(--ink); background: var(--card); font-weight: 700; font-size: 14px; text-decoration: none;
+}
+.topic-nav a:hover { color: var(--accent); border-color: var(--accent); }
+.topic-nav span { color: var(--accent); }
+
+section.step { padding-block: 48px 52px; border-bottom: 1px solid var(--line); }
+.step-head { max-width: 760px; margin-bottom: 24px; }
+.step-head h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.05em; line-height: 1.35; word-break: keep-all; }
+.step-head p { margin: 8px 0 0; color: var(--muted); }
+.split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 64px); align-items: start; }
+.split.narrow { grid-template-columns: minmax(0, 1.25fr) minmax(0, .85fr); }
+.copy h3, .image-tip h3 { font-size: 18px; margin: 0 0 8px; }
+.copy p, .copy ol, .copy ul, .step > p { color: var(--muted); }
+.copy strong { color: var(--ink); }
+.copy ol, .copy ul { padding-left: 24px; margin: 0 0 24px; }
+.copy li + li { margin-top: 12px; }
+.copy code, kbd { font-size: .9em; color: var(--accent); overflow-wrap: anywhere; }
+.copy p { margin: 8px 0 15px; }
+.copy ol + h3 { margin-top: 24px; }
+.notice, .flow-card, .image-tip { padding: 16px 18px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.notice { border-left: 3px solid var(--accent); }
+.flow-card { margin-top: 22px; }
+.flow-card p { margin: 5px 0; }
+.hint, .image-tip p { font-size: 14px; }
+.image-tip pre { padding: 14px; border-radius: 8px; background: var(--night); white-space: pre-wrap; overflow-wrap: anywhere; }
+.image-routes, .image-prompt { margin-bottom: 24px; }
+.guide-next { margin: 24px 0 0; font-weight: 700; }
+.command-box { margin: 10px 0 12px; border-radius: 10px; background: #28212d; color: #faf1e4; }
+.command-box pre { margin: 0; padding: 15px 17px; overflow: auto; line-height: 1.65; }
+.command-box code { color: inherit; white-space: pre; }
+.command-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 16px 12px; font-size: 13px; }
+.command-actions button { min-height: 36px; border: 1px solid #efd1a567; border-radius: 6px; background: transparent; color: var(--gold); padding: 3px 10px; }
+.command-actions button:hover { background: #efd1a51a; }
+
+figure { margin: 0; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+figcaption { padding: 12px 16px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+figcaption strong { color: var(--ink); }
+.capture-stack { display: grid; gap: 14px; min-width: 0; }
+.guide-capture { width: 100%; max-width: 470px; }
+.guide-capture.compact { max-width: 360px; }
+.guide-capture.tall { max-width: 300px; }
+.guide-capture img { display: block; width: 100%; height: auto; }
+.guide-capture.tall img { max-height: 360px; object-fit: contain; }
+.guide-capture figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; }
+.capture-zoom { min-height: 34px; padding: 0; border: 0; background: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
+.capture-focus { position: absolute; border: 2px solid #f8d899; border-radius: 6px; pointer-events: none; }
+.shot { position: relative; line-height: 0; }
+.shot svg { display: block; width: 100%; height: auto; }
+.guide-capture.tall .shot svg { width: min(100%, 246px); margin-inline: auto; }
+.zoom { position: absolute; right: 12px; top: 12px; z-index: 1; background: #15131ee8; color: #fff; border: 1px solid #fff6; border-radius: 7px; font-size: 12px; padding: 6px 12px; line-height: 1.5; }
+.mark { cursor: pointer; }
+.mark circle { fill: #f1d0a0; stroke: #2b2331; stroke-width: 5; }
+.mark text { font: 700 14px sans-serif; fill: #29212b; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.mark:focus circle, .mark:hover circle, .mark[aria-pressed=true] circle { fill: #fff2ce; stroke: #fff; stroke-width: 6; }
+.highlight, .gesture-arrow { fill: none; stroke: #f1d0a0; pointer-events: none; }
+.highlight { stroke-width: 5; }
+.gesture-arrow { stroke-width: 3; stroke-linecap: round; }
+.legend, .copy .legend { list-style: none; padding: 0; display: grid; gap: 8px; margin-block: 12px; }
+.legend li + li { margin-top: 0; }
+.legend button { width: 100%; display: flex; gap: 11px; align-items: center; text-align: left; color: var(--ink); font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); }
+.legend b { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--night); color: var(--accent); font-size: 12px; }
+.legend button[aria-pressed=true], .legend button:hover { border-color: var(--accent); background: var(--active); }
+#send .split { margin-bottom: 24px; }
+#send [data-figure="compose"] { max-width: 780px; }
+#send > .legend { max-width: 780px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#extra .split + .split { margin-top: 28px; }
+
+details { border-bottom: 1px solid var(--line); padding: 13px 0; }
+summary { cursor: pointer; font-weight: 650; }
+details p { color: var(--muted); margin: 8px 0 4px; }
+#help details { max-width: 760px; }
+footer { padding: 24px 0 44px; color: var(--muted); font-size: 13px; }
+footer p { margin: 6px 0 12px; }
+.links { display: flex; gap: 16px; flex-wrap: wrap; }
+dialog { border: 1px solid #efd1a55c; border-radius: 12px; padding: 0; max-width: 95vw; max-height: 95dvh; background: var(--night); color: #fff8ef; }
+dialog::backdrop { background: #09080edb; }
+.lightbox-head { position: sticky; top: 0; display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 10px 14px; background: var(--night); font-size: 13px; }
+.lightbox-head button { flex: none; border: 1px solid #efd1a567; border-radius: 6px; background: transparent; color: inherit; padding: 5px 10px; }
+dialog img { display: block; width: auto; max-width: 92vw; max-height: calc(95dvh - 65px); height: auto; margin-inline: auto; }
+
+@media (max-width: 760px) {
+ .wrap { width: calc(100% - 36px); }
+ .top .wrap { min-height: 58px; gap: 12px; }
+ .top nav { gap: 14px; }
+ .top nav a { font-size: 13px; }
+ .top nav .repo { display: none; }
+ .intro-grid, .split, .split.narrow { grid-template-columns: 1fr; gap: 24px; }
+ .intro-grid { padding-block: 40px 28px; }
+ .hero-capture { width: min(100%, 340px); }
+ .topic-nav { gap: 8px; }
+ .topic-nav a { padding-inline: 9px; font-size: 13px; }
+ section.step { padding-block: 34px 38px; }
+ #send > .legend { grid-template-columns: 1fr; }
+}
+@media (max-width: 380px) {
+ .brand { font-size: 16px; }
+ .top nav { gap: 10px; }
+ .topic-nav { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+ :root {
+  color-scheme: light;
+  --night: #fff;
+  --card: #fff;
+  --active: #f6f1ed;
+  --ink: #221b20;
+  --muted: #494047;
+  --line: #d7ccd2;
+  --accent: #764638;
+ }
+ .top, .topic-nav, .route, .zoom, .capture-zoom, .command-actions, dialog { display: none !important; }
+ .intro, .hero-capture, .command-box { background: var(--card); color: var(--ink); }
+ .wrap { width: 100%; }
+ .intro-grid { padding-block: 12px; }
+ h1 em, .lead, .platform, .hero-capture figcaption { color: var(--ink); }
+ figure { break-inside: avoid; }
+}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap">
- <a class="brand" href="#intro">너와, 다음 장면 <span>/ 사용 안내</span></a>
- <nav aria-label="안내 목차"><a href="#install">설치</a><a href="#start">장면 열기</a><a href="#opening">첫 대화</a><a href="#images">이미지 준비</a><a href="#download">제타 다운로드</a><a href="#register">이미지 등록</a><a href="#touch">너에게 닿기</a><a href="#send">답장·선택지</a><a href="#help">도움말</a></nav>
-</div></header>
-<main class="wrap">
-<div id="intro" class="intro">
- <h1>좋아하는 캐릭터의 모습으로<br><em>내 장면을 시작해요.</em></h1>
- <p class="lead">PC Chrome에서 확장을 설치하고, 제타 대화방을 장면으로 열어 보세요. 첫 대화를 시작하고, 원하는 캐릭터 외형으로 터치하거나 제타 선택지로 답장할 수 있어요.</p>
- <div class="route"><a class="primary" href="#install">처음부터 따라가기 ↓</a><a href="#start">확장이 설치돼 있다면 장면 열기 ↓</a></div>
-</div>
+<a class="skip" href="#guide">사용법 본문으로 건너뛰기</a>
+<header class="top">
+ <div class="wrap">
+  <a class="brand" href="#intro">너와, <span>다음 장면</span></a>
+  <nav aria-label="주요 메뉴">
+   <a href="#install">설치</a>
+   <a href="#start">사용법</a>
+   <a href="#help">도움말</a>
+   <a class="repo" href="https://github.com/Dae12-Han/zeta-miyeonsi">GitHub ↗</a>
+  </nav>
+ </div>
+</header>
+<main>
+ <section id="intro" class="intro" aria-labelledby="intro-title">
+  <div class="wrap intro-grid">
+   <div>
+    <h1 id="intro-title">제타에서 하던 채팅,<br><em>이번엔 미연시로.</em></h1>
+    <p class="lead">대사창을 한 줄씩 넘겨 읽고, 내 차례엔 선택지를 고르거나 직접 답해요. 같은 제타 대화방에서 이야기가 이어져요.</p>
+    <div class="route">
+     <a class="primary" href="#install">설치 방법 보기 <span aria-hidden="true">↓</span></a>
+     <a href="#start">이미 설치했어요</a>
+    </div>
+    <p class="platform">제타 웹용 PC Chrome 확장</p>
+   </div>
+   <figure class="hero-capture">
+    <img src="images/readme/cassian-dialogue.jpg" width="969" height="1200" alt="연회장에서 카시안의 대사가 뜬 제타 장면 화면" fetchpriority="high">
+    <figcaption><span>〈로판 엑스트라로 빙의되었다.〉</span><button class="capture-zoom" type="button" data-zoom="hero" aria-label="카시안의 장면 화면 크게 보기">크게 보기 ↗</button></figcaption>
+   </figure>
+  </div>
+ </section>
+ <div class="wrap" id="guide">
+  <nav class="topic-nav" aria-label="기능별 사용법">
+   <a href="#send">답장·선택지 <span aria-hidden="true">↓</span></a>
+   <a href="#touch">터치·눈맞춤 <span aria-hidden="true">↓</span></a>
+   <a href="#images">캐릭터 이미지 <span aria-hidden="true">↓</span></a>
+  </nav>
 
 <section id="install" class="step" aria-labelledby="install-title">
- <div class="step-head"><span class="step-num" aria-hidden="true">01</span><div><h2 id="install-title">Chrome에 확장 설치하기</h2><p>컴퓨터에서 제타를 사용할 Chrome 프로필을 열어 주세요.</p></div></div>
+ <div class="step-head"><div><h2 id="install-title">Chrome에 확장 설치하기</h2><p>PC Chrome 116 이상과 Node.js 20 이상이 필요해요.</p></div></div>
  <div class="split"><div class="copy beginner-steps">
   <ol>
-   <li><a href="https://github.com/Dae12-Han/zeta-miyeonsi/archive/refs/heads/master.zip">최신 소스 ZIP</a>을 받아 압축을 풀고, <a href="https://nodejs.org/ko/download">Node.js</a> 20 이상을 설치해 주세요. 이미 빌드된 <code>dist/extension</code> 폴더가 있다면 3번부터 시작해도 돼요.</li>
-   <li>터미널에서 압축을 푼 폴더를 열고 아래 명령을 순서대로 실행해 주세요. 빌드가 끝나면 <code>dist/extension</code> 폴더가 생겨요.
-    <pre><code>npm run assets
-npm run assets:verify
+   <li><strong>소스 받기</strong><br><a href="https://github.com/Dae12-Han/zeta-miyeonsi/archive/refs/heads/master.zip">최신 소스 ZIP</a>을 받아 압축을 풀고 <a href="https://nodejs.org/ko/download">Node.js</a>를 설치해요.</li>
+   <li><strong>확장 빌드하기</strong><br>터미널에서 압축을 푼 폴더를 열고 명령을 실행해요.
+    <div class="command-box">
+     <pre><code id="install-commands">npm run assets
 npm run build</code></pre>
+     <div class="command-actions"><button type="button" id="copy-commands" hidden>명령 복사</button><span id="copy-status" role="status"></span></div>
+    </div>
    </li>
-   <li>Chrome 주소창에 <code>chrome://extensions</code>를 입력하고 오른쪽 위 <strong>개발자 모드</strong>를 켜 주세요.</li>
-   <li><strong>압축해제된 확장 프로그램을 로드합니다</strong>를 누르고 <code>dist/extension</code> 폴더를 선택해 주세요. 확장 목록에 <strong>너와, 다음 장면</strong>이 보이면 설치됐어요.</li>
+   <li><strong>Chrome에 추가하기</strong><br><code>chrome://extensions</code>에서 <strong>개발자 모드</strong>를 켜요. <strong>압축해제된 확장 프로그램을 로드합니다</strong>를 누르고 <code>dist/extension</code> 폴더를 선택해요.</li>
   </ol>
   <details><summary>확장을 이미 설치했고 업데이트만 필요한 경우</summary>
    <p>기존 소스 폴더를 업데이트했다면 <code>npm run build</code>를 실행한 뒤 <code>chrome://extensions</code>에서 확장을 새로고침해 주세요. 새 ZIP을 다른 폴더에 풀었다면 2번의 명령을 실행하고 새 <code>dist/extension</code>을 로드해 주세요. 이미 열어 둔 제타 방은 사이드 패널에서 <strong>현재 대화방 연결하기</strong>를 눌러 연결해 주세요.</p>
@@ -74,7 +268,7 @@ npm run build</code></pre>
 </section>
 
 <section id="start" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">02</span><div><h2>제타 대화방에서 장면 열기</h2></div></div>
+ <div class="step-head"><div><h2>제타 대화방에서 장면 열기</h2></div></div>
  <div class="split">
   <div class="copy">
    <ol>
@@ -95,17 +289,13 @@ npm run build</code></pre>
  <img src="images/user-guide/rofan-fullscreen-button.jpg" alt="Chrome 사이드 패널 장면 상단의 전체 화면 버튼" width="360" height="105" loading="lazy">
  <figcaption><span>사이드 패널의 <strong>⛶ 전체 화면</strong></span><button class="capture-zoom" type="button" data-zoom="fullscreen" aria-label="사이드 패널의 전체 화면 버튼 확대">크게 보기 ↗</button></figcaption>
 </figure>
-<figure class="guide-capture">
- <img src="images/readme/cassian-dialogue.jpg" alt="카시안의 대사와 오른쪽 위 장면 설정 버튼이 보이는 제타 장면" width="969" height="1200" loading="lazy">
- <figcaption><span>카시안의 대사를 읽다가 오른쪽 위 <strong>장면 설정</strong>을 열 수 있어요.</span><button class="capture-zoom" type="button" data-zoom="scene-settings" aria-label="카시안의 대사와 장면 설정 버튼 확대">크게 보기 ↗</button></figcaption>
-</figure>
   </div>
  </div>
  <p class="guide-next"><a href="#opening">다음 · 첫 대화 시작하기 ↓</a></p>
 </section>
 
 <section id="opening" class="step" aria-labelledby="opening-title">
- <div class="step-head"><span class="step-num" aria-hidden="true">03</span><div><h2 id="opening-title">새 대화에서 첫 장면 시작하기</h2></div></div>
+ <div class="step-head"><div><h2 id="opening-title">새 대화에서 첫 장면 시작하기</h2></div></div>
  <div class="split">
   <div class="copy">
    <p>아직 시작하지 않은 방을 열면 첫 지문부터 읽을 수 있어요. 제타 대화방에 도입 이미지가 있으면 장면 배경으로 표시돼요.</p>
@@ -115,16 +305,73 @@ npm run build</code></pre>
     <li><strong>직접 입력</strong>을 누르면 작성 칸이 열려요. 첫 대사를 쓰고 <strong>대답하기 ↗</strong>를 눌러 보내세요.</li>
    </ul>
   </div>
-  <figure class="guide-capture">
+  <figure class="guide-capture tall">
    <img src="images/readme/cassian-opening.jpg" alt="연회장 도입 지문과 바로 시작·직접 입력 버튼" width="838" height="1040" loading="lazy">
    <figcaption><span>첫 지문과 <strong>바로 시작</strong>·<strong>직접 입력</strong>이 보이는 새 대화방</span><button class="capture-zoom" type="button" data-zoom="opening" aria-label="새 대화의 첫 장면 확대">크게 보기 ↗</button></figcaption>
   </figure>
  </div>
- <p class="guide-next"><a href="#images">캐릭터 외형 바꾸기 ↓</a> · <a href="#reply-choices">답장 선택지 사용법 ↓</a></p>
+ <p class="guide-next"><a href="#send">다음 · 내 차례에 답하기 ↓</a></p>
+</section>
+
+<section id="send" class="step" aria-labelledby="send-title">
+ <div class="step-head"><div><h2 id="send-title">제타 선택지로 답하거나 직접 쓰기</h2><p>상대의 마지막 대사에서 <strong>›</strong>를 누르면 내 차례가 돼요.</p></div></div>
+ <div class="split">
+  <div class="copy">
+   <h3 id="reply-choices">제타 답장 선택지 쓰기</h3>
+   <p>제타 대화방 메뉴에서 <strong>선택지</strong>를 켜면 내 차례에 제타가 제안한 문장이 보여요.</p>
+   <ul>
+    <li><strong>선택지 본문</strong>을 누르면 그 문장이 즉시 전송돼요.</li>
+    <li>보내기 전에 고치려면 문장 옆의 <strong>연필</strong>을 누르세요. <strong>선택지로 돌아가기</strong>로 목록을 다시 볼 수 있어요.</li>
+    <li>처음부터 쓰고 싶으면 <strong>직접 입력</strong>을 누르세요.</li>
+   </ul>
+  </div>
+  <figure class="guide-capture">
+   <img src="images/user-guide/choices.jpg" alt="답장 선택지 두 개와 각 문장 오른쪽의 연필, 아래의 직접 입력 버튼" width="928" height="252" loading="lazy">
+   <figcaption><span>선택지 예시 화면이에요. 문장 오른쪽의 <strong>연필</strong>로 답장을 고칠 수 있어요.</span><button class="capture-zoom" type="button" data-zoom="choices" aria-label="답장 선택지 화면 확대">크게 보기 ↗</button></figcaption>
+  </figure>
+ </div>
+ <div class="copy">
+  <h3>준비한 행동에 내 대사 더하기</h3>
+  <p>터치로 준비한 행동이 있으면 같은 작성 칸에서 문장을 고치고 내 대사를 덧붙일 수 있어요.</p>
+ </div>
+ <figure data-figure="compose"><div class="shot"><button class="zoom" data-zoom="compose" aria-label="대답 입력과 전송 화면 확대">원본 확대 ↗</button><svg viewBox="0 0 1040 359" role="group" aria-label="준비한 행동, 내 대사와 대답하기 버튼"><image href="images/user-guide/rofan-compose.jpg" width="1040" height="359"/><rect class="highlight" x="837" y="264" width="145" height="63" rx="24"/><g data-marks="compose"></g></svg></div><figcaption data-caption="compose" aria-live="polite"></figcaption></figure>
+ <ul class="legend" data-legend="compose"></ul>
+ <p class="notice"><strong>작성한 답장은 대답하기 ↗를 눌러 전송하세요.</strong> 제타의 새 답변이 도착하면 그 답변의 첫 줄부터 읽어요. 전송 결과가 불분명하면 원래 대화 기록을 먼저 확인하세요.</p>
+ <p>새 답변을 기다리는 동안 <strong>읽기로 돌아가기</strong>를 누르면 앞부분을 다시 볼 수 있어요. 내 차례에 제타 쪽에서 먼저 보내도 장면이 대화 흐름을 따라가요. 보낸 답장과 일치하는 초안은 정리하고, 따로 쓰던 초안은 유지해요.</p>
+ <div class="flow-card"><strong>원래 방으로 돌아가려면</strong><p>오른쪽 위 <strong>제타로 돌아가기 ↗</strong>를 누르세요. 준비한 행동이 원래 제타 입력창에 초안으로 남을 수 있으니 확인해 주세요.</p><p><a href="#fullscreen">전체 화면과 사이드 패널 오가기 ↑</a></p></div>
+</section>
+
+<section id="touch" class="step"><div class="step-head"><div><h2>캐릭터에게 손길 건네기</h2><p><strong>너에게 닿기</strong>를 누르면 얼굴 아래에 동작 목록이 열려요. 패널이 좁으면 목록 안을 스크롤해 <strong>볼 살짝 당기기</strong>를 골라 주세요. 선택한 동작에 맞춰 조작 안내가 바뀌어요.</p></div></div>
+<div class="split narrow"><div class="copy"><ol><li>양쪽 볼에 표시된 <strong>흰 원 위에서 마우스를 누르세요.</strong></li><li>누른 채 옆으로 <strong>조금 끌었다가 손을 놓으세요.</strong></li><li>손을 놓으면 대화에 이어갈 <strong>행동 문장이 초안에 들어가요.</strong></li></ol><ul class="legend" data-legend="touch"></ul><p><a href="#register">터치에 쓸 캐릭터 이미지 등록하기</a> · <a href="#extra">눈맞춤에 답하기</a></p><p class="notice"><strong>터치만으로는 보내지 않아요.</strong> 행동은 초안으로 준비됩니다. 전송은 다음 단계에서 직접 합니다.</p><p class="hint">짧게 클릭만 하면 행동이 준비되지 않을 수 있어요. 트랙패드도 누른 채 드래그하세요. 두 손가락 스크롤과는 달라요.</p><p class="hint">다른 동작은 같은 메뉴에서 고르세요. 머리는 천천히 쓸고, 간지럽히기는 턱 아래에서 짧게 좌우로 움직입니다. 표시되는 안내와 조작 위치를 먼저 확인해 주세요.</p><p class="hint">동작을 멈추고 대사를 보려면 <strong>읽기로 돌아가기</strong>를 누르거나 <kbd>Esc</kbd>를 눌러 주세요.</p></div>
+<figure class="guide-capture tall" data-figure="touch"><div class="shot"><button class="zoom" data-zoom="touch" aria-label="볼 조작 화면 확대">원본 확대 ↗</button><svg viewBox="0 0 779 1140" role="group" aria-label="볼 조작 위치와 당기기 방향"><defs><marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path d="M2 2 L12 7 L2 12" fill="none" stroke="#efd1a5" stroke-width="2.5"/></marker></defs><image href="images/user-guide/rofan-cheek.jpg" width="779" height="1140"/><rect class="highlight" x="511" y="976" width="230" height="55" rx="8"/><path class="gesture-arrow" d="M309 334 L258 334" marker-end="url(#arrow)"/><g data-marks="touch"></g></svg></div><figcaption data-caption="touch" aria-live="polite"></figcaption></figure></div></section>
+
+<section id="extra" class="step" aria-labelledby="extra-title">
+ <div class="step-head"><div><h2 id="extra-title">지문에 눈맞춤과 표정으로 반응하기</h2></div></div>
+ <div class="split">
+  <div class="copy">
+   <h3>눈맞춤에 답하기</h3>
+   <p>최신 답변에서 지원하는 눈맞춤 문장을 끝까지 읽으면 <strong>눈맞춤에 답하기</strong>가 나타나요. 장면을 옆으로 끌거나 <strong>시선 피하기</strong>·<strong>다시 마주 보기</strong> 버튼으로 조작해요.</p>
+   <p><strong>답장에 담기</strong>를 누르면 행동 문장이 든 작성창이 열려요.</p>
+  </div>
+  <figure class="guide-capture compact">
+   <img src="images/user-guide/rofan-eye-steps.jpg" alt="아르웬 데모의 다시 마주 본 장면과 답장에 담기 버튼" width="768" height="580" loading="lazy">
+   <figcaption><span>아르웬 데모에서 다시 마주 본 뒤 <strong>답장에 담기</strong>를 눌러요.</span><button class="capture-zoom" type="button" data-zoom="eye-contact" aria-label="눈맞춤 조작 화면 확대">크게 보기 ↗</button></figcaption>
+  </figure>
+ </div>
+ <div class="split">
+  <div class="copy">
+   <h3>지문에 맞춘 표정과 동작</h3>
+   <p>장면 설정에서 <strong>지문에 맞춰 표정·동작 표현</strong>을 켜 보세요. 지원하는 지문에서 고개를 살짝 숙이거나, 표정 파일을 등록한 캐릭터가 미소 짓고 눈을 감아요.</p>
+  </div>
+  <figure class="guide-capture tall">
+   <img src="images/readme/rofan-narration.jpg" alt="아르웬의 지문과 고개 숙임 연출 안내" width="788" height="920" loading="lazy">
+   <figcaption><span>아르웬이 고개를 숙이는 지문에 맞춰 장면도 반응해요.</span><button class="capture-zoom" type="button" data-zoom="narration" aria-label="아르웬의 고개 숙임 연출 확대">크게 보기 ↗</button></figcaption>
+  </figure>
+ </div>
 </section>
 
 <section id="images" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">04</span><div><h2>이미지 준비 방법 고르기</h2><p>얼굴부터 발끝까지 잘 보이는 전신 이미지를 준비해 주세요.</p></div></div>
+ <div class="step-head"><div><h2>이미지 준비 방법 고르기</h2><p>얼굴이 잘 보이는 반신 또는 전신 이미지를 준비해 주세요.</p></div></div>
  <div class="split image-routes">
   <article class="copy image-tip">
    <h3>ChatGPT·Gemini 등에서 만들기</h3>
@@ -168,7 +415,7 @@ npm run build</code></pre>
 </section>
 
 <section id="generate" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">05</span><div><h2>제타에서 이미지 생성하기</h2></div></div>
+ <div class="step-head"><div><h2>제타에서 이미지 생성하기</h2></div></div>
  <div class="split">
   <div class="copy">
    <ol>
@@ -177,7 +424,7 @@ npm run build</code></pre>
     <li>장면에서 전신을 쓰려면 결과에서 얼굴과 발끝이 모두 보이는지 확인해 주세요.</li>
    </ol>
   </div>
-<figure class="guide-capture">
+<figure class="guide-capture tall">
  <img src="images/user-guide/zeta-image-generator.jpg" alt="제타 이미지 생성 화면의 프롬프트 입력란, 그림체, 하단 생성하기 버튼" width="1440" height="1380" loading="lazy">
  <figcaption><span>프롬프트를 입력하고 그림체를 고른 뒤 하단의 <strong>생성하기</strong>를 눌러요.</span><button class="capture-zoom" type="button" data-zoom="zeta-image-generator" aria-label="제타 이미지 생성 화면의 프롬프트 입력란, 그림체, 하단 생성하기 버튼 확대">크게 보기 ↗</button></figcaption>
 </figure>
@@ -186,7 +433,7 @@ npm run build</code></pre>
 </section>
 
 <section id="download" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">06</span><div><h2>제타에서 만든 이미지 다운로드하기</h2></div></div>
+ <div class="step-head"><div><h2>제타에서 만든 이미지 다운로드하기</h2></div></div>
  <div class="split">
   <div class="copy">
    <ol>
@@ -204,7 +451,7 @@ npm run build</code></pre>
 </section>
 
 <section id="register" class="step">
- <div class="step-head"><span class="step-num" aria-hidden="true">07</span><div><h2>원래 장면에서 이미지 등록하기</h2></div></div>
+ <div class="step-head"><div><h2>원래 장면에서 이미지 등록하기</h2></div></div>
  <div class="split">
   <div class="copy">
    <ol>
@@ -217,7 +464,7 @@ npm run build</code></pre>
    <details><summary>등록한 이미지를 지우거나 옮기고 싶어요</summary><p><strong>등록 지우고 프로필로 돌아가기</strong>를 누르면 선택한 캐릭터의 프로필 사진으로 돌아가요. 사진을 다른 설치로 옮기려면 <strong>저장한 외형 백업·가져오기</strong>를 이용해 주세요.</p></details>
    <details><summary>이미지 제작 전에 조작부터 연습하고 싶어요</summary><p><strong>공통 데모 외형으로 조작 연습하기</strong>를 펼치면 미리 준비된 은발 외형으로 터치를 체험할 수 있어요.</p></details>
   </div>
-<figure class="guide-capture compact">
+<figure class="guide-capture tall">
  <img src="images/readme/rofan-appearance.jpg" alt="아르웬의 이미지 선택과 등록·사용 버튼" width="349" height="920" loading="lazy">
  <figcaption><span>아르웬의 외형을 바꾸려면 <strong>기본 이미지</strong>에서 파일을 골라 등록해요.</span><button class="capture-zoom" type="button" data-zoom="register-image" aria-label="아르웬의 이미지 선택과 등록·사용 버튼 확대">크게 보기 ↗</button></figcaption>
 </figure>
@@ -225,66 +472,26 @@ npm run build</code></pre>
  <p class="guide-next"><a href="#touch">다음 · 너에게 닿기 메뉴 열기 ↓</a></p>
 </section>
 
-<section id="touch" class="step"><div class="step-head"><span class="step-num" aria-hidden="true">08</span><div><h2>괜히 볼을 살짝 당겨 보고 싶을 때</h2><p><strong>너에게 닿기</strong>를 누르면 얼굴 아래에 동작 목록이 열려요. 패널이 좁으면 목록 안을 스크롤해 <strong>볼 살짝 당기기</strong>를 골라 주세요. 선택한 동작에 맞춰 조작 안내가 바뀌어요.</p></div></div>
-<div class="split narrow"><div class="copy"><ol><li>양쪽 볼에 표시된 <strong>흰 원 위에서 마우스를 누르세요.</strong></li><li>누른 채 옆으로 <strong>조금 끌었다가 손을 놓으세요.</strong></li><li>손을 놓으면 대화에 이어갈 <strong>행동 문장이 초안에 들어가요.</strong></li></ol><ul class="legend" data-legend="touch"></ul><p class="notice"><strong>터치만으로는 보내지 않아요.</strong> 행동은 초안으로 준비됩니다. 전송은 다음 단계에서 직접 합니다.</p><p class="hint">짧게 클릭만 하면 행동이 준비되지 않을 수 있어요. 트랙패드도 누른 채 드래그하세요. 두 손가락 스크롤과는 달라요.</p><p class="hint">다른 동작은 같은 메뉴에서 고르세요. 머리는 천천히 쓸고, 간지럽히기는 턱 아래에서 짧게 좌우로 움직입니다. 표시되는 안내와 조작 위치를 먼저 확인해 주세요.</p><p class="hint">동작을 멈추고 대사를 보려면 <strong>읽기로 돌아가기</strong>를 누르거나 <kbd>Esc</kbd>를 눌러 주세요.</p></div>
-<figure data-figure="touch"><div class="shot"><button class="zoom" data-zoom="touch" aria-label="볼 조작 화면 확대">원본 확대 ↗</button><svg viewBox="0 0 779 1140" role="group" aria-label="볼 조작 위치와 당기기 방향"><defs><marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto"><path d="M2 2 L12 7 L2 12" fill="none" stroke="#efd1a5" stroke-width="2.5"/></marker></defs><image href="images/user-guide/rofan-cheek.jpg" width="779" height="1140"/><rect class="highlight" x="511" y="976" width="230" height="55" rx="8"/><path class="gesture-arrow" d="M309 334 L258 334" marker-end="url(#arrow)"/><g data-marks="touch"></g></svg></div><figcaption data-caption="touch" aria-live="polite"></figcaption></figure></div></section>
-
-<section id="send" class="step" aria-labelledby="send-title">
- <div class="step-head"><span class="step-num" aria-hidden="true">09</span><div><h2 id="send-title">제타 선택지로 답하거나 직접 쓰기</h2><p>상대의 마지막 대사에서 <strong>›</strong>를 누르면 내 차례가 돼요.</p></div></div>
- <div class="split">
-  <div class="copy">
-   <h3 id="reply-choices">제타 답장 선택지 쓰기</h3>
-   <p>제타 대화방 메뉴에서 <strong>선택지</strong>를 켜면 내 차례에 제타가 제안한 문장이 보여요.</p>
-   <ul>
-    <li><strong>선택지 본문</strong>을 누르면 그 문장이 즉시 전송돼요.</li>
-    <li>보내기 전에 고치려면 문장 옆의 <strong>연필</strong>을 누르세요. <strong>선택지로 돌아가기</strong>로 목록을 다시 볼 수 있어요.</li>
-    <li>처음부터 쓰고 싶으면 <strong>직접 입력</strong>을 누르세요.</li>
-   </ul>
-  </div>
-  <figure class="guide-capture">
-   <img src="images/user-guide/choices.jpg" alt="답장 선택지 두 개와 각 문장 오른쪽의 연필, 아래의 직접 입력 버튼" width="928" height="252" loading="lazy">
-   <figcaption><span>선택지 예시 화면이에요. 문장 오른쪽의 <strong>연필</strong>로 답장을 고칠 수 있어요.</span><button class="capture-zoom" type="button" data-zoom="choices" aria-label="답장 선택지 화면 확대">크게 보기 ↗</button></figcaption>
-  </figure>
+<section id="help" class="step"><div class="step-head"><div><h2>막히면 여기부터 확인하세요</h2></div></div><details><summary>✧ 터치 장면 버튼이 안 보여요</summary><p>확장을 설치한 Chrome 프로필과 같은지 확인하세요. 제타 대화방을 열고 사이드 패널의 <strong>현재 대화방 연결하기</strong>를 눌러 주세요. 설치·업데이트 방법은 <a href="#install">설치 안내</a>에 있어요.</p></details><details><summary>전신 대신 네모난 프로필 사진이 보여요</summary><p><a href="#images">전신 이미지를 준비</a>한 뒤 장면 설정의 기본 이미지에 등록하세요. 등록할 캐릭터 이름도 확인해 주세요.</p></details><details><summary>이미지는 보이는데 터치가 안 돼요</summary><p>이미지 분석 완료 안내를 기다려 주세요. 얼굴 검출 실패라면 얼굴이 더 크고 선명하게 보이는 한 사람의 사진으로 바꿔 주세요.</p></details><details><summary>미소나 눈 감기가 안 나와요</summary><p>기본·미소 파일 두 장을 등록했는지, 지문 반응이 켜졌는지 확인하세요. 모든 서술을 해석하지는 않으며 지원하는 명확한 지문에서만 반응해요.</p></details><details><summary>재열기 후 다시 등록하라고 나와요</summary><p>저장 완료 안내를 확인해 주세요. 다른 Chrome 프로필이거나 캐릭터 이름·프로필 이미지 주소가 바뀌면 다시 등록해야 할 수 있어요.</p></details><details><summary>입력 충돌 또는 전송 확인 실패가 나왔어요</summary><p>내 문장을 먼저 복사해 보관하고, 원래 제타의 입력창과 대화 기록을 확인하세요. 확인 전에는 전송 버튼을 다시 누르지 마세요.</p></details></section>
  </div>
- <div class="copy">
-  <h3>준비한 행동에 내 대사 더하기</h3>
-  <p>터치로 준비한 행동이 있으면 같은 작성 칸에서 문장을 고치고 내 대사를 덧붙일 수 있어요.</p>
- </div>
- <figure data-figure="compose"><div class="shot"><button class="zoom" data-zoom="compose" aria-label="대답 입력과 전송 화면 확대">원본 확대 ↗</button><svg viewBox="0 0 1040 359" role="group" aria-label="준비한 행동, 내 대사와 대답하기 버튼"><image href="images/user-guide/rofan-compose.jpg" width="1040" height="359"/><rect class="highlight" x="837" y="264" width="145" height="63" rx="24"/><g data-marks="compose"></g></svg></div><figcaption data-caption="compose" aria-live="polite"></figcaption></figure>
- <ul class="legend" data-legend="compose"></ul>
- <p class="notice"><strong>작성한 답장은 대답하기 ↗를 눌러 전송하세요.</strong> 제타의 새 답변이 도착하면 그 답변의 첫 줄부터 읽어요. 전송 결과가 불분명하면 원래 대화 기록을 먼저 확인하세요.</p>
- <p>새 답변을 기다리는 동안 <strong>읽기로 돌아가기</strong>를 누르면 앞부분을 다시 볼 수 있어요. 내 차례에 제타 쪽에서 먼저 보내도 장면이 대화 흐름을 따라가요. 보낸 답장과 일치하는 초안은 정리하고, 따로 쓰던 초안은 유지해요.</p>
- <div class="flow-card"><strong>원래 방으로 돌아가려면</strong><p>오른쪽 위 <strong>제타로 돌아가기 ↗</strong>를 누르세요. 준비한 행동이 원래 제타 입력창에 초안으로 남을 수 있으니 확인해 주세요.</p><p><a href="#fullscreen">전체 화면과 사이드 패널 오가기 ↑</a></p></div>
-</section>
-
-<section id="extra" class="step" aria-labelledby="extra-title">
- <div class="step-head"><div><h2 id="extra-title">지문에 눈맞춤과 표정으로 반응하기</h2></div></div>
- <div class="split">
-  <div class="copy">
-   <h3>눈맞춤에 답하기</h3>
-   <p>최신 답변에서 지원하는 눈맞춤 문장을 끝까지 읽으면 <strong>눈맞춤에 답하기</strong>가 나타나요. 장면을 옆으로 끌거나 <strong>시선 피하기</strong>·<strong>다시 마주 보기</strong> 버튼으로 조작해요.</p>
-   <p><strong>답장에 담기</strong>를 누르면 행동 문장이 든 작성창이 열려요.</p>
-   <h3>지문에 맞춘 표정과 동작</h3>
-   <p>장면 설정에서 <strong>지문에 맞춰 표정·동작 표현</strong>을 켜 보세요. 지원하는 지문에서 고개를 살짝 숙이거나, 표정 파일을 등록한 캐릭터가 미소 짓고 눈을 감아요.</p>
-  </div>
-  <div class="capture-stack">
-  <figure class="guide-capture">
-   <img src="images/user-guide/rofan-eye-steps.jpg" alt="아르웬 데모의 다시 마주 본 장면과 답장에 담기 버튼" width="768" height="580" loading="lazy">
-   <figcaption><span>아르웬 데모에서 다시 마주 본 뒤 <strong>답장에 담기</strong>를 눌러요.</span><button class="capture-zoom" type="button" data-zoom="eye-contact" aria-label="눈맞춤 조작 화면 확대">크게 보기 ↗</button></figcaption>
-  </figure>
-  <figure class="guide-capture">
-   <img src="images/readme/rofan-narration.jpg" alt="아르웬의 지문과 고개 숙임 연출 안내" width="788" height="920" loading="lazy">
-   <figcaption><span>아르웬이 고개를 숙이는 지문에 맞춰 장면도 반응해요.</span><button class="capture-zoom" type="button" data-zoom="narration" aria-label="아르웬의 고개 숙임 연출 확대">크게 보기 ↗</button></figcaption>
-  </figure>
-  </div>
- </div>
-</section>
-
-<section id="help" class="step"><div class="step-head"><span class="step-num">?</span><div><h2>막히면 여기부터 확인하세요</h2></div></div><details><summary>✧ 터치 장면 버튼이 안 보여요</summary><p>확장을 설치한 Chrome 프로필과 같은지 확인하세요. 제타 대화방을 열고 사이드 패널의 <strong>현재 대화방 연결하기</strong>를 눌러 주세요. 설치·업데이트 방법은 <a href="#install">설치 안내</a>에 있어요.</p></details><details><summary>전신 대신 네모난 프로필 사진이 보여요</summary><p><a href="#images">전신 이미지를 준비</a>한 뒤 장면 설정의 기본 이미지에 등록하세요. 등록할 캐릭터 이름도 확인해 주세요.</p></details><details><summary>이미지는 보이는데 터치가 안 돼요</summary><p>이미지 분석 완료 안내를 기다려 주세요. 얼굴 검출 실패라면 얼굴이 더 크고 선명하게 보이는 한 사람의 사진으로 바꿔 주세요.</p></details><details><summary>미소나 눈 감기가 안 나와요</summary><p>기본·미소 파일 두 장을 등록했는지, 지문 반응이 켜졌는지 확인하세요. 모든 서술을 해석하지는 않으며 지원하는 명확한 지문에서만 반응해요.</p></details><details><summary>재열기 후 다시 등록하라고 나와요</summary><p>저장 완료 안내를 확인해 주세요. 다른 Chrome 프로필이거나 캐릭터 이름·프로필 이미지 주소가 바뀌면 다시 등록해야 할 수 있어요.</p></details><details><summary>입력 충돌 또는 전송 확인 실패가 나왔어요</summary><p>내 문장을 먼저 복사해 보관하고, 원래 제타의 입력창과 대화 기록을 확인하세요. 확인 전에는 전송 버튼을 다시 누르지 마세요.</p></details></section>
 </main>
 <footer><div class="wrap">장면·터치·답장 입력 화면은 제타 〈로판 엑스트라로 빙의되었다.〉 대화방에서 찍었어요.<p>얼굴 분석·연출에는 별도 유료 AI API 키가 필요하지 않아요. 이미지 생성 비용과 이용 제한은 사용하는 도구의 안내를 따라요.</p><div class="links"><a href="USER_GUIDE.md">글로 읽는 사용법</a><a href="#install">설치·실행 안내</a><a href="#intro">처음으로 ↑</a></div></div></footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-head"><div><strong id="lightbox-title">원본 캡처</strong></div><button id="close-lightbox" type="button">닫기 · Esc</button></div><img id="lightbox-image" alt=""></dialog>
 <script>
+const copyCommands = document.querySelector('#copy-commands');
+const copyStatus = document.querySelector('#copy-status');
+if (navigator.clipboard?.writeText) {
+ copyCommands.hidden = false;
+ copyCommands.addEventListener('click', async () => {
+  try {
+   await navigator.clipboard.writeText(document.querySelector('#install-commands').textContent);
+   copyStatus.textContent = '명령을 복사했어요.';
+  } catch {
+   copyStatus.textContent = '위 명령을 선택해서 복사해 주세요.';
+  }
+ });
+}
+
 const groups={
  touch:[
   [1,487,1003,'동작 선택','‘너에게 닿기’에서 볼 살짝 당기기를 선택해 주세요.'],
