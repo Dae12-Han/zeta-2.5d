@@ -39,8 +39,10 @@ export class ZetaLink{
  async request(tabId,message){
   const inTopFrame=message.type==='room-location'||message.type==='open-scene'||message.type.startsWith('scene-');
   const options=inTopFrame?{frameId:0}:undefined;
+  // Description reads wait for the native editor to mount before responding.
+  const timeout=message.type==='scene-profile-description'&&message.phase==='read'?4500:2500;
   let timer;try{
-   const result=await Promise.race([this.api.tabs.sendMessage(tabId,{channel:'zeta-touch-v1',...message},options),new Promise((_,reject)=>{timer=setTimeout(()=>reject(connectionUnavailable()),2500);})]);
+   const result=await Promise.race([this.api.tabs.sendMessage(tabId,{channel:'zeta-touch-v1',...message},options),new Promise((_,reject)=>{timer=setTimeout(()=>reject(connectionUnavailable()),timeout);})]);
    if(!result)throw connectionUnavailable();
    if(!result.ok){const error=new Error(result.message||'제타 대화방에 연결하지 못했어요.');error.code=result.code;throw error;}return result.context;
   }catch(error){if(/receiving end|message port|message channel|establish connection/i.test(error.message))throw connectionUnavailable();throw error;}finally{clearTimeout(timer);}

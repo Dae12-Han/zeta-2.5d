@@ -413,18 +413,19 @@ async function openingProfileRequest(run){
 }
 async function readOpeningProfileDetails({token,custom,name}){
  return openingProfileRequest(async(request,selected)=>{
-  if(!custom)return (await request({type:'openingProfileDetails',token})).details;
+  const {details}=await request({type:'openingProfileDetails',token});
+  if(!custom||details!==null)return details;
   const watch={type:'scene-profile-description',url:selected.url,id:crypto.randomUUID()};
   await request({...watch,phase:'watch',name});
-  let read=false;
   try{
    await request({type:'openOpeningProfileEditor',token,expectedName:name});
-   const result=await request({...watch,phase:'read'});
-   read=true;
-   return result.details;
-  }finally{
-   if(!read)void link.request(selected.tabId,{...watch,phase:'cancel',key:selected.context.key}).catch(()=>{});
+  }catch(error){
+   if(['profiles_changed','busy','room_changed'].includes(error.code)){
+    void link.request(selected.tabId,{...watch,phase:'cancel',key:selected.context.key}).catch(()=>{});
+   }
+   throw error;
   }
+  return (await request({...watch,phase:'read'})).details;
  });
 }
 async function openOpeningProfileEditor(token){

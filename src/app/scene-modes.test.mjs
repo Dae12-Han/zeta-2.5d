@@ -919,7 +919,8 @@ test('photo details and explicit selection stay inside the same portrait picker'
  const picked=[],descriptions=[];
  const f=harness(t);
  f.novel.onProfile=token=>picked.push(token);
- f.novel.onProfileDetails=async ({token})=>{descriptions.push(token);return '두 번째 인물의 배경';};
+ let description='두 번째 인물의 배경';
+ f.novel.onProfileDetails=async ({token})=>{descriptions.push(token);return description;};
  const story=[
   {id:'intro',messageId:'intro',kind:'narration',text:'첫 장면'},
   {id:'picture',messageId:'intro',kind:'illustration',text:''}
@@ -957,8 +958,12 @@ test('photo details and explicit selection stay inside the same portrait picker'
  assert.equal(picker.open,true);
  assert.equal(second.detail.hidden,true);
  assert.equal(f.doc.activeElement,second.photo);
+ description='편집 후 저장한 설명';
  second.toggle.dispatchEvent(new Event('click'));
+ await Promise.resolve();
  assert.equal(second.detail.hidden,false);
+ assert.equal(second.description.textContent,description);
+ assert.deepEqual(descriptions,['b','b']);
  assert.equal(second.toggle.attrs['aria-expanded'],'true');
  second.toggle.dispatchEvent(new Event('click'));
  assert.equal(second.detail.hidden,true);

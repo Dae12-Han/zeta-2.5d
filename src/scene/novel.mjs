@@ -248,11 +248,13 @@ export class NovelView {
   entry.photo.setAttribute('aria-hidden','true');
   entry.toggle.setAttribute('aria-expanded','true');
   entry.toggle.setAttribute('aria-label',`${entry.label} 설명 접기`);
-  entry.description.textContent=entry.details||(entry.profile.canReadDetails?'설명을 불러오는 중…':'등록된 설명이 없어요.');
+  const {canReadDetails,custom}=entry.profile;
+  const refresh=canReadDetails&&(custom||!entry.details);
+  entry.description.textContent=refresh?'설명을 불러오는 중…':entry.details||'등록된 설명이 없어요.';
   entry.detail.scrollTop=0;
   entry.detail.tabIndex=0;
   entry.detail.focus();
-  if(entry.profile.canReadDetails&&!entry.details&&!entry.reading)void this.readProfileDetail(entry);
+  if(refresh&&!entry.reading)void this.readProfileDetail(entry);
  }
  async readProfileDetail(entry){
   entry.reading=true;
@@ -262,8 +264,9 @@ export class NovelView {
    if(this.openingProfile!==entry)return;
    request=Promise.resolve(this.onProfileDetails(entry.profile));
    this.profileDetailRequest=request;
-   entry.details=await request||'등록된 설명이 없어요.';
-   if(this.openingProfile===entry)entry.description.textContent=entry.details;
+   const details=await request||'등록된 설명이 없어요.';
+   if(!entry.profile.custom)entry.details=details;
+   if(this.openingProfile===entry)entry.description.textContent=details;
   }catch(error){
    if(this.openingProfile===entry)entry.description.textContent=error.message;
   }finally{

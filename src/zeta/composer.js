@@ -173,8 +173,12 @@
    this.checkVisible();
    if(this.sending)fail('busy','제타에서 처리 중이에요.');
    const entry=this.openingProfiles()?.entries.find(({profile})=>profile.token===token);
-   if(!entry||!entry.details&&!available(entry.detailsButton))fail('profiles_changed','프로필이 바뀌었어요. 다시 골라 주세요.');
+   if(!entry)fail('profiles_changed','프로필이 바뀌었어요. 다시 골라 주세요.');
    if(entry.details)return {details:entry.details};
+   if(!available(entry.detailsButton)){
+    if(entry.custom)return {details:available(entry.edit)?null:''};
+    fail('profiles_changed','프로필이 바뀌었어요. 다시 골라 주세요.');
+   }
    const {detailsButton,button,card}=entry;
    this.sending=true;
    try{

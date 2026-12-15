@@ -1,7 +1,9 @@
 (()=>{
  const top=window.top===window;
- const room=()=>location.origin==='https://zeta-ai.io'&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(location.pathname);
- const chatFrame=()=>!top&&location.origin==='https://frame.pingpong.ai'&&/^\/v[12]\//.test(location.pathname);
+ const zetaOrigin='https://zeta-ai.io',chatOrigin='https://frame.pingpong.ai';
+ const nativeProfileInteraction='zeta-touch-profile-interaction';
+ const room=()=>location.origin===zetaOrigin&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(location.pathname);
+ const chatFrame=()=>!top&&location.origin===chatOrigin&&/^\/v[12]\//.test(location.pathname);
  if(globalThis.zetaTouchConnected||!(room()||chatFrame()))return;
  globalThis.zetaTouchConnected=true;
  if(top){
@@ -73,35 +75,52 @@
   const profileReadFailure={ok:false,code:'profile_details_unavailable',message:'프로필 설명을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'};
   function watchProfileDescription({url,key,id,name}){
    const watch={id,url,key,pending:true};
-   let finish,details,observer,timer;
-   watch.result=new Promise(resolve=>{
-    finish=response=>{
-     if(!watch.pending)return;
-     watch.pending=false;
-     observer.disconnect();clearTimeout(timer);resolve(response);
-    };
-    const read=()=>{
-     if(location.href!==url){finish(profileReadFailure);return;}
-     const title=profileEditorTitle(/^대화 프로필 편집$/);
-     if(details!==undefined){
-      if(!title)finish({ok:true,context:{details}});
-      return;
-     }
-     if(!title)return;
-     const fields=profileEditorFields(title,name);
-     if(!fields)return;
-     details=fields.description.value.trim().slice(0,4000);
-     fields.dismiss.click();
-     if(!profileEditorTitle(/^대화 프로필 편집$/))finish({ok:true,context:{details}});
-    };
-    observer=new MutationObserver(read);
-    observer.observe(document.body,{attributes:true,childList:true,subtree:true});
-    timer=setTimeout(()=>finish(profileReadFailure),1600);
+   let report,details;
+   watch.result=new Promise(resolve=>{report=resolve;});
+   function finish(response){
+    if(!watch.pending)return;
+    watch.pending=false;
+    observer.disconnect();
+    clearTimeout(responseTimer);
+    clearTimeout(cleanupTimer);
+    if(profileRead===watch&&watch.readRequested)profileRead=null;
+    report(response);
+   }
+   const observer=new MutationObserver(()=>{
+    if(location.href!==url){finish(profileReadFailure);return;}
+    const title=profileEditorTitle(/^대화 프로필 편집$/);
+    if(details!==undefined){
+     if(!title)finish({ok:true,context:{details}});
+     return;
+    }
+    if(!title)return;
+    const fields=profileEditorFields(title,name);
+    if(!fields)return;
+    details=fields.description.value.trim().slice(0,4000);
+    fields.dismiss.click();
+    if(!profileEditorTitle(/^대화 프로필 편집$/))finish({ok:true,context:{details}});
    });
+   // Reporting a timeout does not cancel the editor click already delivered to Zeta.
+   const responseTimer=setTimeout(()=>report(profileReadFailure),4000);
+   const cleanupTimer=setTimeout(()=>finish(profileReadFailure),10000);
    watch.cancel=()=>finish(profileReadFailure);
+   observer.observe(document.body,{attributes:true,childList:true,subtree:true});
    return watch;
   }
+  function relinquishProfileEditor(){
+   if(profileRead?.pending)profileRead.cancel();
+  }
+  for(const type of ['pointerdown','keydown','click','input']){
+   document.addEventListener(type,event=>{
+    if(event.isTrusted&&profileRead?.pending&&!event.composedPath().includes(scene?.host))relinquishProfileEditor();
+   },true);
+  }
+  window.addEventListener('message',event=>{
+   if(!profileRead?.pending||event.origin!==chatOrigin||event.data!==nativeProfileInteraction||!event.source)return;
+   if([...document.querySelectorAll('iframe')].some(frame=>frame.contentWindow===event.source))relinquishProfileEditor();
+  });
   function refresh(){
+   if(profileRead&&profileRead.url!==location.href){relinquishProfileEditor();profileRead=null;}
    button.hidden=!room();
    if(scene&&(!room()||profileEditing&&profileEditing.url!==location.href)){scene.close();return;}
    if(!profileEditing)return;
@@ -138,9 +157,10 @@
      }
     }else if(phase==='read'&&matches){
      const current=profileRead;
+     current.readRequested=true;
      (async()=>{
       const result=await current.result;
-      if(profileRead===current)profileRead=null;
+      if(profileRead===current&&!current.pending)profileRead=null;
       respond(location.href===url?result:profileReadFailure);
      })();
      return true;
@@ -182,12 +202,27 @@
   });
  }
  const adapter=new ZetaComposer.Composer(document,location);
+ if(chatFrame()){
+  document.addEventListener('click',event=>{
+   if(event.isTrusted&&event.target.closest?.('button[aria-label="Edit chat profile"],[aria-label="My chat profiles"] button')){
+    window.top.postMessage(nativeProfileInteraction,zetaOrigin);
+   }
+  },true);
+ }
  chrome.runtime.onMessage.addListener((request,sender,respond)=>{
   if(sender.id!==chrome.runtime.id||request?.channel!=='zeta-touch-v1')return false;
   try{adapter.context();}catch{return false;}
   if(!['context','prepare','stage','send','sendChoice','startOpening','selectOpeningProfile','openingProfileDetails','openOpeningProfileEditor'].includes(request.type))return false;
-  Promise.resolve().then(()=>request.type==='context'?adapter.context():adapter[request.type](request)).then(
-   context=>respond({ok:true,context}),error=>respond({ok:false,code:error.code||'failed',message:error.message})
-  );return true;
+  (async()=>{
+   try{
+    // Let a user-initiated edit take ownership before dispatching its native click.
+    if(chatFrame()&&request.type==='openOpeningProfileEditor'&&request.expectedName===undefined){
+     window.top.postMessage(nativeProfileInteraction,zetaOrigin);
+    }
+    const context=request.type==='context'?adapter.context():await adapter[request.type](request);
+    respond({ok:true,context});
+   }catch(error){respond({ok:false,code:error.code||'failed',message:error.message});}
+  })();
+  return true;
  });
 })();
