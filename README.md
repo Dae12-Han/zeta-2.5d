@@ -22,7 +22,7 @@
 
 ## 우리, 이런 것도 해볼까요?
 
-캡처는 제타 **〈로판 엑스트라로 빙의되었다.〉** 대화방에서 찍었어요.
+제타 **〈로판 엑스트라로 빙의되었다.〉**의 캐릭터와 삽화로 같은 크기의 화면에서 조작을 녹화했어요. 대사와 선택지는 시연용 예시예요.
 
 <table>
   <tr>
@@ -32,10 +32,10 @@
     <th width="25%">너에게 닿기</th>
   </tr>
   <tr>
-    <td valign="top">도입부를 읽고, 바로 시작하거나 첫 대사를 써요.<br><br><a href="docs/images/readme/cassian-opening.jpg"><img src="docs/images/readme/cassian-opening.jpg" width="172" alt="연회장 배경 위에 보이는 시작 지문과 바로 시작, 직접 입력 버튼"></a></td>
-    <td valign="top">대사와 삽화를 한 장면씩 넘겨 봐요.<br><br><a href="docs/images/readme/cassian-reading.jpg"><img src="docs/images/readme/cassian-reading.jpg" width="172" alt="카시안의 이름과 대사, 이전·다음 대사 버튼이 보이는 대사창"></a></td>
-    <td valign="top">직접 쓰거나 제타의 답장 선택지를 골라요.<br><br><a href="docs/images/readme/rofan-reply-profile.jpg"><img src="docs/images/readme/rofan-reply-profile.jpg" width="172" alt="내 캐릭터 또또의 이미지와 이름이 보이는 제타 답장 작성창"></a></td>
-    <td valign="top">쓰다듬거나 볼을 당겨 답장에 담아요.<br><br><a href="docs/images/readme/rofan-touch.jpg"><img src="docs/images/readme/rofan-touch.jpg" width="172" alt="아르웬의 얼굴과 볼 당기기 등 터치 동작 메뉴"></a></td>
+    <td valign="top">도입부를 읽고, 바로 시작하거나 첫 대사를 써요.<br><br><a href="docs/images/readme/rofan-opening-demo.gif"><img src="docs/images/readme/rofan-opening-demo.gif" width="172" alt="도입부를 넘기고 바로 시작으로 첫 답변을 받는 장면"></a></td>
+    <td valign="top">대사와 삽화를 한 장면씩 넘겨 봐요.<br><br><a href="docs/images/readme/rofan-reading-demo.gif"><img src="docs/images/readme/rofan-reading-demo.gif" width="172" alt="아르웬의 대사와 연회장 삽화를 한 장면씩 넘기는 모습"></a></td>
+    <td valign="top">직접 쓰거나 제타의 답장 선택지를 골라요.<br><br><a href="docs/images/readme/rofan-reply-demo.gif"><img src="docs/images/readme/rofan-reply-demo.gif" width="172" alt="내 캐릭터 또또와 예시 답장 선택지가 보이고 연필 버튼으로 답장을 수정하는 모습"></a></td>
+    <td valign="top">쓰다듬거나 볼을 당겨 답장에 담아요.<br><br><a href="docs/images/readme/rofan-touch-demo.gif"><img src="docs/images/readme/rofan-touch-demo.gif" width="172" alt="아르웬의 볼을 당겼다 놓고 답장에 행동을 준비하는 모습"></a></td>
   </tr>
   <tr>
     <th width="25%">전체 화면</th>
@@ -44,9 +44,9 @@
     <th width="25%">눈맞춤에 답하기</th>
   </tr>
   <tr>
-    <td valign="top">장면을 제타 탭 전체로 펼쳐요.<br><br><a href="docs/images/readme/cassian-fullscreen.jpg"><img src="docs/images/readme/cassian-fullscreen.jpg" width="172" alt="카시안의 대사와 제타로 돌아가기 버튼이 보이는 전체 화면"></a></td>
-    <td valign="top">지문에 맞춰 표정과 동작을 보여줘요.<br><br><a href="docs/images/readme/rofan-narration.jpg"><img src="docs/images/readme/rofan-narration.jpg" width="172" alt="아르웬의 행동 지문과 고개 숙임 연출 안내가 보이는 화면"></a></td>
-    <td valign="top">내가 준비한 이미지로 외형을 바꿔요.<br><br><a href="docs/images/readme/rofan-appearance.jpg"><img src="docs/images/readme/rofan-appearance.jpg" width="172" alt="아르웬의 기본 이미지와 표정 이미지를 골라 등록하는 화면"></a></td>
+    <td valign="top">장면을 제타 탭 전체로 펼쳐요.<br><br><a href="docs/images/readme/rofan-fullscreen-demo.gif"><img src="docs/images/readme/rofan-fullscreen-demo.gif" width="172" alt="사이드 패널에서 전체 화면으로 열고 다시 돌아가는 장면"></a></td>
+    <td valign="top">지문에 맞춰 표정과 동작을 보여줘요.<br><br><a href="docs/images/readme/rofan-narration-demo.gif"><img src="docs/images/readme/rofan-narration-demo.gif" width="172" alt="고개를 살짝 숙였다는 지문에 아르웬이 반응하는 모습"></a></td>
+    <td valign="top">내가 준비한 이미지로 외형을 바꿔요.<br><br><a href="docs/images/readme/rofan-appearance-demo.gif"><img src="docs/images/readme/rofan-appearance-demo.gif" width="172" alt="전체 화면에서 반신 이미지를 등록해 아르웬의 외형이 바뀌는 모습"></a></td>
     <td valign="top">시선을 피했다 다시 마주 봐요. (개선 데모)<br><br><a href="docs/images/readme/rofan-eye-demo.gif"><img src="docs/images/readme/rofan-eye-demo.gif" width="172" alt="아르웬과 시선을 피했다 다시 마주 보고 행동을 답장에 담는 데모"></a></td>
   </tr>
 </table>
