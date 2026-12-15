@@ -477,7 +477,8 @@ test('the next page after the last reply opens the player turn and going back pr
  f.emit('[data-next]');
  assert.equal(f.novel.timeline.current.id,'last');
  assert.equal(f.session.mode,'reading');
- assert.equal(f.get('#compose-open').hidden,true);
+ assert.equal(f.get('#compose-open').getAttribute('aria-hidden'),'true');
+ assert.equal(f.get('#compose-open').disabled,true);
  assert.equal(f.get('[data-next]').disabled,false);
 
  f.novel.reveal.visible=0;

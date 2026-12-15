@@ -67,3 +67,56 @@ test('a transient backdrop failure retries the same URL after a cooldown',async(
  await backdrop.select('ballroom','ballroom.webp');
  assert.equal(loads,2);
 });
+
+test('a provisional backdrop stays visible without being saved until it is confirmed',async()=>{
+ const painted=[];
+ const cache=new Map();
+ const backdrop=new RoomBackdrop({
+  show:image=>painted.push(image),
+  load:async url=>url,
+  storage:()=>({getItem:key=>cache.get(key),setItem:(key,value)=>cache.set(key,value)})
+ });
+
+ await backdrop.select('room','opening.webp',{provisional:true});
+ await backdrop.select('room');
+ assert.equal(painted.at(-1),'opening.webp');
+ assert.equal(backdrop.cached().has('room'),false);
+
+ await backdrop.select('room','opening.webp');
+ assert.equal(backdrop.cached().get('room'),'opening.webp');
+});
+
+test('a rejected reply image is removed from display and cannot return as a temporary backdrop',async()=>{
+ const painted=[];
+ const backdrop=new RoomBackdrop({
+  show:image=>painted.push(image),
+  load:async url=>url,
+  storage:()=>({getItem:()=>null,setItem(){}})
+ });
+
+ await backdrop.select('room','reply.webp',{provisional:true});
+ await backdrop.select('room',null,{rejected:'reply.webp'});
+ await backdrop.select('room','reply.webp',{provisional:true});
+ assert.deepEqual(painted.filter(Boolean),['reply.webp']);
+ assert.equal(painted.at(-1),null);
+});
+
+test('rejecting a cached reply image clears only its room and ignores the pending load',async()=>{
+ const key='zeta-room-backdrops';
+ const cache=new Map([[key,JSON.stringify([['room','reply.webp'],['other','opening.webp']])]]);
+ const painted=[];
+ let finishLoad;
+ const backdrop=new RoomBackdrop({
+  show:image=>painted.push(image),
+  load:()=>new Promise(resolve=>{finishLoad=resolve;}),
+  storage:()=>({getItem:name=>cache.get(name),setItem:(name,value)=>cache.set(name,value)})
+ });
+
+ const pending=backdrop.select('room');
+ await backdrop.select('room',null,{rejected:'reply.webp'});
+ finishLoad('reply.webp');
+ await pending;
+ await backdrop.select('room');
+ assert.ok(painted.every(image=>image===null));
+ assert.deepEqual([...backdrop.cached()],[['other','opening.webp']]);
+});

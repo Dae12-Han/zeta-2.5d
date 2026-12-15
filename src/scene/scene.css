@@ -237,6 +237,8 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode [data-opening-note]{flex-basis:100%;margin:0;text-align:start;color:#f0d7bb;font-size:11px}
 .novel-mode [data-opening-note]:empty{display:none}
 .novel-mode #compose-open{background:#e4c8a2;border-color:#e4c8a2;color:#352837;font-weight:600}
+/* Keep the footer height when the next arrow takes over the reply action. */
+.novel-mode #compose-open[aria-hidden=true]{visibility:hidden}
 .novel-mode .compose-sheet{display:none}
 .novel-mode[data-composing=true] #novel{
  --compose-padding:clamp(16px,3.5vw,30px);

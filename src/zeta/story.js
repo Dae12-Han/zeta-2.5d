@@ -106,18 +106,22 @@
   }
   return {cards};
  }
+ function backdropURL(img){
+  const url=illustrationURL(img);
+  return url?.pathname.startsWith('/plot-intro-image/')?url.href:null;
+ }
  function openingImageAfterGuide(guide,imageRow,narrationRow){
-  // In an active room, Zeta renders the opening image in a row of its own
-  // between the initial guide and the scripted text.
+  // Until the opening divider is known, a standalone reply image can look like a cover.
   if(guide.getAttribute('data-index')!=='0'||narrationRow?.getAttribute('data-index')!=='2')return null;
   if(!messageKey(narrationRow)?.startsWith('message-'))return null;
-
-  if(imageRow.querySelector('.chat, '+REPLY_CONTROLS))return null;
   if(!narrationRow.querySelector('.chat'))return null;
-  if(narrationRow.querySelector('.bg-bubble-user, '+REPLY_CONTROLS))return null;
 
   const images=imageRow.querySelectorAll(IMAGE_BUTTON+' img');
-  return images.length===1?images[0]:null;
+  if(images.length!==1)return null;
+  const [image]=images;
+  const rejected=Boolean(imageRow.querySelector('.chat, '+REPLY_CONTROLS)||narrationRow.querySelector(REPLY_CONTROLS));
+  if(rejected)return {image,rejected};
+  return narrationRow.querySelector('.bg-bubble-user')?null:{image,rejected};
  }
  function readRoomOpening(doc,{profileRequired=false,profileChosen=false}={}){
   const log=doc.querySelector('[aria-label="Chat messages"]');
@@ -151,16 +155,22 @@
   }
   const images=openingBoundaryMissing?backdropRows.flatMap(row=>[...row.querySelectorAll('img')]):
    log.querySelectorAll(IMAGE_BUTTON+' img');
+  const rejectedBackdrop=openingImage?.rejected?backdropURL(openingImage.image):null;
+  const result={atStart,backdrop:null,introKeys,backdropImage:null};
+  if(rejectedBackdrop)result.rejectedBackdrop=rejectedBackdrop;
+
   for(const img of images){
-   if(openingBoundaryMissing&&img!==openingImage&&img.closest('.chat, '+IMAGE_BUTTON))continue;
+   const provisional=img===openingImage?.image;
+   if(provisional&&openingImage.rejected)continue;
+   if(openingBoundaryMissing&&!provisional&&img.closest('.chat, '+IMAGE_BUTTON))continue;
    const row=img.closest?.(VIRTUAL_ROW);
    if(row&&!backdropRows.includes(row))continue;
-   const url=illustrationURL(img);
-   if(url?.pathname.startsWith('/plot-intro-image/')){
-    return {atStart,backdrop:url.href,introKeys,backdropImage:img};
-   }
+   const url=backdropURL(img);
+   if(!url||url===rejectedBackdrop)continue;
+   if(provisional)return {...result,backdrop:url,provisionalBackdrop:true};
+   return {...result,backdrop:url,backdropImage:img};
   }
-  return {atStart,backdrop:null,introKeys,backdropImage:null};
+  return result;
  }
  function chatAvatar(chat,message){
   // A virtual row can wrap several speakers. Look for the avatar beside this bubble.

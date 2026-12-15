@@ -187,15 +187,22 @@ test('a standalone opening image can become the backdrop without swallowing a re
 
  let opening=readRoomOpening(doc);
  assert.equal(opening.backdrop,coverUrl);
+ assert.equal(opening.provisionalBackdrop,true);
  assert.deepEqual(readStory(doc,opening).map(beat=>beat.imageUrl||beat.text),[
   '도입 지문',replyImageUrl,'첫 답변'
  ]);
 
- // The same standalone image markup can precede a generated reply in a room without a cover.
+ // In a short room, the displayed image can belong to the first reply.
  messages.splice(2);
+ opening=readRoomOpening(doc);
+ assert.equal(opening.provisionalBackdrop,true);
+ assert.equal(opening.backdropImage,null);
+ assert.deepEqual(readStory(doc,opening).map(beat=>beat.imageUrl||beat.text),[coverUrl,'도입 지문']);
+
  narration.querySelector=selector=>selector==='.chat'||selector.includes('Regenerate answers')?chat:null;
  opening=readRoomOpening(doc);
  assert.equal(opening.backdrop,null);
+ assert.equal(opening.rejectedBackdrop,coverUrl);
  assert.deepEqual(readStory(doc,opening).map(beat=>beat.imageUrl||beat.text),[coverUrl,'도입 지문']);
 });
 

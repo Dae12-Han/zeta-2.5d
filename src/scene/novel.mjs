@@ -667,8 +667,9 @@ export class NovelView {
   this.root.querySelector('[data-prev]').disabled=waiting||t.index===0;
   this.line.tabIndex=waiting?-1:0;
   this.line.setAttribute('aria-disabled',String(waiting));
-  this.composeButton.hidden=this.nextIsReply;
-  this.composeButton.disabled=this.input.disabled||Boolean(this.waiting);
+  const replyViaNext=this.nextIsReply;
+  this.composeButton.setAttribute('aria-hidden',String(replyViaNext));
+  this.composeButton.disabled=replyViaNext||this.input.disabled||Boolean(this.waiting);
   const text=sent?.displayText??b?.text??(this.atStart||waiting?'':'제타 대화방을 연결하면, 지금 이어가던 이야기가 이곳에 펼쳐져요.');
   this.line.hidden=!text;
   this.line.dataset.action=String(b?.kind==='narration'||b?.isAction===true);

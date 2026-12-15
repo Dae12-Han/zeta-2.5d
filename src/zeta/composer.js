@@ -95,7 +95,8 @@
     }
    }
    const canStart=openingReady&&!this.openingAttempts.has(key);
-   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder,atStart,canStart,profileRequired,openingProfiles:profiles?.entries.map(({profile})=>profile)||[],canCreateOpeningProfile:available(profiles?.create),backdrop:opening?.backdrop||null};
+   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder,atStart,canStart,profileRequired,openingProfiles:profiles?.entries.map(({profile})=>profile)||[],canCreateOpeningProfile:available(profiles?.create),
+    backdrop:opening?.backdrop||null,provisionalBackdrop:opening?.provisionalBackdrop===true,rejectedBackdrop:opening?.rejectedBackdrop||null};
   }
   noComposer(){fail('no_composer','제타 대화방의 입력창을 열어 주세요.');}
   checkRoom(key){if(!key||this.getContext()!==key)fail('room_changed','대화방이 바뀌었어요. 새 방에 다시 연결해 주세요.');}
