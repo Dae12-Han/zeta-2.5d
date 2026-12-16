@@ -514,12 +514,7 @@ export class NovelView {
    const position=this.timeline.position;
    const firstOpening=this.atStart&&!this.timeline.hasShownOpening;
    const keepReading=mode==='reading'&&!reset&&!this.waitingOnScene&&!firstOpening&&position;
-   // A provisional local reply can get a new ID once the server stores it.
-   const localReplyReplaced=atLatest&&this.story?.some(beat=>
-    beat.messageId?.startsWith('local-reply-')&&!current.has(beat.messageId));
-   this.story=keepReading&&!localReplyReplaced
-    ?mergeReadingWindows(this.story||[],story,position)
-    :story;
+   this.story=keepReading?mergeReadingWindows(this.story||[],story,position,{atLatest}):story;
    this.timeline.update(paginateBeats(this.story,this.pageSize,this.fitsPage),{fromBeginning:this.atStart});
    if(keepReading)this.timeline.resume(position);
   }

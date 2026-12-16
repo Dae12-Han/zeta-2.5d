@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TextReveal,sentReplyParts} from './reading.mjs';
+import {TextReveal,mergeReadingWindows,sentReplyParts} from './reading.mjs';
 test('sent reply preview leaves unmatched, escaped and double stars as text',()=>{
  for(const text of ['가격은 *입니다.','\\*그대로\\*','**대사**','* 앞뒤가 빈 별표 *']){
   assert.equal(sentReplyParts(text),null);
@@ -95,4 +95,14 @@ test('pages fit the measured text area and preserve every character',async()=>{
  assert.ok(pages.every(page=>fits(page,page.text)));
  assert.equal(pages.map(page=>page.text).join(''),text);
  for(let i=1;i<pages.length;i++)assert.equal(pages[i].sourceOffset,pages[i-1].sourceOffset+Array.from(pages[i-1].text).length);
+});
+
+
+test('a longer latest window keeps an older reading position within the retention limit',()=>{
+ const earlier={id:'earlier',text:'이전 대사'};
+ const shared={id:'shared',text:'현재 답변 앞 대사'};
+ const replaced={id:'replaced',text:'교체된 답변'};
+ const incoming=[shared,...Array.from({length:119},(_,index)=>({id:'new-'+index,text:'새 대사'}))];
+ const merged=mergeReadingWindows([earlier,shared,replaced],incoming,{sourceId:earlier.id},{atLatest:true});
+ assert.deepEqual(merged,[earlier,...incoming.slice(0,119)]);
 });
