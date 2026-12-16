@@ -8,6 +8,7 @@
  const CHOICE_CONFIRMATION_DELAYS_MS=[0,100,250,450,750,1000,1000,1000,1000];
  function fail(code,message){const error=new Error(message);error.code=code;throw error;}
  const available=button=>Boolean(button&&!button.disabled&&button.getAttribute('aria-disabled')!=='true');
+ const atLatestMessage=doc=>!doc.querySelector('button[aria-label="Scroll to latest messages"]')?.getClientRects?.().length;
  function contextKey(location){
   if(location.origin==='https://frame.pingpong.ai'){
    const hash=new URLSearchParams(location.hash.slice(1));
@@ -270,10 +271,13 @@
    if(!choice||choice.text!==text||!turnId||last?.messageId!==turnId||last.kind==='user'){
     fail('choices_changed','제타 선택지가 바뀌었어요. 현재 선택지를 다시 확인해 주세요.');
    }
+   const messages=storyReader.readChoiceMessages(this.doc);
+   const seen=new Set(messages.map(row=>row.id));
+   const expected=storyReader.choiceMessageText(choice.parts);
+   let turnPosition=messages.find(row=>row.id===turnId)?.index;
    this.sending=true;
    this.choiceAttempt={key,turnId};
    this.pending=null;
-   const seen=new Set(storyReader.readChoiceMessages(this.doc).filter(row=>row.user).map(row=>row.id));
    try{
     choice.button.click();
     await this.settle();
@@ -281,9 +285,14 @@
      if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
      this.checkRoom(key);
      const rows=storyReader.readChoiceMessages(this.doc);
-     const turnIndex=rows.findLastIndex(row=>row.id===turnId);
-     // Without the selected turn, the virtual list could be showing older history.
-     if(turnIndex>=0&&rows.slice(turnIndex+1).some(row=>row.user&&!seen.has(row.id)))return this.context({confirmedRoom:key});
+     const turnIndex=rows.findIndex(row=>row.id===turnId);
+     if(turnIndex>=0)turnPosition=rows[turnIndex].index;
+     // Use virtual positions only at the newest end of the list.
+     if(turnIndex<0&&(turnPosition==null||!atLatestMessage(this.doc)))continue;
+     const later=turnIndex>=0?rows.slice(turnIndex+1):rows.filter(row=>row.index!=null&&row.index>turnPosition);
+     if(later.some(row=>!seen.has(row.id)&&row.userTexts.includes(expected))){
+      return this.context({confirmedRoom:key});
+     }
     }
     fail('send_unconfirmed','선택지 전송을 확인하지 못했어요. 제타 대화창에서 확인해 주세요.');
    }finally{this.sending=false;}
