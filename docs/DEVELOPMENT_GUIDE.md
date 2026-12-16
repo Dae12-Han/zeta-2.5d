@@ -74,6 +74,27 @@ docs/           설치·설계·검증 문서
 
 테스트는 대상 코드 옆의 `*.test.mjs`·`*.test.cjs`로 둡니다. `npm test`가 `src/`·`extension/`·`scripts/`의 테스트 파일을 수집합니다.
 
+### 자동 CI와 브라우저 플레이 검사
+
+`Extension CI`는 PR, master push와 수동 실행에서 기존 테스트, 자산 무결성, 확장 빌드·경로, Pages 빌드, Chromium 플레이 검사를 실행합니다. 공개 저장소의 표준 Ubuntu runner를 사용합니다.
+
+브라우저 검사를 로컬에서 실행하려면 개발 의존성과 Chromium을 준비합니다.
+
+```sh
+npm ci
+npm run assets
+npm run build
+npx playwright install chromium
+npm run test:browser
+```
+
+빌드된 확장과 실제 콘텐츠 스크립트·패널·얼굴 검출·전송 어댑터를 사용합니다. 테스트는 제타 형태의 모의 대화방에서 삽화 넘기기, 볼 당기기, 답장 전송·새 답변, 재열기, 패널과 전체 화면의 초안·배경 복원을 확인합니다. 배경 canvas의 픽셀과 화면 표시 상태도 단언합니다.
+
+실패한 검사만 `test-results/`에 PNG를 남깁니다. CI는 해당 PNG만 artifact로 올려 3일 보관하며 성공한 실행은 캡처를 보관하지 않습니다. 녹화와 trace도 생성하지 않습니다. 실제 제타 서버 응답·로그인과 사이트 UI 변경은 로그인된 Chrome에서 별도 검증해야 합니다.
+
+검사 명세는 [무료 CI 스펙](plans/free-ci.md)에 있습니다. 저장소 관리 설정에서 `Tests, build and play flow`를 필수 체크로 지정하면 검사 실패 시 병합을 제한할 수 있습니다.
+
+
 
 | 구성 | 책임 |
 | --- | --- |
