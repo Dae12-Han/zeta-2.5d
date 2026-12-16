@@ -40,7 +40,9 @@ export class ZetaLink{
   const inTopFrame=message.type==='room-location'||message.type==='open-scene'||message.type.startsWith('scene-');
   const options=inTopFrame?{frameId:0}:undefined;
   // Description reads wait for the native editor to mount before responding.
-  const timeout=message.type==='scene-profile-description'&&message.phase==='read'?4500:2500;
+  let timeout=2500;
+  if(message.type==='scene-profile-description'&&message.phase==='read')timeout=4500;
+  if(message.type==='sendChoice')timeout=7500;
   let timer;try{
    const result=await Promise.race([this.api.tabs.sendMessage(tabId,{channel:'zeta-touch-v1',...message},options),new Promise((_,reject)=>{timer=setTimeout(()=>reject(connectionUnavailable()),timeout);})]);
    if(!result)throw connectionUnavailable();

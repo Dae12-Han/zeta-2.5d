@@ -181,6 +181,22 @@
   return null;
  }
  function isUserChat(chat){return !!chat.closest('.bg-bubble-user');}
+ function choiceMessageText(parts){
+  return parts.map(part=>part.text).join('').replace(/\s+/gu,' ').trim();
+ }
+ function readChoiceMessages(doc){
+  const messages=[];
+  for(const row of messageRows(doc)){
+   const id=messageKey(row);
+   const rawIndex=row.getAttribute('data-index')??row.closest?.(VIRTUAL_ROW)?.getAttribute('data-index')??null;
+   const index=rawIndex===null?null:Number(rawIndex);
+   // A local reply anchors the selected turn, but only saved rows can confirm a send.
+   const userChats=id.startsWith('message-')?[...row.querySelectorAll('.chat')].filter(isUserChat):[];
+   const userTexts=userChats.map(chat=>choiceMessageText(replyParts(chat))).filter(Boolean);
+   messages.push({id,index:Number.isSafeInteger(index)&&index>=0?index:null,userTexts});
+  }
+  return messages;
+ }
  function readPlayer(doc){
   for(const message of messageRows(doc).reverse()){
    const chat=[...message.querySelectorAll('.chat')].findLast(isUserChat);
@@ -273,5 +289,5 @@
  function readChoices(dock){
   return choiceEntries(dock).map(({text,parts})=>({text,parts}));
  }
- return {runs,readStory,readMessageOrder,readRoomOpening,readOpeningProfiles,readProfileDetails,readPlayer,readChoices,choiceEntries};
+ return {runs,readStory,readMessageOrder,readRoomOpening,readOpeningProfiles,readProfileDetails,readPlayer,readChoices,choiceEntries,choiceMessageText,readChoiceMessages};
 });
