@@ -514,7 +514,7 @@ export class NovelView {
    const position=this.timeline.position;
    const firstOpening=this.atStart&&!this.timeline.hasShownOpening;
    const keepReading=mode==='reading'&&!reset&&!this.waitingOnScene&&!firstOpening&&position;
-   this.story=keepReading?mergeReadingWindows(this.story||[],story,position,{atLatest}):story;
+   this.story=keepReading&&!context.officialVN?mergeReadingWindows(this.story||[],story,position,{atLatest}):story;
    this.timeline.update(paginateBeats(this.story,this.pageSize,this.fitsPage),{fromBeginning:this.atStart});
    if(keepReading)this.timeline.resume(position);
   }

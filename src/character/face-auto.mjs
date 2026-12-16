@@ -11,11 +11,15 @@ export class FaceAuto {
     })().catch(e=>{this.model=null;throw e;});
     return this.model;
   }
-  async detect(image){
-    const key=image.src;
+  async detect(image,{sprite=false}={}){
+    const key=image.src+(sprite?'|sprite':'');
     if(this.cache.has(key))return {...structuredClone(this.cache.get(key)),cached:true};
     const detector=await this.detector(),w=image.naturalWidth,h=image.naturalHeight,start=performance.now();
     const windows=[[0,0,w,h],[0,0,w,h*.5],[0,0,w,h*.3],[0,h*.25,w,h*.5],[0,h*.5,w,h*.5]];
+    if(sprite){
+      // Transparent full-body sprites have small faces near the top at playback scale.
+      windows.unshift([w*.18,0,w*.64,h*.32],[w*.24,0,w*.52,h*.25],[w*.3,h*.03,w*.4,h*.2]);
+    }
     const attempts=[];
     for(const box of windows){
       const canvas=document.createElement('canvas'),scale=768/Math.max(box[2],box[3]);canvas.width=Math.round(box[2]*scale);canvas.height=Math.round(box[3]*scale);

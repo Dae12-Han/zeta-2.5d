@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "너와, 다음 장면",
-  "version": "0.8.13",
+  "version": "0.9.1",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjpFpqWaoz+ZKGceB0dBonew7cFJLzrgkBfuhRjQxTOi0gl88JKS56oIgtkYzjzzcZRSY1e4df25DMfbcQGOPTkmxVCc5K8Ot1zFFzYQwwJDivCgl1lWvuZC+LiXLBcA6xaMWVT1L01DcJfjBoxvjQOAIXkschbDl41tgadViHIe+axRJvlUy/2Kj3y6R4lmVxkmBOXfglu0G2qyJxByGc3bv9GNxzp4/gSeFrxcURpEZB3JSEfwx2p/f61GLZNYQ2+OznxLr1g/ggiCCP4qNEHcPbFhIVzGN1OY91ZOZzoaGFgOo0dZzyt/o88RFXPPlfYncsaRRd008n22cFVmsfwIDAQAB",
   "minimum_chrome_version": "116",
   "description": "제타에서 이어온 우리 이야기, 이번엔 조금 더 가까이. 캐릭터를 쓰다듬고, 내 말을 더해 다음 장면으로 이어가요.",
   "permissions": ["sidePanel", "activeTab", "scripting"],
   "host_permissions": ["https://image.zeta-ai.io/*", "https://zeta-ai.io/*", "https://frame.pingpong.ai/*"],
+  "optional_host_permissions": ["https://labs.zeta-ai.io/*", "https://assets-labs.zeta-ai.io/*"],
   "action": {"default_title": "너와, 다음 장면 열기"},
   "background": {"service_worker": "src/app/background.js"},
   "side_panel": {"default_path": "src/scene/panel.html"},
@@ -16,8 +17,20 @@
     "all_frames": true,
     "run_at": "document_idle"
   }],
-  "web_accessible_resources": [{"resources":["src/scene/panel.html"],"matches":["https://zeta-ai.io/*"]}],
+  "web_accessible_resources": [
+    {"resources":["src/scene/panel.html"],"matches":["https://zeta-ai.io/*"]},
+    {
+      "matches":["https://labs.zeta-ai.io/*"],
+      "resources":[
+        "src/zeta/official-vn-touch.mjs", "src/zeta/official-vn-composer.mjs", "src/zeta/official-vn-controls.mjs",
+        "src/touch/touch-reply.mjs", "src/zeta/draft-policy.mjs", "src/zeta/draft-policy.js", "src/character/image-loader.mjs", "src/character/image-safety.mjs",
+        "src/touch/engine.js", "src/touch/gestures.mjs", "src/touch/gesture-math.mjs",
+        "src/touch/gesture-renderer.mjs", "src/touch/gesture-view.html", "src/touch/interaction-profiles.mjs",
+        "src/touch/palm-lean.mjs", "src/touch/gesture-catalog.mjs"
+      ]
+    }
+  ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https://image.zeta-ai.io; img-src 'self' blob: data:;"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https://image.zeta-ai.io https://assets-labs.zeta-ai.io; img-src 'self' blob: data:;"
   }
 }

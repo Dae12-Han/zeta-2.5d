@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gestureGeometry,hitGesture,dragTarget,gazeTarget,deformPoint,gestureMesh} from './gesture-math.mjs';
+import {gestureGeometry,hitGesture,dragTarget,gazeTarget,faceGazeTarget,deformPoint,gestureMesh} from './gesture-math.mjs';
 import engine from './engine.js';
 const g={cheeks:[{x:.3,y:.62},{x:.7,y:.62}],chin:{x:.5,y:.88},nose:{x:.5,y:.56},gap:.28,face:{x:.23,y:.25,width:.54,height:.63}};
 const idle={pullX:0,pullY:0,lift:0,turn:0,gazeX:0,gazeY:0,cheek:g.cheeks[0]};
@@ -83,4 +83,14 @@ test('gesture targets and iris/eye contours follow a different source resolution
  const face={points,anchors:[[250,250],[350,250],[300,370]],bounds:{x:200,y:200,width:200,height:250}};
  const first=gestureGeometry(face,{x:100,y:100,width:500,height:500}),second=gestureGeometry(face,{x:100,y:100,width:1000,height:1000});
  assert.equal(first.chin.y,.7);assert.equal(first.eyes[0].points.length,16);assert.equal(second.chin.y,first.chin.y/2);assert.equal(second.gap,first.gap/2);
+});
+
+test('native gaze centers on small off-center eyes and follows all four directions',()=>{
+ const geometry={eyes:[{center:{x:.22,y:.15}},{center:{x:.26,y:.15}}],gap:.04,face:{height:.08}};
+ assert.deepEqual(faceGazeTarget({x:.24,y:.15},geometry),{x:0,y:0});
+ assert.ok(faceGazeTarget({x:.20,y:.15},geometry).x<0);
+ assert.ok(faceGazeTarget({x:.28,y:.15},geometry).x>0);
+ assert.ok(faceGazeTarget({x:.24,y:.12},geometry).y<0);
+ assert.ok(faceGazeTarget({x:.24,y:.18},geometry).y>0);
+ assert.deepEqual(faceGazeTarget({x:100,y:-100},geometry),{x:1,y:-1});
 });

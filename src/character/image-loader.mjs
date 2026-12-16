@@ -1,9 +1,13 @@
 import {IMAGE_LIMITS,inspectImage,checkDimensions} from './image-safety.mjs';
 
+export function isOfficialVNImage(url){
+ return url.origin==='https://assets-labs.zeta-ai.io'&&url.pathname.startsWith('/assets/')&&!url.username&&!url.password;
+}
+
 function imageURL(source,base){
  const url=new URL(source,base),own=new URL(base);
  const bundled=url.protocol===own.protocol&&url.host===own.host&&['chrome-extension:','http:','https:'].includes(own.protocol);
- if(url.username||url.password||!bundled&&url.origin!=='https://image.zeta-ai.io')throw new Error('지원하는 이미지 주소가 아니에요.');
+ if(url.username||url.password||!bundled&&url.origin!=='https://image.zeta-ai.io'&&!isOfficialVNImage(url))throw new Error('지원하는 이미지 주소가 아니에요.');
  return url.href;
 }
 export async function downloadImage(source,{base=globalThis.location?.href,fetchImpl=globalThis.fetch,timeoutMs=IMAGE_LIMITS.downloadMs}={}){

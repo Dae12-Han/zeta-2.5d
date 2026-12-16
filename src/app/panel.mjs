@@ -11,7 +11,7 @@ import {ExpressionTouch} from '../touch/expression-touch.mjs';
 import {NarrationSession} from '../scene/narration.mjs';
 import {AppearanceSession,appearanceKey} from '../character/appearance-session.mjs';
 import {createAppearanceStore} from '../character/appearance-store.mjs';
-import {loadSafeImage,downloadImage} from '../character/image-loader.mjs';
+import {loadSafeImage,downloadImage,isOfficialVNImage} from '../character/image-loader.mjs';
 import {mountSceneModes} from './scene-modes.mjs';
 import {mergeAction} from '../zeta/draft-policy.mjs';
 import {mountAppearanceBackup} from './appearance-backup.mjs';
@@ -131,11 +131,12 @@ function updateDirectCheek(){
  const canPrepare=Boolean(scene&&(binding.context.editable||binding.context.directEntry)&&
   !preparing&&!submitting&&uncertain===null&&uncertainChoiceTurn===null);
  gestures.setDirectCheek(Boolean(scene&&!submitting));
- const hidden=!directCheekPreview;
+ const hidden=!directCheekPreview||binding?.context.officialVN;
  if(directCheekButton.hidden!==hidden)directCheekButton.hidden=hidden;
  if(directCheekButton.disabled===canPrepare)directCheekButton.disabled=!canPrepare;
 }
 function holdDirectCheek(action){
+ if(binding?.context.officialVN)return;
  const scene=directCheekScene();
  if(!scene)return;
  directCheekPreview={scene,action};
@@ -158,6 +159,8 @@ document.addEventListener('keydown',event=>{
  updateDirectCheek();
 });
 function update(context){
+ const display=$('#scene-fullscreen');
+ if(display)display.hidden=isOverlay||context.officialVN===true;
  if(context.draftKnown!==false){
   if(!preparing&&!submitting)gestures.draft.value=context.draft;
   if(uncertain!==null&&context.draft!==uncertain)uncertain=null;
@@ -205,7 +208,7 @@ async function choosePortrait(current=()=>true){
  const value=$('#character').value;if(!value)return;
  const own=++portraitEpoch;gestures.setLoading();$('#portrait-status').textContent='선택한 캐릭터 사진을 불러오는 중…';
  try{
-  const url=new URL(value);if(url.origin!=='https://image.zeta-ai.io')throw new Error('지원하는 제타 이미지가 아니에요.');
+  const url=new URL(value);if(url.origin!=='https://image.zeta-ai.io'&&!isOfficialVNImage(url))throw new Error('지원하는 제타 이미지가 아니에요.');
   const bytes=await downloadImage(url.href);if(own!==portraitEpoch||!current())return false;
   return loadPortrait(new Blob([bytes]),null,{current});
  }catch(error){if(own===portraitEpoch&&current())$('#portrait-status').textContent='사진을 직접 골라 주세요. '+error.message;return false;}
@@ -261,6 +264,49 @@ async function sync(reconnect=false){
  syncing=syncRoom(reconnect);
  try{await syncing;}finally{syncing=null;}
 }
+let officialTouch=null;
+function showOfficialPlayer(next){
+ const changed=identity(next)!==identity(binding);
+ if(changed){
+  rememberDraft();
+  epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;uncertain=null;uncertainChoiceTurn=null;
+  sceneModes.reset();expression.clear();gestures.setLoading();novel.clear();
+ }
+ binding=next;pauseConnection(false);
+ document.body.dataset.officialVn='true';
+ $('#connect').hidden=true;$('#connect').officialPermission=false;
+ $('#connection').textContent='공식 비주얼노벨에 연결됐어요';
+ const status=$('#official-vn-touch-status'),avatar=next.context.avatars[0];
+ if(!avatar){
+  officialTouch=null;
+  status.textContent='인물이 등장하면 제타 화면에서 볼을 잡아당길 수 있어요.';
+  return;
+ }
+ const key=JSON.stringify([identity(next),avatar.url]);
+ if(next.context.nativeTouch){
+  status.textContent='제타 화면에서 '+avatar.name+'에게 터치해 보세요. 행동 초안을 확인한 뒤 답장에 담을 수 있어요.';
+  return;
+ }
+ if(officialTouch?.key===key&&(officialTouch.pending||officialTouch.failed))return;
+ const task={key,pending:true,failed:false,face:officialTouch?.key===key?officialTouch.face:null};
+ officialTouch=task;
+ status.textContent='제타 화면의 볼 위치를 찾고 있어요…';
+ void (async()=>{
+  try{
+   task.face??=await auto.detect(await loadSafeImage(avatar.url),{sprite:true});
+   if(officialTouch!==task||identity(binding)!==identity(next))return;
+   const result=await link.bound(next,{type:'official-vn-touch',url:avatar.url,face:task.face});
+   if(officialTouch!==task)return;
+   task.failed=!result.ready;
+   status.textContent=result.ready?'제타 화면에서 '+avatar.name+'에게 터치해 보세요. 행동 초안을 확인한 뒤 답장에 담을 수 있어요.':
+    '이 장면에서 볼 조작점을 열 수 없어요. 다음 인물 장면에서 다시 확인해요.';
+  }catch(error){
+   if(officialTouch!==task)return;
+   task.failed=true;
+   status.textContent='이 장면에서 터치할 얼굴을 연결하지 못했어요.';
+  }finally{task.pending=false;}
+ })();
+}
 async function syncRoom(reconnect){
  const connect=$('#connect');
  const draftRevisionAtStart=draftWriteRevision;
@@ -269,6 +315,14 @@ async function syncRoom(reconnect){
   if(!next){
    waitForRoom('원래 제타 대화방 탭으로 돌아오면 장면을 이어갈 수 있어요.');
    return;
+  }
+  if(next.context.officialVN&&!isOverlay){
+   showOfficialPlayer(next);
+   return;
+  }
+  if(document.body.dataset.officialVn==='true'){
+   document.body.dataset.officialVn='false';
+   officialTouch=null;
   }
   let transferredState=null;
   if(sceneHandoff){
@@ -296,7 +350,7 @@ async function syncRoom(reconnect){
    selectDefaultAvatar(select,next.context);
    if(avatars.length||isFixture)void restoreAppearance();
    else $('#portrait-status').textContent='채팅에서 사진을 찾지 못했어요. 위에서 캐릭터 사진을 직접 골라 주세요.';
-   say('보내기 전에 답장을 확인해 주세요.');
+   say(next.context.officialVN?'답장은 제타 비주얼노벨에서 이어가세요.':'보내기 전에 답장을 확인해 주세요.');
   }else if(!staleDraftRead)binding=next;
   if(!staleDraftRead){
    void roomBackdrop.select(new URL(next.url).pathname+'|'+next.context.key,next.context.backdrop,{
@@ -327,10 +381,10 @@ async function syncRoom(reconnect){
    novel.restoreDraft(savedDraft,{draftKnown:next.context.draftKnown!==false});
    roomDrafts.delete(room);
   }
-  connect.hidden=true;
-  $('#connection').textContent=isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';
+  connect.hidden=true;connect.officialPermission=false;
+  $('#connection').textContent=next.context.officialVN?'공식 비주얼노벨에 연결됐어요':isFixture?'로컬 예시 대화 · 실제 제타 전송 아님':'현재 제타 대화방에 연결됐어요';
   if(transferredState)restoreScene(transferredState,next.context);
-  if(!isOverlay&&!isFixture&&(lastResumeRoom!==room||awaitingSceneReturn===room)){
+  if(!isOverlay&&!isFixture&&!next.context.officialVN&&(lastResumeRoom!==room||awaitingSceneReturn===room)){
    try{
     const state=await link.bound(next,{type:'scene-resume'});
     lastResumeRoom=room;
@@ -347,14 +401,23 @@ async function syncRoom(reconnect){
    return;
   }
   rememberDraft();
+  if(document.body.dataset.officialVn==='true'){
+   document.body.dataset.officialVn='false';
+   officialTouch=null;
+  }
   pauseConnection(false);
   if(binding){epoch++;portraitEpoch++;appearance.invalidate();pendingId=null;binding=null;expression.clear();gestures.setLoading();gestures.draft.value='';}
   $('#appearance-target').textContent='캐릭터를 먼저 연결해 주세요';
   void roomBackdrop.select('');
+  const display=$('#scene-fullscreen');
+  if(display)display.hidden=isOverlay;
   sceneModes.reset();novel.clear();connect.hidden=false;$('#connection').textContent=error.message;$('#send').disabled=true;
+  connect.officialPermission=error.code==='official_permission';
+  connect.textContent=connect.officialPermission?'공식 비주얼노벨 연결하기':'현재 대화방 연결하기';
  }
 }
 async function prepare({action,mode}){
+ if(binding?.context.officialVN){say('답장은 제타 비주얼노벨에서 이어가세요.',true);return false;}
  if(!binding||connectionPaused||preparing||submitting){say('먼저 현재 제타 대화방에 연결해 주세요.',true);return false;}
  if(mode!=='eye-contact')eyeContact.reset();
  const own=epoch,selection=characterRevision,selected=binding,id=crypto.randomUUID();preparing=true;update(selected.context);
@@ -545,9 +608,17 @@ async function startOpening(){
 }
 $('#send').addEventListener('click',()=>submitReply());
 $('#connect').addEventListener('click',async()=>{
- const button=$('#connect'),label=button.textContent;
+ const button=$('#connect');
+ const permission=button.officialPermission?link.allowOfficialVN():null;
  button.disabled=true;button.textContent='연결하는 중…';
- try{await sync(true);}finally{button.disabled=false;button.textContent=label;}
+ try{
+  await permission;
+  await sync(true);
+ }catch(error){$('#connection').textContent=error.message;}
+ finally{
+  button.disabled=false;
+  button.textContent=button.officialPermission?'공식 비주얼노벨 연결하기':'현재 대화방 연결하기';
+ }
 });
 $('#character').addEventListener('change',()=>{
  awaitingPreferredAvatar=false;sceneModes.reset({keepSheets:true});expression.clear();void restoreAppearance();

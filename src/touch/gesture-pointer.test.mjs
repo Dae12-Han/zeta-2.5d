@@ -99,6 +99,27 @@ test('normal pointerup followed by capture loss still commits only once',t=>{
  const f=wiredContact(t);f.emit('pointerdown');f.emit('pointerup',{x:950});f.emit('lostpointercapture',{x:950});
  assert.equal(f.actions.length,1);assert.equal(f.logs.filter(e=>e.kind==='gesture-release').length,1);
 });
+test('release outside the control before capture activates still completes exactly once',t=>{
+ const f=wiredContact(t);
+ f.gesture.setDirectCheek(true);
+ f.emit('pointerdown',{element:f.directCheeks[0]});
+ f.emit('pointerup',{x:950,element:globalThis.document});
+ assert.equal(f.previews.length,1);
+ assert.equal(f.gesture.pointer,null);
+ assert.equal(f.gesture.drag,null);
+ f.emit('pointerup',{x:950,element:f.directCheeks[0]});
+ assert.equal(f.previews.length,1);
+});
+test('a different pointer releasing outside cannot end the active gesture',t=>{
+ const f=wiredContact(t);
+ f.emit('pointerdown');
+ f.emit('pointerup',{x:950,id:8,element:globalThis.document});
+ assert.equal(f.gesture.pointer,7);
+ assert.equal(f.actions.length,0);
+ f.emit('pointercancel',{element:globalThis.document});
+ assert.equal(f.gesture.pointer,null);
+ assert.equal(f.actions.length,0);
+});
 test('released capture without movement does not invent a drag action',t=>{
  const f=wiredContact(t);f.emit('pointerdown');f.emit('lostpointercapture');f.emit('pointerup');
  assert.equal(f.actions.length,0);assert.equal(f.gesture.pointer,null);assert.equal(f.gesture.drag,null);

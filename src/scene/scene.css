@@ -398,3 +398,12 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 }
 @media(max-width:650px){.novel-mode .eye-sheet{padding:16px}.eye-steps{font-size:10px}.eye-steps li:before{margin-right:5px}.eye-sheet p{font-size:11px}.novel-mode .eye-sheet button{font-size:10px;padding:9px 12px}.novel-mode .eye-surface{inset:110px 0 270px}.eye-surface p{font-size:11px}.eye-actions{justify-content:space-between;gap:5px}}
 @media(max-height:620px){.novel-mode .eye-surface{inset:80px 0 210px}.novel-mode .eye-sheet{padding:12px 18px}.eye-steps{margin:12px 0 6px}.eye-sheet p{margin:8px 0 10px}}
+
+#official-vn-touch-status{display:none}
+body[data-official-vn="true"] header{position:relative;inset:auto;}
+body[data-official-vn="true"] #official-vn-touch-status{
+ display:block;position:relative;margin:12px 20px;padding:12px 14px;color:#e9d7bd;font-size:13px;
+}
+body[data-official-vn="true"] :is(.scene-header-actions,.portrait-settings,#touch-mount,#novel,#reading-portrait,.scene-delivery,.scene-help){
+ display:none;
+}

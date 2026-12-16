@@ -15,3 +15,15 @@ export const modes=Object.freeze(Object.fromEntries(Object.entries(gestureCatalo
 export function gestureAvailable(id,{expressions=false}={}){
  const config=Object.hasOwn(gestureCatalog,id)?gestureCatalog[id]:null;return !!config&&(!config.requiresExpressions||expressions);
 }
+
+export function targetedAction(action,mode,name){
+ const part=gestureCatalog[mode]?.targetPart;
+ const target=String(name||'').replace(/[\r\n*]/g,'').slice(0,60);
+ return part&&target?action.replace(part,target+'의 '+part):action;
+}
+
+export function nativeGestureHint(mode) {
+ if (mode === 'pet') return '머리의 원을 누르고 좌우로 천천히 쓰다듬어 주세요.';
+ if (mode === 'gaze') return '장면 위에서 마우스를 움직여 보세요. 눈앞의 원을 누른 채 움직이면 행동을 답장 초안에 담을 수 있어요.';
+ return gestureCatalog[mode]?.hint || '';
+}

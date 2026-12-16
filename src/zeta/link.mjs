@@ -1,5 +1,3 @@
-import {gestureCatalog} from '../touch/gesture-catalog.mjs';
-
 function connectionUnavailable(){
  return Object.assign(new Error('이 방에 연결하려면 현재 대화방 연결하기를 눌러 주세요.'),{code:'no_connection'});
 }
@@ -8,13 +6,42 @@ function roomChanged(){
 }
 
 export function isZetaRoom(value){try{const url=new URL(value);return url.origin==='https://zeta-ai.io'&&/^\/[^/]+\/rooms\/[^/]+\/?$/.test(url.pathname);}catch{return false;}}
-export function targetedAction(action,mode,name){
- const part=gestureCatalog[mode]?.targetPart;
- const target=String(name||'').replace(/[\r\n*]/g,'').slice(0,60);
- return part&&target?action.replace(part,target+'의 '+part):action;
+const OFFICIAL_PLAYER='https://labs.zeta-ai.io';
+const OFFICIAL_ORIGINS=[OFFICIAL_PLAYER+'/*','https://assets-labs.zeta-ai.io/*'];
+const OFFICIAL_SCRIPT={id:'zeta-official-vn',matches:[OFFICIAL_PLAYER+'/*/vn/rooms/*'],js:['src/zeta/official-vn.js'],allFrames:true};
+function officialPage(value){
+ try{
+  const url=new URL(value);
+  if(url.origin===OFFICIAL_PLAYER&&/^\/[^/]+\/vn\/rooms\/[^/]+\/?$/.test(url.pathname))return 'player';
+  if(url.origin==='https://zeta-ai.io'&&/^\/[^/]+\/zeta-labs\/?$/.test(url.pathname)&&
+   /^\/[^/]+\/vn\/(?:plots|rooms)\/[^/?#]+\/?$/.test(url.searchParams.get('to')||''))return 'wrapper';
+ }catch{}
+ return null;
 }
+function officialPermission(){
+ return Object.assign(new Error('공식 비주얼노벨을 연결하려면 이 사이트에 대한 접근을 허용해 주세요.'),{code:'official_permission'});
+}
+export {targetedAction} from '../touch/gesture-catalog.mjs';
 export class ZetaLink{
  constructor(api){this.api=api;}
+ async allowOfficialVN(){
+  const granted=await this.api.permissions.request({origins:OFFICIAL_ORIGINS});
+  if(!granted)throw officialPermission();
+ }
+ async connectOfficialVN(tab){
+  await this.checkActive(tab);
+  const [registered]=await this.api.scripting.getRegisteredContentScripts({ids:[OFFICIAL_SCRIPT.id]});
+  if(!registered){
+   try{await this.api.scripting.registerContentScripts([OFFICIAL_SCRIPT]);}
+   catch(error){
+    const existing=await this.api.scripting.getRegisteredContentScripts({ids:[OFFICIAL_SCRIPT.id]});
+    if(!existing.length)throw error;
+   }
+  }
+  try{await this.api.scripting.executeScript({target:{tabId:tab.tabId,allFrames:true},files:OFFICIAL_SCRIPT.js});}
+  catch{/* The registered script also runs if the already-open player reloads. */}
+  await this.checkActive(tab);
+ }
  async currentTab(){
   const [tab]=await this.api.tabs.query({active:true,currentWindow:true});
   if(!tab?.id)return null;
@@ -29,7 +56,7 @@ export class ZetaLink{
  async active({preserveFromTabId}={}){
   const tab=await this.currentTab();
   if(!tab)throw new Error('크롬에서 제타 대화방을 선택해 주세요.');
-  if(!isZetaRoom(tab.url)){
+  if(!isZetaRoom(tab.url)&&!officialPage(tab.url)){
    // A context poll may pause while the user is away in the creator or another tab.
    if(preserveFromTabId!==undefined&&tab.tabId!==preserveFromTabId)return null;
    throw new Error('제타 대화방 탭을 선택해 주세요.');
@@ -43,6 +70,7 @@ export class ZetaLink{
   let timeout=2500;
   if(message.type==='scene-profile-description'&&message.phase==='read')timeout=4500;
   if(message.type==='sendChoice')timeout=7500;
+  if(message.type==='official-vn-touch')timeout=17000;
   let timer;try{
    const result=await Promise.race([this.api.tabs.sendMessage(tabId,{channel:'zeta-touch-v1',...message},options),new Promise((_,reject)=>{timer=setTimeout(()=>reject(connectionUnavailable()),timeout);})]);
    if(!result)throw connectionUnavailable();
@@ -52,11 +80,20 @@ export class ZetaLink{
  async context({preserveFromTabId,reconnect=false}={}){
   const tab=await this.active({preserveFromTabId});
   if(!tab)return null;
-  const readContext=()=>this.request(tab.tabId,{type:'context'});
+  const official=officialPage(tab.url);
+  if(official&&!(await this.api.permissions.contains({origins:OFFICIAL_ORIGINS})))throw officialPermission();
+  const readContext=()=>this.request(tab.tabId,{type:official?'official-vn-context':'context'});
   const context=await readContext().catch(async error=>{
-   if(!reconnect||error.code!=='no_connection')throw error;
-   await this.connectScripts(tab,{allFrames:true});
-   return readContext();
+   if(error.code!=='no_connection')throw error;
+   if(!reconnect&&!official)throw error;
+   if(!reconnect)throw new Error('제타에서 플레이 화면을 연 뒤 현재 대화방 연결하기를 눌러 주세요.');
+   if(official)await this.connectOfficialVN(tab);
+   else await this.connectScripts(tab,{allFrames:true});
+   try{return await readContext();}
+   catch(error){
+    if(official&&error.code==='no_connection')throw new Error('플레이 화면이 열려 있나요? 제타 탭을 새로고침한 뒤 다시 연결해 주세요.');
+    throw error;
+   }
   }).finally(()=>this.checkActive(tab));
   return {...tab,context};
  }
@@ -68,6 +105,7 @@ export class ZetaLink{
   await this.checkActive(tab);
  }
  async openScene(binding,snapshot){
+  if(binding.context.officialVN)throw new Error('공식 비주얼노벨은 사이드 패널에서 이어가세요.');
   await this.checkActive(binding);
   const locate=()=>this.request(binding.tabId,{type:'room-location'});
   const location=await locate().catch(async error=>{

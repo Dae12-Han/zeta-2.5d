@@ -29,6 +29,15 @@ export function dragTarget(mode,start,p){
  return {x:clamp((p.x-start.x)*.35,-.028,.028),y:clamp((p.y-start.y)*.35,-.016,.016)};
 }
 export function gazeTarget(p){return {x:clamp((p.x-.5)/.38,-1,1),y:clamp((p.y-.45)/.35,-1,1)};}
+// Direction follows the actual eyes even on a small, off-center full-body sprite.
+export function faceGazeTarget(point, geometry) {
+ const [left, right] = geometry.eyes.map(eye => eye.center);
+ const center = {x: (left.x + right.x) / 2, y: (left.y + right.y) / 2};
+ return {
+  x: clamp((point.x - center.x) / Math.max(geometry.gap * 1.5, .02), -1, 1),
+  y: clamp((point.y - center.y) / Math.max(geometry.face.height * .6, .02), -1, 1)
+ };
+}
 export function gestureMesh(g){
  const axis=(count,key,radius)=>{
   const values=Array.from({length:count+1},(_,i)=>i/count);

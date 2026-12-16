@@ -54,6 +54,8 @@ flowchart TB
 
 외형 등록이 의존성 주입의 한 예입니다. 패널이 IndexedDB 저장소와 이미지 표시 함수를 `AppearanceSession`에 넘깁니다. 세션은 이미지 적용에 성공한 뒤 저장하고, 캐릭터가 바뀌면 이전 요청의 결과를 적용하지 않습니다. 가짜 저장소와 표시 함수를 넣은 테스트로 이 순서를 검증합니다. [외형 세션 테스트](../src/character/appearance-session.test.mjs)
 
+공식 비주얼노벨에서는 원본 인물 위에 조작점을 놓습니다. [터치 초안 세션](../src/touch/touch-reply.mjs)은 행동 후보와 중복 확인을 관리하고, [공식 편집기](../src/zeta/official-vn-composer.mjs)는 현재 방과 최신 입력을 확인하여 문장만 추가합니다. 이 경계에는 전송 기능이 없습니다. [개발 스펙](plans/official-vn-touch-reply.md)과 [실제 공식 방 검증 기록](OFFICIAL_VN_TOUCH_VALIDATION.md)을 참고하세요.
+
 ## 로컬 구현 구조
 
 ```text
