@@ -27,7 +27,7 @@ GitHub 표준 ubuntu-latest, Node 22, Chromium 한 worker를 사용한다. publi
 
 ## 검증과 한계
 
-npm ci → npm test → npm run assets → npm run assets:verify → npm run build → npm run check:build → npm run build:pages → npx playwright install --with-deps chromium → npm run test:browser 순서로 실행한다.
+npm ci → npm run assets → npm run assets:verify → npm test → npm run build → npm run check:build → npm run build:pages → npx playwright install --with-deps chromium → npm run test:browser 순서로 실행한다.
 
 실제 제타 서버의 답변 생성과 UI 변경은 모의 검사 범위를 넘어간다. 로그인된 제타에서 확인한 결과와 이 자동 검사의 결과를 구분한다. CI 등록만으로 master 병합 제한이 생기지 않으며 필수 체크 설정은 저장소 관리 설정에서 별도로 관리한다.
 
@@ -36,3 +36,5 @@ npm ci → npm test → npm run assets → npm run assets:verify → npm run bui
 2026-12-16 macOS·Node 24.22·Playwright 1.66.0 Chromium에서 기존 Node 테스트 310개, 자산 해시 6개, 확장 빌드·경로 69개와 Pages 링크 검사를 통과했다. npm ci 후 브라우저 플레이 검사 2개가 통과했으며 성공 실행에 PNG·영상·trace가 남지 않음을 확인했다.
 
 별도의 임시 빌드에서 배경 부모를 CSS로 숨기자 배경 표시 단언이 실패하고 PNG 2개가 생성됐다. 빌드 파일을 복원한 뒤 두 검사 모두 재통과했다. 실제 제타 서버를 사용한 검증으로 해석하지 않는다.
+
+첫 Ubuntu 실행에서 빌드 테스트가 SDK 파일을 요구하는 의존성을 확인해, workflow에서 자산 준비·해시 검사를 기존 테스트보다 먼저 실행하도록 수정했다.

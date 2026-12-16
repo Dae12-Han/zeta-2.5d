@@ -29,10 +29,10 @@ jobs:
           node-version: '22'
       - name: Install locked test dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Run existing tests
-        run: npm test
       - name: Prepare and verify runtime assets
         run: npm run assets && npm run assets:verify
+      - name: Run existing tests
+        run: npm test
       - name: Build extension and check paths
         run: npm run build && npm run check:build
       - name: Build and check public guide
