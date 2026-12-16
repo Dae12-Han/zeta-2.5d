@@ -1,4 +1,4 @@
-import {Timeline,TextReveal,paginateBeats,sentReplyParts} from './reading.mjs';
+import {Timeline,TextReveal,mergeReadingWindows,paginateBeats,sentReplyParts} from './reading.mjs';
 import {loadSafeImage} from '../character/image-loader.mjs';
 
 function resolvePlayer(player,previous){
@@ -461,22 +461,24 @@ export class NovelView {
  }
  sync(context,reset=false,{mode,preserveDraft=false}={}){
   const wasAtStart=this.atStart;
-  this.atStart=context.atStart===true;
+  const atLatest=context.storyAtLatest!==false;
+  this.atStart=!reset&&!atLatest&&wasAtStart!==undefined?wasAtStart:context.atStart===true;
   this.setOpeningProfiles(context.profileRequired===true,context.openingProfiles||[],{reset,canCreate:context.canCreateOpeningProfile});
-  this.story=context.story||[];
+  const story=context.story||[];
   const previous=this.observedMessages||new Set();
-  const current=new Set(this.story.map(beat=>beat.messageId).filter(Boolean));
+  const current=new Set(story.map(beat=>beat.messageId).filter(Boolean));
   const order=context.messageOrder?.length?context.messageOrder:[...current];
   const nativeMessageId=this.waiting?.nativeMessageId;
   const continuous=!nativeMessageId||order.includes(nativeMessageId);
-  if(reset||(mode||this.sentReply)&&current.size&&continuous)this.observedMessages=current;
-  const canObserve=mode&&!reset&&!this.atStart&&continuous&&(!this.waiting||nativeMessageId);
-  const outgoing=canObserve?newUserMessage(previous,this.story,order):[];
+  if(reset)this.observedMessages=atLatest?current:new Set();
+  else if((mode||this.sentReply)&&current.size&&continuous&&atLatest)this.observedMessages=current;
+  const canObserve=mode&&!reset&&atLatest&&!this.atStart&&continuous&&(!this.waiting||nativeMessageId);
+  const outgoing=canObserve?newUserMessage(previous,story,order):[];
   if(reset)this.openingSeen=null;
   if(this.atStart&&order.length&&!this.waiting)this.openingSeen=new Set(order);
   const openingSeen=this.openingSeen;
   const anchor=openingSeen&&!this.atStart?order.findLastIndex(id=>openingSeen.has(id)):-1;
-  const openedInZeta=canObserve&&!outgoing.length&&anchor>=0&&this.story.some(beat=>
+  const openedInZeta=canObserve&&!outgoing.length&&anchor>=0&&story.some(beat=>
    !beat.intro&&beat.kind!=='user'&&order.indexOf(beat.messageId)>anchor);
   if(outgoing.length||openedInZeta)this.openingSeen=null;
   if(wasAtStart!==this.atStart||reset){
@@ -508,8 +510,13 @@ export class NovelView {
   this.directEntry=context.directEntry===true;
   this.input.disabled=!(context.editable||this.directEntry);this.input.maxLength=context.maxLength;
   this.replySpeaker.textContent=this.player?.name||'나';
-  if(this.story.length||reset||context.draftKnown!==false||this.directEntry){
+  if(story.length||reset||context.draftKnown!==false||this.directEntry){
+   const position=this.timeline.position;
+   const firstOpening=this.atStart&&!this.timeline.hasShownOpening;
+   const keepReading=mode==='reading'&&!reset&&!this.waitingOnScene&&!firstOpening&&position;
+   this.story=keepReading?mergeReadingWindows(this.story||[],story,position,{atLatest}):story;
    this.timeline.update(paginateBeats(this.story,this.pageSize,this.fitsPage),{fromBeginning:this.atStart});
+   if(keepReading)this.timeline.resume(position);
   }
   const choices=context.choices||[],choiceKey=JSON.stringify(choices);
   this.choices=choices;

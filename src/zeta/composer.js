@@ -70,6 +70,7 @@
    const opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc,{profileRequired,profileChosen:this.profileRoom===key});
    const story=(globalThis.ZetaStory?.readStory(this.doc,opening)||[]).map(beat=>({...beat,avatar:imageURL(beat.avatar,{player:beat.kind==='user'})||''}));
    const messageOrder=globalThis.ZetaStory?.readMessageOrder?.(this.doc)||[];
+   const storyAtLatest=atLatestMessage(this.doc);
    const reply=story.findLast(beat=>beat.kind!=='user'&&beat.actor&&beat.avatar);
    const replyAvatar=reply?.avatar;
    const preferredAvatar=avatars.has(replyAvatar)?replyAvatar:null;
@@ -98,7 +99,7 @@
     }
    }
    const canStart=openingReady&&!this.openingAttempts.has(key);
-   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder,atStart,canStart,profileRequired,openingProfiles:profiles?.entries.map(({profile})=>profile)||[],canCreateOpeningProfile:available(profiles?.create),
+   return {key,draft,draftKnown:Boolean(input),maxLength:input?.maxLength>0?input.maxLength:5000,editable,canSend:editable&&!send.disabled&&draft.trim().length>0,directEntry:Boolean(direct),choices,avatars:[...avatars.values()],preferredAvatar,player,story,messageOrder,storyAtLatest,atStart,canStart,profileRequired,openingProfiles:profiles?.entries.map(({profile})=>profile)||[],canCreateOpeningProfile:available(profiles?.create),
     backdrop:opening?.backdrop||null,provisionalBackdrop:opening?.provisionalBackdrop===true,rejectedBackdrop:opening?.rejectedBackdrop||null};
   }
   noComposer(){fail('no_composer','제타 대화방의 입력창을 열어 주세요.');}

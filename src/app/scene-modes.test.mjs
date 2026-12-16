@@ -469,6 +469,72 @@ test('failed preparation remains recoverable, cancellation is explicit and unava
  assert.equal(f.doc.body.dataset.settingsOpen,'true');assert.deepEqual(f.cancelled(),before);
 });
 
+test('scrolling the native conversation adds earlier illustrations without moving the reading position',t=>{
+ const f=harness(t);
+ const shared={id:'shared:0',messageId:'shared',kind:'narration',text:'겹치는 지문'};
+ const current={id:'current:0',messageId:'current',kind:'speech',text:'읽고 있던 대사'};
+ const illustration={id:'picture:image:0',messageId:'picture',kind:'illustration',text:'',imageUrl:'picture.webp'};
+ const history={id:'history:0',messageId:'history',kind:'narration',text:'이전 지문'};
+ const context={story:[shared,current],draft:'',editable:true,storyAtLatest:true};
+
+ f.novel.sync(context,true,{mode:'reading'});
+ assert.equal(f.novel.timeline.current.id,current.id);
+
+ f.novel.sync({...context,story:[history,illustration,shared],storyAtLatest:false},false,{mode:'reading'});
+ assert.equal(f.novel.timeline.current.id,current.id);
+ assert.deepEqual(f.novel.timeline.beats.map(beat=>beat.id),[history.id,illustration.id,shared.id,current.id]);
+
+ f.novel.sync({...context,story:[{...history,id:'unmounted',messageId:'unmounted'}],storyAtLatest:false},false,{mode:'reading'});
+ assert.equal(f.novel.timeline.current.id,current.id);
+ f.emit('[data-prev]');
+ f.emit('[data-prev]');
+ assert.equal(f.novel.timeline.current.imageUrl,'picture.webp');
+});
+
+for(const [replacedReply,replyId,readingEarlier] of [
+ ['saved','old-reply',false],['provisional','local-reply-old',true]
+]){
+ test(`replacing a ${replacedReply} reply removes its old pages from the latest reading window`,t=>{
+  const f=harness(t);
+  const earlier={id:'earlier',messageId:'earlier',kind:'illustration',text:'',imageUrl:'earlier.webp'};
+  const shared={id:'shared',messageId:'shared',kind:'narration',text:'겹치는 지문'};
+  const oldPicture={id:replyId+':image',messageId:replyId,kind:'illustration',text:'',imageUrl:'old.webp'};
+  const oldLine={id:replyId+':0',messageId:replyId,kind:'speech',text:'교체될 대사'};
+  const replacement={id:'replacement',messageId:'new-reply',kind:'speech',text:'새 답변'};
+  const context={draft:'',editable:true,storyAtLatest:true};
+
+  f.novel.sync({...context,story:[shared,oldPicture,oldLine]},true,{mode:'reading'});
+  if(readingEarlier){
+   f.novel.sync({...context,storyAtLatest:false,story:[earlier,shared]},false,{mode:'reading'});
+   f.emit('[data-prev]');
+   f.emit('[data-prev]');
+   assert.equal(f.novel.timeline.current.id,earlier.id);
+  }else{
+   assert.equal(f.novel.timeline.current.id,oldPicture.id);
+  }
+
+  f.novel.sync({...context,story:[shared,replacement]},false,{mode:'reading'});
+  const expected=readingEarlier?[earlier.id,shared.id,replacement.id]:[shared.id,replacement.id];
+  assert.deepEqual(f.novel.timeline.beats.map(beat=>beat.id),expected);
+  assert.equal(f.novel.timeline.current.id,readingEarlier?earlier.id:replacement.id);
+ });
+}
+
+test('mounting an older user message does not make the scene follow a new reply',t=>{
+ const f=harness(t);
+ const current={id:'current:0',messageId:'current',kind:'narration',text:'읽고 있던 대사'};
+ const historyUser={id:'older-user:0',messageId:'older-user',kind:'user',text:'이미 읽은 내 대사'};
+ const historicalReply={id:'older-reply:0',messageId:'older-reply',kind:'narration',text:'예전 답변'};
+ const context={story:[current],draft:'',editable:true,storyAtLatest:true};
+
+ f.novel.sync(context,true,{mode:'reading'});
+ const followed=f.novel.sync({...context,story:[current,historyUser,historicalReply],storyAtLatest:false},false,{mode:'reading'});
+
+ assert.equal(followed,false);
+ assert.equal(f.novel.timeline.current.id,current.id);
+ assert.equal(f.novel.waitingOnScene,false);
+});
+
 test('the next page after the last reply opens the player turn and going back preserves the draft',t=>{
  const f=harness(t);
  const context={story:[{id:'first',messageId:'reply',kind:'speech',speaker:'하루',text:'첫 번째 대사'},

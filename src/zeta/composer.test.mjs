@@ -209,15 +209,17 @@ test('a native choice is confirmed when both the turn and sent bubble roll out o
  const turn=['message-turn','어떻게 할까?'];
  f.setMessages([turn]);
  const request={key:'room-a',text:'반가워.',index:1,turnId:turn[0]};
+ const replyRows=Array.from({length:120},(_,index)=>[
+  'message-reply-'+index,'새 답변 '+index
+ ]);
  let clicks=0;
  f.buttons[1].click=()=>{
   clicks++;
-  f.setMessages([turn,['message-sent',request.text,true],['message-reply-1','고개를 들었다.'],
-   ['message-reply-2','나도 반가워.'],['message-reply-3','웃음을 지었다.']]);
+  f.setMessages([turn,['message-sent',request.text,true],...replyRows]);
  };
 
  const next=await f.adapter.sendChoice(request);
- assert.deepEqual(next.story.map(beat=>beat.messageId),['message-reply-1','message-reply-2','message-reply-3']);
+ assert.deepEqual(next.story.map(beat=>beat.messageId),replyRows.map(([id])=>id));
  assert.equal(clicks,1);
 });
 test('a native choice waits for a sent bubble that appears after the initial confirmation checks',async t=>{

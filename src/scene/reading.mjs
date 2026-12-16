@@ -1,4 +1,40 @@
 // Reading policy. Time is supplied by the presentation adapter, never read here.
+const MAX_RETAINED_BEATS=120;
+const MAX_RETAINED_TEXT=30000;
+
+function boundedLength(story){
+ let textLength=0;
+ const exceeded=story.findIndex((beat,index)=>{
+  textLength+=beat.text?.length||0;
+  return index>=MAX_RETAINED_BEATS||textLength>MAX_RETAINED_TEXT;
+ });
+ return exceeded===-1?story.length:exceeded;
+}
+
+export function mergeReadingWindows(previous,incoming,position,{atLatest=false}={}){
+ if(!previous.length||!position)return incoming;
+ if(!incoming.length)return previous;
+ const visibleMessages=new Set(incoming.map(beat=>beat.messageId||beat.id));
+ const isVisible=beat=>visibleMessages.has(beat.messageId||beat.id);
+ const first=previous.findIndex(isVisible);
+ if(first<0){
+  const replacedLocalReply=atLatest&&previous.some(beat=>beat.messageId?.startsWith('local-reply-'));
+  return replacedLocalReply?incoming:previous;
+ }
+
+ // At the newest end, a missing tail was replaced or removed.
+ const newer=atLatest?[]:previous.slice(previous.findLastIndex(isVisible)+1);
+ const combined=[...previous.slice(0,first),...incoming,...newer];
+ const hasPosition=story=>story.some(beat=>beat.id===position.sourceId);
+ const end=boundedLength(combined);
+ if(end===combined.length&&(atLatest||hasPosition(combined)))return combined;
+ if(hasPosition(incoming))return incoming;
+ if(!atLatest)return previous;
+
+ // Keep an older reading position within the limit when the latest window grows.
+ const retained=combined.slice(0,end);
+ return hasPosition(retained)?retained:incoming;
+}
 export class Timeline {
  constructor(){this.reset();}
  reset(){this.beats=[];this.index=0;this.hasShownOpening=false;}
