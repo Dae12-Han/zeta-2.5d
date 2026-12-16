@@ -1,5 +1,6 @@
 import {test as base, expect, chromium} from '@playwright/test';
 import path from 'node:path';
+import {readFile} from 'node:fs/promises';
 
 const root = process.cwd();
 const extension = path.join(root, 'dist/extension');
@@ -16,6 +17,22 @@ const test = base.extend({
         '--load-extension=' + extension,
       ],
     });
+    // Keep the simulated avatar response small enough for software WebGL on CI.
+    // The packaged face detector and gesture renderer still run normally.
+    const imagePage = context.pages()[0] || await context.newPage();
+    const original = await readFile(path.join(root, 'assets/characters/base.webp'));
+    const avatarData = await imagePage.evaluate(async source => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.naturalWidth * scale);
+      canvas.height = Math.round(image.naturalHeight * scale);
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }, 'data:image/webp;base64,' + original.toString('base64'));
+    const avatar = Buffer.from(avatarData, 'base64');
     await context.route('https://zeta-ai.io/**', async route => {
       const script = new URL(route.request().url()).pathname === '/ci-room.mjs';
       await route.fulfill({
@@ -26,8 +43,8 @@ const test = base.extend({
     await context.route('https://image.zeta-ai.io/**', async route => {
       const portrait = new URL(route.request().url()).pathname.startsWith('/profile-image/');
       await route.fulfill({
-        path: path.join(root, portrait ? 'assets/characters/base.webp' : 'assets/backgrounds/evening-room.png'),
-        contentType: portrait ? 'image/webp' : 'image/png',
+        ...(portrait ? {body: avatar} : {path: path.join(root, 'assets/backgrounds/evening-room.png')}),
+        contentType: 'image/png',
         headers: {'access-control-allow-origin': '*'},
       });
     });
@@ -94,7 +111,7 @@ test('삽화·터치·전송·새 답변·재열기 동안 배경 유지', async
   expect(spot).not.toBeNull();
   await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
   await page.mouse.down();
-  await page.mouse.move(spot.x - 160, spot.y + 20, {steps: 12});
+  await page.mouse.move(spot.x - 160, spot.y + 20, {steps: 3});
   await page.mouse.up();
   await expect(frame.locator('[data-action-chip]')).toContainText('볼');
   await assertBackdrop(frame);
