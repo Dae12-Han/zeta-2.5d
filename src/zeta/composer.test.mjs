@@ -37,7 +37,7 @@ function choiceFixture(t){
  const f=fixture(),originalStory=globalThis.ZetaStory;
  globalThis.ZetaStory=storyAPI;
  t.after(()=>{if(originalStory===undefined)delete globalThis.ZetaStory;else globalThis.ZetaStory=originalStory;});
- let directClicks=0,backClicks=0,choiceMode=true,controlsLoading=false;
+ let directClicks=0,backClicks=0,choiceMode=true,controlsLoading=false,atLatest=true;
  const buttons=[];
  let rows=[];
  const words=textContent=>({nodeType:3,textContent});
@@ -63,13 +63,14 @@ function choiceFixture(t){
   if(selector.startsWith('textarea'))return choiceMode||controlsLoading?null:f.input;
   if(selector.includes('chat-bottom-dock'))return dock;
   if(selector==='[aria-label="Chat messages"]')return log;
+  if(selector==='button[aria-label="Scroll to latest messages"]'&&!atLatest)return {getClientRects:()=>[{}]};
   return null;
  };
- return {...f,direct,back,buttons,clearCards:()=>{cards.length=0;},showChoices:()=>{choiceMode=true;},
+ return {...f,direct,back,buttons,setAtLatest:value=>{atLatest=value;},clearCards:()=>{cards.length=0;},showChoices:()=>{choiceMode=true;},
   setMessages:messages=>{
-   rows=messages.map(([key,text,user])=>{
+   rows=messages.map(([key,text,user,index],position)=>{
     const chat={...element('DIV',element('P',words(text))),textContent:text,closest:selector=>selector==='.bg-bubble-user'&&user};
-    const row={getAttribute:name=>name==='data-key'?key:null,querySelector:()=>null,
+    const row={getAttribute:name=>name==='data-key'?key:name==='data-index'?String(index??position):null,querySelector:()=>null,
      querySelectorAll:selector=>selector.startsWith('.chat')?[chat]:[]};
     chat.parentElement=row;
     return row;
@@ -237,37 +238,72 @@ test('a native choice waits for a sent bubble that appears after the initial con
  assert.equal(next.story.at(-1).messageId,'message-sent');
  assert.equal(clicks,1);
 });
-test('a native choice can fill a previously mounted optimistic row without waiting for its permanent key',async t=>{
+test('a native choice waits for its matching saved user bubble',async t=>{
  const f=choiceFixture(t);
  const turn=['message-turn','어떻게 할까?'];
  const request={key:'room-a',text:'반가워.',index:1,turnId:turn[0]};
  f.setMessages([turn,['optimistic-draft','',true]]);
- f.buttons[1].click=()=>f.setMessages([turn,['optimistic-draft',request.text,true]]);
+ f.buttons[1].click=()=>f.setMessages([
+  turn,['message-different','다른 선택지',true],['optimistic-draft',request.text,true]
+ ]);
+
+ const pending=f.adapter.sendChoice(request);
+ const state=await Promise.race([
+  pending.then(()=> 'confirmed'),
+  new Promise(resolve=>setTimeout(()=>resolve('waiting'),40))
+ ]);
+ assert.equal(state,'waiting');
+ f.setMessages([turn,['message-saved',request.text,true]]);
+ const next=await pending;
+ assert.equal(next.story.at(-1).messageId,'message-saved');
+});
+test('a native choice confirms newer saved text even after the selected turn unmounts',async t=>{
+ const f=choiceFixture(t);
+ const turn=['message-turn','어떻게 할까?',false,37];
+ f.setMessages([turn]);
+ const request={key:'room-a',text:f.adapter.context().choices[0].text,index:0,turnId:turn[0]};
+ let clicks=0;
+ f.buttons[0].click=()=>{
+  clicks++;
+  f.setMessages([
+   ['message-sent','고개를 끄덕인다. 안녕.\n천천히 이야기해.',true,38],
+   ['message-answer','대답이 도착했다.',false,39]
+  ]);
+ };
 
  const next=await f.adapter.sendChoice(request);
- assert.equal(next.story.at(-1).messageId,turn[0]);
+ assert.deepEqual(next.story.map(beat=>beat.messageId),['message-sent','message-answer']);
+ assert.equal(clicks,1);
 });
 for(const [windowChange,retainEarlierRow] of [['replaces all visible rows',false],['retains an earlier row',true]]){
  test(`earlier history cannot confirm a native choice when the new window ${windowChange}`,async t=>{
   const f=choiceFixture(t);
   const earlier=['message-earlier-turn','지난 대화'];
-  f.setMessages([earlier,['message-turn','어떻게 할까?']]);
+  f.setMessages([earlier,['message-turn','어떻게 할까?',false,20]]);
   const request={key:'room-a',text:'반가워.',index:1,turnId:'message-turn'};
   let clicks=0;
   f.buttons[1].click=()=>{
    clicks++;
-   f.setMessages([...(retainEarlierRow?[earlier]:[]),['message-historical-user',request.text,true]]);
+   if(retainEarlierRow)f.setAtLatest(false);
+   const index=retainEarlierRow?21:19;
+   f.setMessages([...(retainEarlierRow?[earlier]:[]),['message-historical-user',request.text,true,index]]);
   };
   await assert.rejects(f.adapter.sendChoice(request),{code:'send_unconfirmed'});
   assert.equal(clicks,1);
  });
 }
-test('an unconfirmed native choice cannot be clicked again on the same turn',async t=>{
+test('a rolled-back optimistic choice stays unconfirmed and cannot send twice',async t=>{
  const f=choiceFixture(t);
- f.setMessages([['message-turn','어떻게 할까?']]);
- const request={key:'room-a',text:'반가워.',index:1,turnId:'message-turn'};
+ const turn=['message-turn','어떻게 할까?'];
+ f.setMessages([turn]);
+ const request={key:'room-a',text:'반가워.',index:1,turnId:turn[0]};
  let clicks=0;
- f.buttons[1].click=()=>{clicks++;};
+ f.buttons[1].click=()=>{
+  clicks++;
+  f.setMessages([turn,['optimistic-draft',request.text,true]]);
+  const rollback=setTimeout(()=>f.setMessages([turn]),40);
+  t.after(()=>clearTimeout(rollback));
+ };
  await assert.rejects(f.adapter.sendChoice(request),{code:'send_unconfirmed'});
  await assert.rejects(f.adapter.sendChoice(request),{code:'busy'});
  assert.equal(clicks,1);
