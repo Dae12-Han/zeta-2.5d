@@ -188,11 +188,11 @@
   const messages=[];
   for(const row of messageRows(doc)){
    const id=messageKey(row);
-   if(!id.startsWith('message-'))continue;
    const rawIndex=row.getAttribute('data-index')??row.closest?.(VIRTUAL_ROW)?.getAttribute('data-index')??null;
    const index=rawIndex===null?null:Number(rawIndex);
-   const userTexts=[...row.querySelectorAll('.chat')].filter(isUserChat)
-    .map(chat=>choiceMessageText(replyParts(chat))).filter(Boolean);
+   // A local reply anchors the selected turn, but only saved rows can confirm a send.
+   const userChats=id.startsWith('message-')?[...row.querySelectorAll('.chat')].filter(isUserChat):[];
+   const userTexts=userChats.map(chat=>choiceMessageText(replyParts(chat))).filter(Boolean);
    messages.push({id,index:Number.isSafeInteger(index)&&index>=0?index:null,userTexts});
   }
   return messages;
