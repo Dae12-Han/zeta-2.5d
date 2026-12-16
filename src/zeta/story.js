@@ -192,7 +192,7 @@
  }
  function readStory(doc,{atStart=false,introKeys=[],backdropImage=null}={}){
   const rows=messageRows(doc),intro=new Set(introKeys),groups=[];
-  const messages=atStart?rows:rows.slice(-3).reverse();
+  const messages=atStart?rows:rows.reverse();
   let budget=MAX_STORY_TEXT,remaining=MAX_STORY_BEATS;
   for(const message of messages){
    if(budget<=0||remaining<=0)break;

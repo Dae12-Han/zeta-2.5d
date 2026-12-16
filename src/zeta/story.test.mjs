@@ -25,11 +25,11 @@ test('virtualized message keys include the latest ID-less reply once, in chronol
  const old=fixtureMessage('message-old',['오래된 답변']);
  const sent=fixtureMessage('message-sent',['보낸 말'],true);
  const latest=fixtureMessage('message-latest',['새 답변 지문','새 답변 대사'],false,true);
- const keyed=[fixtureMessage('message-outside',['범위 밖의 과거']),old,sent,latest];
+ const keyed=[fixtureMessage('message-outside',['앞에 표시된 대사']),old,sent,latest];
  const doc={querySelector:()=>({querySelectorAll:selector=>selector.startsWith('[data-key')?keyed:[old,sent]})};
  const story=readStory(doc);
  assert.deepEqual(readMessageOrder(doc),['message-outside','message-old','message-sent','message-latest']);
- assert.deepEqual(story.map(b=>b.text),['오래된 답변','보낸 말','새 답변 지문','새 답변 대사']);
+ assert.deepEqual(story.map(b=>b.text),['앞에 표시된 대사','오래된 답변','보낸 말','새 답변 지문','새 답변 대사']);
  assert.equal(story.at(-1).messageId,'message-latest');
  assert.equal(new Set(story.map(b=>b.id)).size,story.length);
 });
@@ -189,7 +189,7 @@ test('a standalone opening image can become the backdrop without swallowing a re
  assert.equal(opening.backdrop,coverUrl);
  assert.equal(opening.provisionalBackdrop,true);
  assert.deepEqual(readStory(doc,opening).map(beat=>beat.imageUrl||beat.text),[
-  '도입 지문',replyImageUrl,'첫 답변'
+  coverUrl,'도입 지문',replyImageUrl,'첫 답변'
  ]);
 
  // In a short room, the displayed image can belong to the first reply.
@@ -389,7 +389,7 @@ test('DOM extraction bounds the amount of conversation returned',()=>{
 
 test('player profile comes from the latest visible user row, even outside the reading window',()=>{
  const player=fixtureMessage('message-user',['내 대사'],true);
- const messages=[player,...['a','b','c'].map(id=>fixtureMessage('message-'+id,['상대 대사']))];
+ const messages=[player,fixtureMessage('message-long-reply',['상'.repeat(30000)])];
  const doc={querySelector:()=>({querySelectorAll:()=>messages})};
  assert.equal(readStory(doc).some(beat=>beat.kind==='user'),false);
  assert.deepEqual(readPlayer(doc),{name:'나',avatar:''});

@@ -1,4 +1,24 @@
 // Reading policy. Time is supplied by the presentation adapter, never read here.
+const MAX_RETAINED_BEATS=120;
+const MAX_RETAINED_TEXT=30000;
+
+export function mergeReadingWindows(previous,incoming,position){
+ if(!previous.length||!position)return incoming;
+ const visibleMessages=new Set(incoming.map(beat=>beat.messageId||beat.id));
+ const isVisible=beat=>visibleMessages.has(beat.messageId||beat.id);
+ const first=previous.findIndex(isVisible);
+ if(first<0)return previous;
+
+ const last=previous.findLastIndex(isVisible);
+ const combined=[...previous.slice(0,first),...incoming,...previous.slice(last+1)];
+ const hasPosition=story=>story.some(beat=>beat.id===position.sourceId);
+
+ if(combined.length<=MAX_RETAINED_BEATS&&
+    combined.reduce((size,beat)=>size+(beat.text?.length||0),0)<=MAX_RETAINED_TEXT&&
+    hasPosition(combined))return combined;
+
+ return hasPosition(incoming)?incoming:previous;
+}
 export class Timeline {
  constructor(){this.reset();}
  reset(){this.beats=[];this.index=0;this.hasShownOpening=false;}
