@@ -39,6 +39,7 @@ function choiceFixture(t){
  t.after(()=>{if(originalStory===undefined)delete globalThis.ZetaStory;else globalThis.ZetaStory=originalStory;});
  let directClicks=0,backClicks=0,choiceMode=true,controlsLoading=false;
  const buttons=[];
+ let rows=[];
  const words=textContent=>({nodeType:3,textContent});
  const element=(tagName,...childNodes)=>({nodeType:1,tagName,childNodes});
  const direct={textContent:'직접 입력',getClientRects:()=>[{}],click(){directClicks++;choiceMode=false;}};
@@ -53,13 +54,27 @@ function choiceFixture(t){
   card([element('P',words('반가워.'))]),card([element('P',words('숨겨진 선택지'))],false)];
  const dock={querySelectorAll:selector=>choiceMode&&!controlsLoading?(selector.includes('Edit choice')?cards:[direct]):[],
   querySelector:selector=>!choiceMode&&selector.includes('Back to choices')?back:null};
+ const log={querySelector:()=>null,querySelectorAll:selector=>{
+  if(selector==='[data-index][data-key]')return rows;
+  if(selector.startsWith('[data-key^='))return rows.filter(row=>row.getAttribute('data-key').startsWith('message-'));
+  return [];
+ }};
  f.doc.querySelector=selector=>{
   if(selector.startsWith('textarea'))return choiceMode||controlsLoading?null:f.input;
   if(selector.includes('chat-bottom-dock'))return dock;
-  if(selector==='[aria-label="Chat messages"]')return {querySelectorAll:()=>[]};
+  if(selector==='[aria-label="Chat messages"]')return log;
   return null;
  };
  return {...f,direct,back,buttons,clearCards:()=>{cards.length=0;},showChoices:()=>{choiceMode=true;},
+  setMessages:messages=>{
+   rows=messages.map(([key,text,user])=>{
+    const chat={...element('DIV',element('P',words(text))),textContent:text,closest:selector=>selector==='.bg-bubble-user'&&user};
+    const row={getAttribute:name=>name==='data-key'?key:null,querySelector:()=>null,
+     querySelectorAll:selector=>selector.startsWith('.chat')?[chat]:[]};
+    chat.parentElement=row;
+    return row;
+   });
+  },
   setControlsLoading:loading=>{controlsLoading=loading;},directClicks:()=>directClicks,backClicks:()=>backClicks};
 }
 function openingFixture(t){
@@ -159,8 +174,8 @@ test('an explicit send can stage a choice through direct input and return to nat
 });
 test('one native choice click sends the current suggestion without opening or overwriting direct input',async t=>{
  const f=choiceFixture(t);
- const story=[{messageId:'message-older',kind:'speech'},{messageId:'message-turn',kind:'speech'}];
- globalThis.ZetaStory={...storyAPI,readStory:()=>story};
+ const turn=['message-turn','어떤 대답을 할까?'];
+ f.setMessages([['message-older','지난 대화'],turn]);
  const [first,second]=f.adapter.context().choices;
  const request={key:'room-a',text:second.text,index:1,turnId:'message-turn'};
  f.input.value='원래 제타 입력창에 남아 있던 글';
@@ -168,8 +183,7 @@ test('one native choice click sends the current suggestion without opening or ov
  f.buttons[1].click=()=>{
   clicks++;
   queueMicrotask(()=>{
-   story.shift();
-   story.push({messageId:'message-sent',kind:'user'});
+   f.setMessages([turn,['message-sent',second.text,true]]);
    f.setControlsLoading(true);
   });
  };
@@ -189,17 +203,58 @@ test('one native choice click sends the current suggestion without opening or ov
  assert.equal(f.events(),0);
  assert.equal(f.input.value,'원래 제타 입력창에 남아 있던 글');
 });
+test('a native choice is confirmed when both the turn and sent bubble roll out of the reading preview',async t=>{
+ const f=choiceFixture(t);
+ const turn=['message-turn','어떻게 할까?'];
+ f.setMessages([turn]);
+ const request={key:'room-a',text:'반가워.',index:1,turnId:turn[0]};
+ let clicks=0;
+ f.buttons[1].click=()=>{
+  clicks++;
+  f.setMessages([turn,['message-sent',request.text,true],['message-reply-1','고개를 들었다.'],
+   ['message-reply-2','나도 반가워.'],['message-reply-3','웃음을 지었다.']]);
+ };
+
+ const next=await f.adapter.sendChoice(request);
+ assert.deepEqual(next.story.map(beat=>beat.messageId),['message-reply-1','message-reply-2','message-reply-3']);
+ assert.equal(clicks,1);
+});
+test('a native choice waits for a sent bubble that appears after the initial confirmation checks',async t=>{
+ const f=choiceFixture(t);
+ const turn=['message-turn','어떻게 할까?'];
+ f.setMessages([turn]);
+ const request={key:'room-a',text:'반가워.',index:1,turnId:turn[0]};
+ let clicks=0;
+ f.buttons[1].click=()=>{
+  clicks++;
+  const delayed=setTimeout(()=>f.setMessages([turn,['message-sent',request.text,true]]),2100);
+  t.after(()=>clearTimeout(delayed));
+ };
+
+ const next=await f.adapter.sendChoice(request);
+ assert.equal(next.story.at(-1).messageId,'message-sent');
+ assert.equal(clicks,1);
+});
+test('a native choice can fill a previously mounted optimistic row without waiting for its permanent key',async t=>{
+ const f=choiceFixture(t);
+ const turn=['message-turn','어떻게 할까?'];
+ const request={key:'room-a',text:'반가워.',index:1,turnId:turn[0]};
+ f.setMessages([turn,['optimistic-draft','',true]]);
+ f.buttons[1].click=()=>f.setMessages([turn,['optimistic-draft',request.text,true]]);
+
+ const next=await f.adapter.sendChoice(request);
+ assert.equal(next.story.at(-1).messageId,turn[0]);
+});
 for(const [windowChange,retainEarlierRow] of [['replaces all visible rows',false],['retains an earlier row',true]]){
  test(`earlier history cannot confirm a native choice when the new window ${windowChange}`,async t=>{
   const f=choiceFixture(t);
-  const earlier={messageId:'earlier-turn',kind:'speech'};
-  let story=[earlier,{messageId:'message-turn',kind:'speech'}];
-  globalThis.ZetaStory={...storyAPI,readStory:()=>story};
+  const earlier=['message-earlier-turn','지난 대화'];
+  f.setMessages([earlier,['message-turn','어떻게 할까?']]);
   const request={key:'room-a',text:'반가워.',index:1,turnId:'message-turn'};
   let clicks=0;
   f.buttons[1].click=()=>{
    clicks++;
-   story=[...(retainEarlierRow?[earlier]:[]),{messageId:'historical-user',kind:'user'}];
+   f.setMessages([...(retainEarlierRow?[earlier]:[]),['message-historical-user',request.text,true]]);
   };
   await assert.rejects(f.adapter.sendChoice(request),{code:'send_unconfirmed'});
   assert.equal(clicks,1);
@@ -207,7 +262,7 @@ for(const [windowChange,retainEarlierRow] of [['replaces all visible rows',false
 }
 test('an unconfirmed native choice cannot be clicked again on the same turn',async t=>{
  const f=choiceFixture(t);
- globalThis.ZetaStory={...storyAPI,readStory:()=>[{messageId:'message-turn',kind:'speech'}]};
+ f.setMessages([['message-turn','어떻게 할까?']]);
  const request={key:'room-a',text:'반가워.',index:1,turnId:'message-turn'};
  let clicks=0;
  f.buttons[1].click=()=>{clicks++;};

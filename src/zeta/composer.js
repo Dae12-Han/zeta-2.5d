@@ -4,6 +4,8 @@
  const CHAT_DOCK='[data-testid="chat-bottom-dock"]';
  const CHAT_MESSAGES='[aria-label="Chat messages"]';
  const OPENING_RETRY_MS=800;
+ // Keep checking as Zeta replaces optimistic rows with saved messages.
+ const CHOICE_CONFIRMATION_DELAYS_MS=[0,100,250,450,750,1000,1000,1000,1000];
  function fail(code,message){const error=new Error(message);error.code=code;throw error;}
  const available=button=>Boolean(button&&!button.disabled&&button.getAttribute('aria-disabled')!=='true');
  function contextKey(location){
@@ -261,9 +263,10 @@
    if(this.sending||this.choiceAttempt?.key===key&&this.choiceAttempt.turnId===turnId){
     fail('busy','이미 선택지를 전송했어요. 제타 대화창을 확인해 주세요.');
    }
-   const dock=this.doc.querySelector(CHAT_DOCK),opening=globalThis.ZetaStory?.readRoomOpening?.(this.doc);
-   const story=globalThis.ZetaStory?.readStory(this.doc,opening)||[];
-   const choices=dock&&this.directInput(dock)&&!this.composer()?globalThis.ZetaStory?.choiceEntries(dock):[];
+   const dock=this.doc.querySelector(CHAT_DOCK),storyReader=globalThis.ZetaStory;
+   const opening=storyReader?.readRoomOpening(this.doc);
+   const story=storyReader?.readStory(this.doc,opening)||[];
+   const choices=dock&&this.directInput(dock)&&!this.composer()?storyReader?.choiceEntries(dock):[];
    const choice=Number.isInteger(index)&&index>=0?choices?.[index]:null;
    const last=story.at(-1);
    if(!choice||choice.text!==text||!turnId||last?.messageId!==turnId||last.kind==='user'){
@@ -272,18 +275,17 @@
    this.sending=true;
    this.choiceAttempt={key,turnId};
    this.pending=null;
-   const seen=new Set(story.map(beat=>beat.messageId));
+   const seen=new Set(storyReader.readChoiceMessages(this.doc).filter(row=>row.user).map(row=>row.id));
    try{
     choice.button.click();
     await this.settle();
-    for(const delay of [0,100,250,450]){
+    for(const delay of CHOICE_CONFIRMATION_DELAYS_MS){
      if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
      this.checkRoom(key);
-     const context=this.context({confirmedRoom:key});
-     // A virtualized history window can show older rows after the click.
-     const turnIndex=context.story.findLastIndex(beat=>beat.messageId===turnId);
-     if(turnIndex<0)continue;
-     if(context.story.slice(turnIndex+1).some(beat=>beat.kind==='user'&&!seen.has(beat.messageId)))return context;
+     const rows=storyReader.readChoiceMessages(this.doc);
+     const turnIndex=rows.findLastIndex(row=>row.id===turnId);
+     // Without the selected turn, the virtual list could be showing older history.
+     if(turnIndex>=0&&rows.slice(turnIndex+1).some(row=>row.user&&!seen.has(row.id)))return this.context({confirmedRoom:key});
     }
     fail('send_unconfirmed','선택지 전송을 확인하지 못했어요. 제타 대화창에서 확인해 주세요.');
    }finally{this.sending=false;}
