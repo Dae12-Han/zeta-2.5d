@@ -56,7 +56,7 @@ function choiceFixture(t){
   querySelector:selector=>!choiceMode&&selector.includes('Back to choices')?back:null};
  const log={querySelector:()=>null,querySelectorAll:selector=>{
   if(selector==='[data-index][data-key]')return rows;
-  if(selector.startsWith('[data-key^='))return rows.filter(row=>row.getAttribute('data-key').startsWith('message-'));
+  if(selector.startsWith('[data-key^='))return rows.filter(row=>/^(message-|local-reply-)/.test(row.getAttribute('data-key')));
   return [];
  }};
  f.doc.querySelector=selector=>{
@@ -275,6 +275,25 @@ test('a native choice confirms newer saved text even after the selected turn unm
  assert.deepEqual(next.story.map(beat=>beat.messageId),['message-sent','message-answer']);
  assert.equal(clicks,1);
 });
+for(const [turnChange,turnKey] of [['keeps its temporary key','local-reply-turn'],['gets a saved key','message-turn']]){
+ test(`a native choice is confirmed after a local reply that ${turnChange}`,async t=>{
+  const f=choiceFixture(t);
+  const turn=['local-reply-turn','어떻게 할까?',false,41];
+  f.setMessages([turn]);
+  const request={key:'room-a',text:'반가워.',index:1,turnId:turn[0]};
+  let clicks=0;
+  f.buttons[1].click=()=>{
+   clicks++;
+   f.setMessages([
+    [turnKey,turn[1],false,41],['message-sent',request.text,true,42],['message-reply','다음 장면',false,43]
+   ]);
+  };
+
+  const next=await f.adapter.sendChoice(request);
+  assert.deepEqual(next.story.map(beat=>beat.messageId),[turnKey,'message-sent','message-reply']);
+  assert.equal(clicks,1);
+ });
+}
 for(const [windowChange,retainEarlierRow] of [['replaces all visible rows',false],['retains an earlier row',true]]){
  test(`earlier history cannot confirm a native choice when the new window ${windowChange}`,async t=>{
   const f=choiceFixture(t);
@@ -300,7 +319,7 @@ test('a rolled-back optimistic choice stays unconfirmed and cannot send twice',a
  let clicks=0;
  f.buttons[1].click=()=>{
   clicks++;
-  f.setMessages([turn,['optimistic-draft',request.text,true]]);
+  f.setMessages([turn,['local-reply-pending',request.text,true]]);
   const rollback=setTimeout(()=>f.setMessages([turn]),40);
   t.after(()=>clearTimeout(rollback));
  };
