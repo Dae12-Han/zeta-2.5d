@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>자동 검사 대화방</title>
+<style>
+body {background:#211d29;color:white;font:16px system-ui;margin:20px}
+#messages {height:55vh;overflow:auto}button,textarea {font:inherit}
+.chat {margin:10px;padding:12px;border:1px solid #888}
+img {max-height:130px}textarea {width:70%;min-height:70px}
+</style></head>
+<body>
+<h1>자동 검사 대화방</h1>
+<div id="messages" aria-label="Chat messages"></div>
+<div data-testid="chat-bottom-dock">
+ <div data-testid="composer-input-box">
+  <textarea name="message" aria-label="내용 입력하기" maxlength="5000"></textarea>
+  <button data-testid="chat-send-button" aria-label="Send" disabled>전송</button>
+ </div>
+</div>
+<p>전송 횟수 <output id="sent-count">0</output></p>
+<button id="hide-opening">도입부를 가상 목록에서 제거</button>
+<script type="module" src="/ci-room.mjs"></script>
+</body></html>

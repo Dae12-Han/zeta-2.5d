@@ -11,3 +11,6 @@ narration-check/
 /vendor/mediapipe/vision_bundle.mjs
 /vendor/mediapipe/face_landmarker.task
 /vendor/mediapipe/wasm/
+
+/test-results/
+/playwright-report/

@@ -14,6 +14,10 @@
     "build:pages": "node scripts/build-pages.mjs",
     "test": "node scripts/test.mjs",
     "demo": "python3 -m http.server 8799 --bind 127.0.0.1",
-    "check:build": "node scripts/check-build.mjs"
+    "check:build": "node scripts/check-build.mjs",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
   }
 }
