@@ -51,6 +51,22 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode[data-portrait=photo] .portrait-frame{display:block;outline:1px solid #fff2;outline-offset:5px;box-shadow:0 20px 65px #09071150}
 .novel-mode #gesture-demo [data-hotspot]{opacity:0;width:18px;height:18px;border:1px solid #fff9;background:#fff1;box-shadow:none;transition:opacity .3s}
 .novel-mode[data-touch-open=true] #gesture-demo [data-hotspot]{opacity:.65}
+
+.novel-mode #gesture-demo [data-direct-cheek]{
+ position:absolute;z-index:3;inline-size:40px;block-size:40px;padding:0;
+ translate:-50% -50%;border:0;border-radius:50%;background:transparent;
+ touch-action:none;user-select:none;cursor:grab;
+}
+.novel-mode #gesture-demo [data-direct-cheek]::after{
+ content:"";position:absolute;inset:14px;border-radius:50%;
+ box-shadow:0 0 0 1px #fff8;background:#fff3;opacity:.45;
+ transition:opacity .12s,scale .12s;
+}
+.novel-mode #gesture-demo [data-direct-cheek]:is(:hover,:focus-visible)::after{opacity:1}
+.novel-mode #gesture-demo [data-direct-cheek]:focus-visible{outline:2px solid #f4d4a0;outline-offset:2px}
+.novel-mode #gesture-demo [data-direct-cheek]:active{cursor:grabbing}
+.novel-mode #gesture-demo [data-direct-cheek]:active::after{opacity:1;scale:.72}
+
 .novel-mode #gesture-demo .gr-modes{display:none}
 .novel-mode[data-touch-open=true] #novel,
 .novel-mode[data-touch-open=true] .scene-help{visibility:hidden}
@@ -239,6 +255,12 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode #compose-open{background:#e4c8a2;border-color:#e4c8a2;color:#352837;font-weight:600}
 /* Keep the footer height when the next arrow takes over the reply action. */
 .novel-mode #compose-open[aria-hidden=true]{visibility:hidden}
+
+.novel-mode .scene-reply-slot{display:inline-grid}
+.novel-mode .scene-reply-slot>button{grid-area:1 / 1}
+.novel-mode .scene-reply-slot:has([data-direct-cheek-action]:not([hidden])) #compose-open{visibility:hidden}
+.novel-mode .scene-actions [data-direct-cheek-action]{background:#e4c8a2;border-color:#e4c8a2;color:#352837;font-weight:600}
+
 .novel-mode .compose-sheet{display:none}
 .novel-mode[data-composing=true] #novel{
  --compose-padding:clamp(16px,3.5vw,30px);
@@ -322,6 +344,13 @@ body.novel-mode{--ink:#f6eee4;--muted:#e5d7c5;--accent:#e6c89c;--gutter:clamp(20
 .novel-mode #gesture-demo .expression-canvas{position:absolute;inset:0;z-index:1}
 .novel-mode:not([data-eye-active=true]) #gesture-demo[data-expression=true] .gr-stage>canvas:not(.expression-canvas),
 .novel-mode[data-eye-active=true] #gesture-demo .expression-canvas{visibility:hidden}
+
+.novel-mode #gesture-demo:has([data-direct-cheek]:not([hidden])) .gr-stage>canvas:not(.expression-canvas){visibility:visible}
+.novel-mode #gesture-demo:has([data-direct-cheek]:not([hidden])) .expression-canvas{transition:opacity 65ms ease-out}
+.novel-mode #gesture-demo:has([data-direct-cheek]:not([hidden])) canvas{pointer-events:none}
+.novel-mode #gesture-demo[data-direct-cheek-active=true] .expression-canvas{opacity:0;pointer-events:none}
+.novel-mode #gesture-demo[data-direct-cheek-active=true] [data-contact]{display:block}
+
 .novel-mode #gesture-demo[data-expression=true] [data-hotspot],.novel-mode #gesture-demo[data-expression=true] [data-palm],.novel-mode #gesture-demo[data-expression=true] [data-contact]{display:none}
 .expression-guide,.expression-contact{display:none;position:absolute;pointer-events:none;z-index:2;transform:translate(-50%,-50%)}
 .novel-mode[data-touch-open=true] #gesture-demo[data-expression=true] .expression-guide{display:block;border:1px dashed #fff8;border-radius:50%;font-size:0;background:#fff1}

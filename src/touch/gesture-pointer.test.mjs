@@ -55,21 +55,22 @@ function wiredContact(t){
   releasePointerCapture(){this.captured=null;}
   getBoundingClientRect(){return {x:100,y:50,width:1000,height:1000};}
  }
- class Spring{constructor(){this.target=0;}clear(){this.target=0;}}
+ class Spring{constructor(){this.clear();}clear(){this.target=this.value=this.velocity=0;}}
  const document=Object.assign(new EventTarget(),{createElement:()=>new Element()});
  globalThis.document=document;globalThis.window=Object.assign(new EventTarget(),{ZetaReaction:{Spring},matchMedia:()=>({matches:false})});
  t.after(()=>{globalThis.window=oldWindow;globalThis.document=oldDocument;});
- const elements=new Map(),hotspots=[new Element(),new Element()];
- const root={dataset:{},querySelector(selector){if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);},querySelectorAll(selector){return selector==='[data-hotspot]'?hotspots:elements.get('.gr-modes')?.children||[];}};
+ const elements=new Map(),hotspots=[new Element(),new Element()],directCheeks=[new Element(),new Element()];
+ const root={dataset:{},querySelector(selector){if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector);},querySelectorAll(selector){return selector==='[data-hotspot]'?hotspots:selector==='[data-direct-cheek]'?directCheeks:elements.get('.gr-modes')?.children||[];}};
  class InputHarness extends GestureDemo{wake(){}}
- const actions=[],logs=[],gesture=new InputHarness(root,entry=>logs.push(entry),{onAction:action=>actions.push(action)});
+ const actions=[],previews=[],logs=[];
+ const gesture=new InputHarness(root,entry=>logs.push(entry),{onAction:action=>actions.push(action),onDirectCheek:action=>previews.push(action)});
  gesture.geometry={cheeks:[{x:.4,y:.5},{x:.6,y:.5}],gap:.2};gesture.ready=true;gesture.setMode('cheek');
- const emit=(type,{x=500,y=550,buttons=type==='pointerdown'?1:0,id=7}={})=>{
-  if(type==='lostpointercapture')gesture.canvas.captured=null;
+ const emit=(type,{x=500,y=550,buttons=type==='pointerdown'?1:0,id=7,element=gesture.canvas}={})=>{
+  if(type==='lostpointercapture')element.captured=null;
   const event=new Event(type);Object.assign(event,{pointerId:id,isPrimary:true,button:type==='lostpointercapture'?-1:0,buttons,clientX:x,clientY:y});
-  gesture.canvas.dispatchEvent(event);
+  element.dispatchEvent(event);
  };
- return {gesture,actions,logs,emit};
+ return {gesture,actions,previews,logs,emit,directCheeks};
 }
 
 test('scene gaze keeps its iris target through touch cancellation and clears on exit',t=>{
@@ -126,4 +127,25 @@ test('ten alternating capture-release orders allow consecutive drags without stu
   assert.equal(f.actions.length,i+1);assert.equal(f.gesture.pointer,null);assert.equal(f.gesture.drag,null);
   assert.equal(f.gesture.springs.pullX.target,0);assert.equal(f.gesture.springs.pullY.target,0);
  }
+});
+
+
+test('re-grabbing the same cheek preserves its returning pose and keeps the gesture local',t=>{
+ const f=wiredContact(t),element=f.directCheeks[0];
+ f.gesture.setDirectCheek(true);
+ f.emit('pointerdown',{element});
+ f.emit('pointermove',{element,x:445,buttons:1});
+ const pull=f.gesture.springs.pullX;
+ pull.value=-.012;
+ f.emit('pointerup',{element,x:445});
+ assert.equal(f.previews.length,1);
+ assert.deepEqual(f.actions,[]);
+ assert.equal(f.gesture.draft.value,'');
+ pull.value=-.008;
+ f.emit('pointerdown',{element});
+ assert.equal(pull.value,-.008);
+ assert.equal(pull.target,-.008);
+ f.emit('pointercancel',{element});
+ assert.equal(pull.target,0);
+ assert.equal(f.previews.length,1);
 });

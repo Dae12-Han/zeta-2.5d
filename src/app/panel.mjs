@@ -28,7 +28,9 @@ const link=new ZetaLink(api),template=await(await fetch('../touch/gesture-view.h
 const root=new DOMParser().parseFromString(template,'text/html').querySelector('#gesture-demo');
 $('#touch-mount').append(root);root.querySelector('h2').textContent='손길로 대화하기';
 root.querySelector('.gr-note').textContent='대사는 제타 입력창에서 덧붙여 주세요. 터치만으로 자동 전송하지 않아요.';
-const gestures=new GestureDemo(root,()=>{},{onAction:prepare});gestures.setLoading();gestures.draft.readOnly=true;
+const gestures=new GestureDemo(root,()=>{},{onAction:prepare,onDirectCheek:holdDirectCheek});gestures.setLoading();gestures.draft.readOnly=true;
+const directCheekButton=$('[data-direct-cheek-action]');
+let directCheekPreview=null,directCheekSceneKey='';
 let binding=null,pendingId=null,epoch=0,portraitEpoch=0,characterRevision=0,syncing=null,preparing=false,submitting=false,uncertain=null;
 let readingRevision='',latestReplyId='',sceneModes=null,eyeContact=null;
 let uncertainChoiceTurn=null;
@@ -69,12 +71,13 @@ const narration=new NarrationSession({present:cue=>{
 },clear:()=>{expression.clearNarration();feedback.hidden=true;}});
 const novel=new NovelView({onChoice:submitReply,onStart:startOpening,onProfile:selectOpeningProfile,onProfileDetails:readOpeningProfileDetails,onProfileEditor:openOpeningProfileEditor,onMode:mode=>sceneModes.enter(mode),onPrepared:()=>sceneModes.complete('touch'),onChange:()=>{if(binding)update(binding.context);},onRead:frame=>{
  const targetVisible=updateReadingPortrait(frame.beat);
+ updateDirectCheek();
  const target=$('#character').selectedOptions[0]?.textContent||'',story=binding?.context.story||[];
  const participants=[...(binding?.context.avatars||[]).map(a=>a.name),...story.flatMap(b=>[b.actor,b.speaker])].filter(Boolean);
  narration.read({...frame,active:frame.active&&targetVisible&&$('#narration-enabled').checked,roomKey:identity(binding),target,participants});
  eyeContact.read({...frame,active:frame.active&&!novel.waiting&&!submitting&&uncertain===null,ready:root.dataset.ready==='true',roomKey:identity(binding),target,participants,players:story.filter(b=>b.kind==='user').map(b=>b.speaker).filter(Boolean),revision:readingRevision,latestId:latestReplyId});
 }});
-({session:sceneModes,eyeContact}=mountSceneModes({root:$('#novel'),novel,gestures,expression,portrait,prepare,onModeChange:mode=>{updateReadingPortrait(novel.timeline.current,mode);portrait.layout();}}));
+({session:sceneModes,eyeContact}=mountSceneModes({root:$('#novel'),novel,gestures,expression,portrait,prepare,onModeChange:mode=>{updateReadingPortrait(novel.timeline.current,mode);updateDirectCheek();portrait.layout();}}));
 const identity=b=>b?`${b.tabId}|${b.url}|${b.context.key}`:'';
 async function loadReadingPortrait(character){
  let saved;
@@ -111,6 +114,49 @@ function updateReadingPortrait(beat,mode=sceneModes?.mode){
  return false;
 }
 function say(message,error=false){$('#delivery').textContent=message;document.body.dataset.error=String(error);}
+function directCheekScene(){
+ if(!binding||connectionPaused||!novel.active||sceneModes?.mode!=='reading'||novel.waiting||
+    novel.atStart||!gestures.ready||document.body.dataset.readingPortrait!=='target')return '';
+ const beat=novel.timeline.current;
+ if(!beat||beat.kind==='user'||beat.kind==='illustration')return '';
+ return JSON.stringify([identity(binding),appearance.key,beat.sourceId||beat.id]);
+}
+function updateDirectCheek(){
+ const scene=directCheekScene();
+ if(scene!==directCheekSceneKey){
+  directCheekSceneKey=scene;
+  directCheekPreview=null;
+  if(root.dataset.directCheekActive==='true')gestures.cancel();
+ }
+ const canPrepare=Boolean(scene&&(binding.context.editable||binding.context.directEntry)&&
+  !preparing&&!submitting&&uncertain===null&&uncertainChoiceTurn===null);
+ gestures.setDirectCheek(Boolean(scene&&!submitting));
+ const hidden=!directCheekPreview;
+ if(directCheekButton.hidden!==hidden)directCheekButton.hidden=hidden;
+ if(directCheekButton.disabled===canPrepare)directCheekButton.disabled=!canPrepare;
+}
+function holdDirectCheek(action){
+ const scene=directCheekScene();
+ if(!scene)return;
+ directCheekPreview={scene,action};
+ updateDirectCheek();
+}
+directCheekButton.addEventListener('click',async()=>{
+ const preview=directCheekPreview;
+ if(!preview||preview.scene!==directCheekScene()||directCheekButton.disabled)return;
+ if(await prepare(preview.action)&&directCheekPreview===preview){
+  directCheekPreview=null;
+  if(preview.scene===directCheekScene())sceneModes.enter('compose');
+  updateDirectCheek();
+ }
+});
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||sceneModes.mode!=='reading'||(!directCheekPreview&&!gestures.drag?.directCheek))return;
+ event.preventDefault();
+ directCheekPreview=null;
+ gestures.cancel();
+ updateDirectCheek();
+});
 function update(context){
  if(context.draftKnown!==false){
   if(!preparing&&!submitting)gestures.draft.value=context.draft;
@@ -122,6 +168,7 @@ function update(context){
  novel.setChoiceControlsDisabled(blocked||!context.directEntry);
  novel.setOpeningControls({canStart:context.canStart,editable:context.editable||context.directEntry,blocked});
  $('#send').disabled=blocked||(novel.active?(!(context.editable||context.directEntry)||!novel.text.trim()):(!pendingId||!context.canSend));
+ updateDirectCheek();
 }
 async function loadPortrait(url,expressionURL=null,{prepared=false,current=()=>true}={}){
  sceneModes.reset({keepSheets:true});

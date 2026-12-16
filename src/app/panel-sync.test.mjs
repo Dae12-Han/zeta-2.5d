@@ -99,6 +99,7 @@ function makePanel({initiallyConnected=true,handoff=null}={}) {
   crypto:{randomUUID:()=> 'request-id'}, eyeContact:{reset(){}}, targetedAction, mergeAction,
   identity: binding => binding ? [binding.tabId, binding.url, binding.context.key].join('|') : '',
   $: id => controls.get(id), document: {body: {dataset: {}}},
+  updateDirectCheek() {},
   binding: null, pendingId: null, uncertain: null, uncertainChoiceTurn: null, epoch: 0, characterRevision: 0, portraitEpoch: 0,
   readingRevision: '', latestReplyId: '', syncing: false, preparing: false, submitting: false,
   connectionPaused: false, awaitingPreferredAvatar: false, say() {}, expression: {clear() {}},

@@ -2,35 +2,63 @@ import {gestureGeometry,hitGesture,dragTarget,gazeTarget,leanSpots,clamp} from '
 import {GestureRenderer} from './gesture-renderer.mjs';
 import {modes,TickleTracker,flickCharge} from './interaction-profiles.mjs';
 import {PalmLean} from './palm-lean.mjs';
+const PULL_REST={k:260,d:30};
+const PULL_GRIP={k:1800,d:76};
+
 export class GestureDemo{
- constructor(root,log=()=>{},{onAction=null}={}){
-  this.onAction=onAction;
+ constructor(root,log=()=>{},{onAction=null,onDirectCheek=null}={}){
+  this.onAction=onAction;this.onDirectCheek=onDirectCheek;
+  this.directCheeks=[...root.querySelectorAll('[data-direct-cheek]')];
+  this.directCheekEnabled=false;
   Object.assign(this,{root,log,mode:'lean',ready:false,drag:null,preview:null,pointer:null,capture:null,raf:0,inFrame:false,effectEnd:0,lastImpulse:-1000,charge:0,energy:0,lean:null,leanStage:'idle'});
   this.canvas=root.querySelector('canvas');this.status=root.querySelector('[data-gesture-status]');this.draft=root.querySelector('textarea');this.contact=root.querySelector('[data-contact]');this.kissToken=root.querySelector('[data-kiss-token]');this.impact=root.querySelector('[data-impact]');this.hearts=root.querySelector('[data-hearts]');
   const Spring=window.ZetaReaction.Spring;
   this.palm=root.querySelector('[data-palm]');
-  this.springs={pullX:new Spring(260,30),pullY:new Spring(260,30),lift:new Spring(170,22),turn:new Spring(170,22),gazeX:new Spring(180,24),gazeY:new Spring(180,24),roll:new Spring(210,23),shiftX:new Spring(190,23),recoil:new Spring(220,17),blush:new Spring(35,12)};
+  this.springs={pullX:new Spring(PULL_REST.k,PULL_REST.d),pullY:new Spring(PULL_REST.k,PULL_REST.d),lift:new Spring(170,22),turn:new Spring(170,22),gazeX:new Spring(180,24),gazeY:new Spring(180,24),roll:new Spring(210,23),shiftX:new Spring(190,23),recoil:new Spring(220,17),blush:new Spring(35,12)};
   this.springs.shiftY=new Spring(110,22);
   this.sceneGaze=null;
   this.reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const buttons=root.querySelector('.gr-modes');buttons.replaceChildren();
   for(const [id,config] of Object.entries(modes)){const button=document.createElement('button');button.type='button';button.dataset.gestureMode=id;button.textContent=config.label;button.addEventListener('click',()=>this.setMode(id));buttons.append(button);}
   root.querySelector('[data-gesture-replay]').addEventListener('click',()=>this.replay());root.querySelector('[data-gesture-action]').addEventListener('click',()=>{if(this.ready)this.prepareAction();});
-  const wire=(element,transfer=false)=>{
-   element.addEventListener('pointerdown',e=>{if(!this.ready||!e.isPrimary||e.button!==0)return;if(!this.begin(this.position(e),transfer)){this.status.textContent=modes[this.mode].hint;return;}e.preventDefault();this.pointer=e.pointerId;this.capture=element;element.setPointerCapture(e.pointerId);});
-   element.addEventListener('pointermove',e=>{if(!this.ready)return;if(this.pointer===e.pointerId)this.move(this.position(e));else if(element===this.canvas&&this.mode==='gaze'&&this.pointer===null)this.follow(this.position(e));});
+  const wire=(element,{transfer=false,cheekIndex}={})=>{
+   element.addEventListener('pointerdown',event=>{
+    if(!this.ready||!event.isPrimary||event.button!==0||this.pointer!==null)return;
+    if(cheekIndex===undefined&&this.directCheekEnabled)return;
+    const bounds=this.canvas.getBoundingClientRect(),point=this.position(event,bounds);
+    const started=cheekIndex===undefined
+     ?this.begin(point,transfer)
+     :this.beginDirectCheek(point,this.nearestCheek(point),bounds);
+    if(!started)return;
+    event.preventDefault();
+    this.pointer=event.pointerId;
+    this.capture=element;
+    element.setPointerCapture(event.pointerId);
+   });
+   element.addEventListener('pointermove',event=>{
+    if(!this.ready)return;
+    if(this.pointer===event.pointerId)this.move(this.position(event,this.drag?.bounds));
+    else if(element===this.canvas&&this.mode==='gaze'&&this.pointer===null)this.follow(this.position(event));
+   });
    element.addEventListener('pointerup',e=>this.endPointer(e,element));
-   element.addEventListener('pointercancel',e=>{if(this.pointer===e.pointerId)this.finish(true);});element.addEventListener('lostpointercapture',e=>this.losePointer(e,element));
+   element.addEventListener('pointercancel',e=>{if(this.pointer===e.pointerId)this.finish(true);});
+   element.addEventListener('lostpointercapture',e=>this.losePointer(e,element));
   };
-  wire(this.canvas);wire(this.kissToken,true);
+  wire(this.canvas);wire(this.kissToken,{transfer:true});
+  this.directCheeks.forEach((button,cheekIndex)=>{
+   wire(button,{cheekIndex});
+   button.addEventListener('click',event=>{
+    if(event.detail===0&&this.pointer===null)this.previewDirectCheek(cheekIndex);
+   });
+  });
   this.canvas.addEventListener('pointerleave',()=>{if(!this.drag&&this.mode==='gaze')this.leaveGaze();});
   window.addEventListener('blur',()=>this.cancel());document.addEventListener('visibilitychange',()=>{if(document.hidden)this.cancel();});this.setMode(this.mode);
  }
- position(e){const r=this.canvas.getBoundingClientRect();return {x:clamp((e.clientX-r.x)/r.width,-1,2),y:clamp((e.clientY-r.y)/r.height,-1,2)};}
+ position(e,r=this.canvas.getBoundingClientRect()){return {x:clamp((e.clientX-r.x)/r.width,-1,2),y:clamp((e.clientY-r.y)/r.height,-1,2)};}
  endPointer(event,element){
   if(this.pointer!==event.pointerId)return;
   // A fast drag may reach pointerup before any intermediate pointermove is delivered.
-  this.move(this.position(event));this.finish(false);
+  this.move(this.position(event,this.drag?.bounds));this.finish(false);
   if(element.hasPointerCapture(event.pointerId))element.releasePointerCapture(event.pointerId);
  }
  losePointer(event,element){
@@ -41,7 +69,13 @@ export class GestureDemo{
   else this.finish(true);
  }
  setDisabled(disabled){this.root.querySelectorAll('[data-gesture-replay],[data-gesture-action],[data-kiss-token]').forEach(b=>b.disabled=disabled);}
- setLoading(){this.cancel();this.ready=false;this.root.dataset.ready='loading';this.setDisabled(true);this.status.textContent='얼굴의 조작 위치를 찾고 있어요.';}
+ setDirectCheek(enabled){
+  if(this.directCheekEnabled===enabled)return;
+  this.directCheekEnabled=enabled;
+  if(!enabled&&this.root.dataset.directCheekActive==='true')this.cancel();
+  this.markers();
+ }
+ setLoading(){this.setDirectCheek(false);this.cancel();this.ready=false;this.root.dataset.ready='loading';this.setDisabled(true);this.status.textContent='얼굴의 조작 위치를 찾고 있어요.';}
  setSource(source,face,box,id){
   this.cancel();try{this.geometry=gestureGeometry(face,box);if(!this.renderer)this.renderer=new GestureRenderer(this.canvas);this.renderer.setSource(source,this.geometry);this.source=id;this.ready=true;this.root.dataset.ready='true';this.setDisabled(false);this.setMode(this.mode);this.log({kind:'gesture-source',source:id,singleSource:true,geometry:this.geometry});}
   catch(error){this.ready=false;this.root.dataset.ready='error';this.setDisabled(true);this.status.textContent=error.message;this.log({kind:'gesture-error',error:String(error)});}
@@ -49,17 +83,60 @@ export class GestureDemo{
  setMode(mode){this.cancel();this.mode=mode;this.root.dataset.mode=mode;this.root.querySelectorAll('[data-gesture-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.gestureMode===mode)));this.kissToken.hidden=mode!=='kiss';this.contact.textContent=mode==='kiss'?'💋':'';this.canvas.setAttribute('aria-label',modes[mode].hint);this.status.textContent=modes[mode].hint;this.markers();this.wake();}
  markers(){
   if(!this.geometry)return;const g=this.geometry,map={lean:leanSpots(g),tickle:[g.tickle],flick:[g.forehead],boop:[g.nose],cheek:g.cheeks,kiss:g.cheeks,chin:[g.chin],gaze:[]};const labels={tickle:'턱 아래 조작 위치',flick:'이마 조작 위치',boop:'코끝 조작 위치',chin:'턱 조작 위치'};
+  this.directCheeks.forEach((button,index)=>{
+   const point=g.cheeks[index];
+   button.hidden=!this.directCheekEnabled||!this.ready;
+   button.style.left=point.x*100+'%';
+   button.style.top=point.y*100+'%';
+  });
   this.root.querySelectorAll('[data-hotspot]').forEach((el,i)=>{const p=map[this.mode][i];el.hidden=!p;if(p){el.style.left=`${clamp(p.x,.04,.96)*100}%`;el.style.top=`${clamp(p.y,.04,.96)*100}%`;el.setAttribute('aria-label',labels[this.mode]||(i===0?'왼쪽 볼 조작 위치':'오른쪽 볼 조작 위치'));}});
  }
- begin(p,transfer=false){
-  const hit=hitGesture(this.mode,p,this.geometry);if(!hit&&!(this.mode==='kiss'&&transfer))return false;
-  this.cancel();const now=performance.now();this.drag={start:p,point:p,hit,transfer,started:now,target:{x:0,y:0,lift:0,charge:0},peakEnergy:0};this.cheek=hit?.center||null;
+ nearestCheek(point){
+  const [left,right]=this.geometry.cheeks;
+  const distance=cheek=>Math.hypot(cheek.x-point.x,cheek.y-point.y);
+  return distance(left)<=distance(right)?0:1;
+ }
+ beginDirectCheek(point,index,bounds){
+  if(!this.directCheekEnabled||!this.ready)return false;
+  if(this.mode!=='cheek')this.setMode('cheek');
+  const center=this.geometry.cheeks[index];
+  const regrip=!this.drag&&this.root.dataset.directCheekActive==='true'&&this.cheek===center;
+  this.begin(point,false,{kind:'cheek',index,center},regrip);
+  this.drag.directCheek=true;
+  this.drag.bounds=bounds;
+  this.root.dataset.directCheekActive='true';
+  this.setPullPhysics(PULL_GRIP);
+  // Catch the same cheek where it is instead of snapping back on a quick re-grab.
+  const {pullX,pullY}=this.springs;
+  this.drag.pullOrigin={x:pullX.value,y:pullY.value};
+  pullX.target=pullX.value;pullY.target=pullY.value;
+  return true;
+ }
+ previewDirectCheek(index){
+  const point=this.geometry?.cheeks[index];
+  if(!point||!this.beginDirectCheek({...point},index))return;
+  this.preview={start:performance.now(),point:{...point},directCheek:true};
+  this.wake();
+ }
+ setPullPhysics(physics){
+  for(const spring of [this.springs.pullX,this.springs.pullY]){
+   Object.assign(spring,physics);
+   spring.velocity=0;
+  }
+ }
+ begin(p,transfer=false,hit=hitGesture(this.mode,p,this.geometry),retainPose=false){
+  if(!hit&&!(this.mode==='kiss'&&transfer)){this.status.textContent=modes[this.mode].hint;return false;}
+  if(!retainPose)this.cancel();
+  const now=performance.now();this.drag={start:p,point:p,hit,transfer,started:now,target:{x:0,y:0,lift:0,charge:0},peakEnergy:0};this.cheek=hit?.center||null;
   if(this.mode==='tickle')this.drag.tracker=new TickleTracker(p,now);
   if(this.mode==='lean'){this.lean=new PalmLean(p,hit.index===0?-1:1,this.geometry.gap,now);this.palm.style.setProperty('--palm-side',hit.index===0?1:-1);}
   this.showContact(p);if(this.mode==='gaze')this.follow(p);this.wake();return true;
  }
  move(p){
-  if(!this.drag)return;this.drag.point=p;this.showContact(p);const now=performance.now();
+  if(!this.drag)return;
+  this.drag.point=p;
+  if(!this.drag.directCheek)this.showContact(p);
+  const now=performance.now();
   if(this.mode==='gaze'){this.follow(p);return;}
   if(this.mode==='lean'){this.lean.move(p,now);this.wake();return;}
   if(this.mode==='tickle'){if(hitGesture('tickle',p,this.geometry)){this.drag.tracker.move(p,now);this.status.textContent='짧게 좌우로 간질여 보세요. 가만히 누르면 반응하지 않아요.';}this.wake();return;}
@@ -67,8 +144,17 @@ export class GestureDemo{
   if(this.mode==='kiss'){this.drag.hit=hitGesture('kiss',p,this.geometry);this.status.textContent=this.drag.hit?'여기서 놓으면 볼에 뽀뽀해요.':'💋 표시를 볼까지 끌어 주세요.';this.wake();return;}
   if(this.mode==='boop'){this.drag.hit=hitGesture('boop',p,this.geometry);return;}
   const target=dragTarget(this.mode,this.drag.start,p);this.drag.target=target;
-  if(this.mode==='cheek'){this.springs.pullX.target=target.x;this.springs.pullY.target=target.y;}else{this.springs.lift.target=target.lift;this.springs.turn.target=target.x;}
-  this.status.textContent=this.mode==='cheek'?'볼의 작은 부분만 손길을 따라와요.':'턱을 받친 손을 따라 얼굴이 살짝 들려요.';this.wake();
+  if(this.mode==='cheek'){
+   const origin=this.drag.pullOrigin;
+   this.springs.pullX.target=clamp(target.x+(origin?.x||0),-.028,.028);
+   this.springs.pullY.target=clamp(target.y+(origin?.y||0),-.016,.016);
+   if(this.drag.directCheek&&!this.reduceMotion.matches){
+    this.springs.gazeX.target=clamp(target.x*13,-.35,.35);
+    this.springs.roll.target=target.x*.6;
+   }
+  }else{this.springs.lift.target=target.lift;this.springs.turn.target=target.x;}
+  if(!this.drag.directCheek)this.status.textContent=this.mode==='cheek'?'볼의 작은 부분만 손길을 따라와요.':'턱을 받친 손을 따라 얼굴이 살짝 들려요.';
+  this.wake();
  }
  follow(p){if(this.sceneGaze!==null)return;const target=gazeTarget(p);this.springs.gazeX.target=target.x;this.springs.gazeY.target=target.y;this.showContact(p);this.wake();}
  leaveGaze(){if(this.sceneGaze!==null)return;this.springs.gazeX.target=this.springs.gazeY.target=0;this.contact.hidden=true;this.wake();}
@@ -104,12 +190,26 @@ export class GestureDemo{
    else if(this.mode==='flick'&&drag.target.charge>.08)committed=this.react(this.mode,drag,now);
    else if(['kiss','boop'].includes(this.mode)&&drag.hit)committed=this.react(this.mode,drag,now);
   }
-  if(committed)this.prepareAction();this.log({kind:'gesture-release',mode:this.mode,source:this.source,cancelled,committed,target:drag?.target,tickleTurns:drag?.tracker?.turns,peakEnergy:drag?.peakEnergy,holdMs:drag?Math.round(now-drag.started):0,peakLean:this.lean?.peak,leanSide:this.lean?.side});
+  if(drag?.directCheek){
+   this.setPullPhysics(PULL_REST);
+   this.springs.gazeX.target=0;
+   if(this.reduceMotion.matches){
+    this.springs.pullX.clear();this.springs.pullY.clear();
+   }else if(committed){
+    this.springs.blush.target=.24;this.effectEnd=now+240;
+   }
+   if(committed)this.onDirectCheek?.({action:modes.cheek.action,mode:'cheek'});
+  }else if(committed)this.prepareAction();
+  this.log({kind:'gesture-release',mode:this.mode,source:this.source,cancelled,committed,target:drag?.target,tickleTurns:drag?.tracker?.turns,peakEnergy:drag?.peakEnergy,holdMs:drag?Math.round(now-drag.started):0,peakLean:this.lean?.peak,leanSide:this.lean?.side});
   if(cancelled)this.status.textContent='조작을 취소했어요.';else if(!committed)this.status.textContent=modes[this.mode].hint;else if(['cheek','chin','tickle'].includes(this.mode))this.status.textContent='손을 놓았어요. 원래 위치로 돌아와요.';this.wake();
  }
  prepareAction(){const action=modes[this.mode].action;if(!this.draft.value.includes(action))this.draft.value=action+(this.draft.value.trim()?'\n'+this.draft.value:'');this.log({kind:'gesture-action',mode:this.mode,source:this.source,action});this.onAction?.({action,mode:this.mode});}
  showContact(p){this.contact.hidden=false;this.contact.style.left=`${p.x*100}%`;this.contact.style.top=`${p.y*100}%`;this.palm.hidden=this.mode!=='lean';if(this.mode==='lean'){this.palm.style.left=`${p.x*100}%`;this.palm.style.top=`${p.y*100}%`;}}
  cancel(){
+  if(this.root.dataset.directCheekActive==='true'){
+   delete this.root.dataset.directCheekActive;
+   this.setPullPhysics(PULL_REST);
+  }
   this.preview=null;this.effectEnd=0;this.charge=this.energy=0;this.lean=null;this.leanStage='idle';const pointer=this.pointer,capture=this.capture;this.pointer=null;this.capture=null;this.drag=null;this.contact.hidden=true;this.palm.hidden=true;
   if(pointer!==null&&capture?.hasPointerCapture(pointer))capture.releasePointerCapture(pointer);
   for(const [key,spring]of Object.entries(this.springs)){
@@ -123,18 +223,23 @@ export class GestureDemo{
  advancePreview(now){
   const elapsed=now-this.preview.start,p=this.preview.point;
   if(this.mode==='gaze'){if(elapsed>=2400){this.preview=null;this.drag=null;this.leaveGaze();this.prepareAction();}else this.follow({x:.5+.30*Math.sin(elapsed/2400*Math.PI*3),y:.42+.15*Math.sin(elapsed/2400*Math.PI*2)});return;}
-  const duration=this.mode==='lean'?3300:this.mode==='tickle'?2400:this.mode==='flick'?800:this.mode==='kiss'?600:this.mode==='boop'?160:1400;
-  if(elapsed>=duration){this.preview=null;this.finish(false);return;}
-  const t=Math.min(1,elapsed/650),r=t*t*(3-2*t);
+  const duration=this.preview.directCheek?300:this.mode==='lean'?3300:this.mode==='tickle'?2400:this.mode==='flick'?800:this.mode==='kiss'?600:this.mode==='boop'?160:1400;
+  const directDirection=this.preview.directCheek&&this.drag.hit.index===1?1:-1;
+  if(elapsed>=duration){
+   if(this.preview.directCheek)this.move({x:p.x+directDirection*.075,y:p.y+.008});
+   this.preview=null;this.finish(false);return;
+  }
+  const t=Math.min(1,elapsed/(this.preview.directCheek?180:650)),r=t*t*(3-2*t);
   if(this.mode==='lean'){const t=clamp((elapsed-1900)/1000,0,1);this.move({x:p.x-this.geometry.gap*.07*t,y:p.y+this.geometry.gap*.025*t});}
   else if(this.mode==='tickle')this.move({x:p.x+.045*Math.sin(elapsed/2400*Math.PI*12),y:p.y});
   else if(this.mode==='flick')this.move({x:p.x,y:p.y+.075*r});
-  else if(this.mode==='cheek')this.move({x:p.x-.075*r,y:p.y+.008*r});
+  else if(this.mode==='cheek')this.move({x:p.x+directDirection*.075*r,y:p.y+.008*r});
   else if(this.mode==='chin')this.move({x:p.x+.015*r,y:p.y-.15*r});
  }
  wake(){if(this.ready&&!this.raf&&!this.inFrame){this.last=performance.now();this.raf=requestAnimationFrame(t=>this.frame(t));}}
  frame(now){
   this.raf=0;if(!this.ready)return;this.inFrame=true;if(this.preview)this.advancePreview(now);
+  if(this.drag?.directCheek)this.showContact(this.drag.point);
   const leanState=this.updateLean(now);
   if(this.effectEnd&&now>=this.effectEnd){this.effectEnd=0;for(const key of ['blush','roll','shiftX'])this.springs[key].target=0;}
   this.energy=this.mode==='tickle'&&this.drag?this.drag.tracker.level(now):0;
@@ -145,6 +250,7 @@ export class GestureDemo{
   this.root.dataset.phase=leanState?.active?leanState.stage:this.drag?'dragging':following?'following':reacting?'reacting':active?'returning':'neutral';
   for(const key of ['pullX','pullY','lift','gazeX','gazeY','roll','shiftX','shiftY','recoil','blush'])this.root.dataset[key]=state[key].toFixed(4);this.root.dataset.charge=this.charge.toFixed(4);this.root.dataset.energy=this.energy.toFixed(4);
   if(!this.drag&&!following&&!active&&!this.effectEnd&&!leanState?.active)this.status.textContent=modes[this.mode].hint;
+  if(this.root.dataset.directCheekActive==='true'&&!this.drag&&!active&&!this.effectEnd)delete this.root.dataset.directCheekActive;
   this.inFrame=false;if(active||this.preview||this.effectEnd||leanState?.active||this.energy>0||(this.mode==='tickle'&&this.drag&&now-this.drag.tracker.lastMoved<450))this.raf=requestAnimationFrame(t=>this.frame(t));
  }
  updateLean(now){

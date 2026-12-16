@@ -155,3 +155,46 @@ test('패널에서 전체 화면으로 옮긴 뒤 초안과 배경 복원', asyn
   await assertBackdrop(panel);
   await expect(page.locator('#sent-count')).toHaveText('0');
 });
+
+test('좁은 읽기 화면에서 볼이 손을 따라오고 확인 후에만 초안에 담긴다', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 500});
+  await page.goto(roomURL);
+  await page.locator('textarea[name="message"]').fill('아직 보내지 않은 대사');
+  const frame = await openScene(page);
+  const line = frame.locator('[data-line]');
+  await expect(line).toHaveText('같이 한 장면 더 읽어 볼까?');
+  const handle = frame.getByRole('button', {name: '왼쪽 볼 살짝 당기기', exact: true});
+  const portrait = frame.locator('#gesture-demo .gr-stage');
+  const gesture = frame.locator('#gesture-demo');
+  const add = frame.getByRole('button', {name: '손길 담기', exact: true});
+  await expect(handle).toBeVisible();
+  const before = await portrait.boundingBox();
+  const spot = await handle.boundingBox();
+  expect(spot.width).toBeGreaterThanOrEqual(36);
+
+  const x = spot.x + spot.width / 2 - 8;
+  const y = spot.y + spot.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 10, y, {steps: 3});
+  await expect.poll(async () => Math.abs(Number(await gesture.getAttribute('data-pull-x')))).toBeGreaterThan(.002);
+  const firstPull = Math.abs(Number(await gesture.getAttribute('data-pull-x')));
+  await page.mouse.move(x - 34, y + 4, {steps: 5});
+  await expect.poll(async () => Math.abs(Number(await gesture.getAttribute('data-pull-x')))).toBeGreaterThan(firstPull);
+  await expect(line).toHaveText('같이 한 장면 더 읽어 볼까?');
+  await expect(frame.locator('body')).toHaveAttribute('data-touch-open', 'false');
+  await expect(add).toBeHidden();
+  await page.mouse.up();
+
+  await expect(add).toBeVisible();
+  await expect(gesture).toHaveAttribute('data-pull-x', '0.0000');
+  await expect.poll(() => portrait.boundingBox()).toEqual(before);
+  await expect(page.locator('textarea[name="message"]')).toHaveValue('아직 보내지 않은 대사');
+  await expect(page.locator('#sent-count')).toHaveText('0');
+
+  await add.click();
+  const reply = frame.getByRole('textbox', {name: '답장 입력'});
+  await expect(reply).toBeVisible();
+  await expect(reply).toHaveValue(/볼.*당겼다가 놓는다.*\n아직 보내지 않은 대사/s);
+  await expect(page.locator('#sent-count')).toHaveText('0');
+});
