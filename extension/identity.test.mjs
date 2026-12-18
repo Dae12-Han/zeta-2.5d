@@ -9,6 +9,6 @@ test('unpacked updates use a fixed public key and retain the extension storage o
  assert.equal(createPublicKey({key:bytes,format:'der',type:'spki'}).asymmetricKeyType,'rsa');
  const id=[...createHash('sha256').update(bytes).digest('hex').slice(0,32)].map(c=>String.fromCharCode(97+parseInt(c,16))).join('');
  assert.equal(id,'pkifhdilgnbhmbbinobfhkhibcaojkel');
- assert.deepEqual(manifest.permissions,['sidePanel','activeTab','scripting']);
+ assert.deepEqual(manifest.permissions,['sidePanel','activeTab','scripting','storage']);
  assert.deepEqual(manifest.host_permissions,['https://image.zeta-ai.io/*','https://zeta-ai.io/*','https://frame.pingpong.ai/*']);
 });
