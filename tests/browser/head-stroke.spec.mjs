@@ -216,6 +216,44 @@ for (const scale of [1, 2]) {
       expect(result.log).toMatchObject({actions: ['M2'], closed: 2});
     });
 
+    for (const delay of [null, 0, 1]) {
+      const gesture = delay == null ? 'tap' : 'round trip at ' + delay + 'ms';
+      test(gesture + ' on the left during recovery on the right', async ({page}) => {
+        await stage(page);
+        const result = await page.evaluate(delay => {
+          const {session, p, target, tick, compare, log} = window.fixture;
+          session.down(p(), target);
+          session.move(p(36));
+          tick(0);
+          session.up(p(36), target);
+          tick(48);
+          const before = compare();
+          session.down(p(-40), target);
+          if (delay != null) session.move(p(-40), [p(-50)]);
+          tick(48 + (delay ?? 16));
+          const first = compare();
+          tick(80);
+          const held = compare();
+          tick(96);
+          session.up(p(-40), target);
+          tick(112);
+          const released = compare();
+          tick(326);
+          return {before, first, held, released, restored: compare(), log};
+        }, delay);
+        expect(result.before.left).toBe(0);
+        expect(result.first.right).toBeGreaterThan(0);
+        expect(result.held.left).toBe(0);
+        const pulse = delay == null ? result.released : result.first;
+        expect(pulse.left).toBeGreaterThan(0);
+        expect(pulse.right).toBeGreaterThan(0);
+        expect(pulse.outside).toBe(0);
+        if (delay != null) expect(result.released.left).toBe(0);
+        expect(result.restored.max).toBeLessThanOrEqual(2);
+        expect(result.log).toMatchObject({actions: delay == null ? ['M2'] : ['M2', 'M2'], closed: 2});
+      });
+    }
+
     for (const kind of ['translucent', 'small']) {
       test(kind + ' patch preserves alpha and recovers', async ({page}) => {
         await stage(page, kind);

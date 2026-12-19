@@ -86,16 +86,20 @@
       }
     }
 
-    function pose(effect, offset) {
+    function firstReturn({frame, dragPainted}) {
+      return !dragPainted && frame && frame.phase !== 'tap' && !frame.delta.x && !frame.delta.y;
+    }
+
+    function pose(effect, offset, residual) {
       const {zone, frame} = effect;
       const {point, delta, peakPoint, phase} = frame;
       const center = {x: zone.x + offset.x, y: zone.y + offset.y};
       // Show a fast round trip once, even if all motion was coalesced.
-      if (!effect.dragPainted && phase !== 'tap' && !delta.x && !delta.y) {
+      if (firstReturn(effect)) {
         return hairField({...zone, ...center}, peakPoint,
-          {x: peakPoint.x - point.x, y: peakPoint.y - point.y});
+          {x: peakPoint.x - point.x, y: peakPoint.y - point.y}, false, residual);
       }
-      return hairField({...zone, ...center}, point, delta, phase === 'tap');
+      return hairField({...zone, ...center}, point, delta, phase === 'tap', residual);
     }
 
     function nextField(effect, offset, time) {
@@ -103,14 +107,17 @@
       if (effect.release != null) {
         if (!effect.origin) {
           // Never replay a previously painted extreme on release.
-          const earlyTap = frame.phase === 'tap' && carry && effect.release - effect.start < hairTiming.blend;
-          effect.origin = effect.dragPainted || earlyTap ? last : hairMesh(zone, pose(effect, offset))?.field;
+          const residual = carry && effect.release - effect.start < hairTiming.blend ? last : null;
+          effect.origin = effect.dragPainted ? last : hairMesh(zone, pose(effect, offset, residual))?.field;
           if (!effect.origin) return null;
         }
         return recoverHair(effect.origin, time - effect.release, frame.phase === 'tap');
       }
-      const target = frame ? pose(effect, offset) : hairField(zone, zone, {x: 0, y: 0});
-      return blendHair(carry, target, time - effect.start);
+      const elapsed = time - effect.start;
+      if (frame && !firstReturn(effect)) return blendHair(carry, pose(effect, offset), elapsed);
+      // A coalesced excursion has just one frame, even at the start of a re-grab.
+      const rest = blendHair(carry, hairField(zone, zone, {x: 0, y: 0}), elapsed);
+      return frame ? pose(effect, offset, rest) : rest;
     }
 
     function validOffset(offset) {
@@ -142,7 +149,7 @@
           const field = nextField(effect, offset, time);
           if (!field || !paint(effect, field, offset)) return effect.stop();
           const blending = effect.carry && time - effect.start < hairTiming.blend;
-          const returned = !effect.dragPainted && frame && !frame.delta.x && !frame.delta.y;
+          const returned = firstReturn(effect);
           if (frame?.phase === 'drag') effect.dragPainted = true;
           effect.drawn = blending || returned ? null : frame;
           effect.x = offset.x;
@@ -185,16 +192,19 @@
       const effect = current;
       effect.frame = frame;
       if (frame.phase !== 'drag') {
-        effect.release = now();
+        const time = now();
+        effect.release = frame.releasedAt ?? time;
+        const remaining = hairTiming[frame.phase] - (time - effect.release);
+        if (remaining <= 0) return false;
         // A slow or suspended animation loop must not own the patch indefinitely.
-        effect.clearDeadline = after(hairTiming[frame.phase], () => {
+        effect.clearDeadline = after(Math.ceil(remaining), () => {
           if (current === effect) effect.stop();
         });
       }
       return true;
     }
 
-    return {prepare, present, reset};
+    return {prepare, present, reset, now};
   }
 
   const api = {createHairView};

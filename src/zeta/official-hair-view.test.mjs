@@ -10,7 +10,7 @@ const target = {token: Symbol(), zone: {
 }};
 const peak = field => Math.max(...field.map(v => Math.hypot(v.x, v.y)));
 
-function fixture() {
+function fixture(inputMs = 0) {
   let time = 0, key = 0;
   const queue = new Map(), deadlines = new Map();
   const frames = [], disposed = [], actions = [], invalidations = [];
@@ -49,7 +49,9 @@ function fixture() {
   const session = hair.createHairSession({
     ...view,
     begin: () => ({
-      valid: () => true, cancel() {}, commit(id) { actions.push(id); return false; },
+      valid: () => true,
+      cancel() { time += inputMs; },
+      commit(id) { time += inputMs; actions.push(id); return false; },
       watchView(id, invalidate) {
         invalidations.push(invalidate);
         return {valid: () => !state.stale, dispose() {}};
@@ -263,5 +265,27 @@ test('each cleanup still runs after another fails, including during recovery', (
     tick(246);
     assert.deepEqual(disposed, [1, 2]);
     assert.deepEqual(actions, failure === 'failDeadline' ? ['M2', 'M2'] : ['M2']);
+  }
+});
+
+test('recovery and cleanup count synchronous input work from pointer release', () => {
+  for (const [dx, duration, axis, initial] of [[8, 230, 'x', 2.8], [0, 130, 'y', .5]]) {
+    for (const delay of [32, duration + 1]) {
+      const {session, frames, actions, deadlines, tick, disposed, queue} = fixture(delay);
+      session.down(point(150 - dx), target);
+      tick(100);
+      session.up(point(), target);
+      assert.deepEqual(actions, dx ? ['M2'] : []);
+      if (delay < duration) {
+        assert.deepEqual([...deadlines.values()], [duration - delay]);
+        tick(100 + duration / 2);
+        assert.equal(frames.at(-1)[60][axis], initial / 4);
+        tick(100 + duration);
+      } else {
+        assert.equal(frames.length, 0);
+      }
+      assert.deepEqual(disposed, [1]);
+      assert.equal(queue.size + deadlines.size, 0);
+    }
   }
 });

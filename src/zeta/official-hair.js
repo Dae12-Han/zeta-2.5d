@@ -54,7 +54,7 @@
     return sample.dragging ? 'M2' : null;
   }
 
-  function createHairSession({begin, prepare, present, reset}) {
+  function createHairSession({begin, prepare, present, reset, now}) {
     let generation = 0;
     let view = null;
     let starting = null;
@@ -164,11 +164,12 @@
       return true;
     }
 
-    function show(press, phase, point, sample) {
+    function show(press, phase, point, sample, releasedAt) {
       if (view !== press) return;
       const shown = attempt(() => present({
         generation: press.generation, phase, point: position(point),
-        delta: sample.delta, peakPoint: sample.pending.peakPoint
+        delta: sample.delta, peakPoint: sample.pending.peakPoint,
+        ...(finite(releasedAt) ? {releasedAt} : {})
       }));
       if (!shown) stop(press);
     }
@@ -190,6 +191,8 @@
       if (press?.state !== 'held' || point.id !== press.start.id) return;
       // Validity checks can synchronously notify invalidation or re-enter up.
       press.state = 'ending';
+      // The view owns the clock. Include validation and synchronous editor work.
+      const releasedAt = now && attempt(now);
       const sample = measureStroke(press, point);
       const action = resolveStroke(press, point, target, sample);
       if (action === 'cancelled' || !valid(press)) {
@@ -208,7 +211,7 @@
         stop(press);
         return 'handled';
       }
-      show(press, action ? 'release' : 'tap', point, sample);
+      show(press, action ? 'release' : 'tap', point, sample, releasedAt);
       return 'handled';
     }
 
@@ -227,18 +230,22 @@
   });
 
   // Project the brush center only. The motion vector stays in raw CSS pixels.
-  function hairField(zone, point, delta, tap = false) {
+  function hairField(zone, point, delta, tap = false, residual) {
     const x = (point.x - zone.x) / zone.rx, y = (point.y - zone.y) / zone.ry;
     const radius = Math.max(1, Math.hypot(x, y) / .7);
     const a = x / radius, b = y / radius;
     const scale = Math.min(.35, .03 * zone.faceWidth / (Math.hypot(delta.x, delta.y) || 1));
     const dx = tap ? 0 : delta.x * scale;
     const dy = tap ? .005 * zone.faceWidth : delta.y * scale;
-    return grid.map(({u, v, fixed}) => {
+    return grid.map(({u, v, fixed}, i) => {
       const q = ((u - a) / .45) ** 2 + ((v - b) / .80) ** 2;
-      if (fixed || q >= 1) return {x: 0, y: 0};
+      if (fixed) return {x: 0, y: 0};
+      const previous = residual?.[i];
+      if (q >= 1) return previous ?? {x: 0, y: 0};
       const weight = (1 - q) ** 2 * clamp((1 - Math.hypot(u, v)) / .30);
-      return {x: dx * weight, y: dy * weight};
+      // A one-frame gesture takes over locally without adding two full offsets.
+      if (!previous) return {x: dx * weight, y: dy * weight};
+      return {x: previous.x * (1 - weight) + dx * weight, y: previous.y * (1 - weight) + dy * weight};
     });
   }
 
