@@ -4,18 +4,20 @@
 
 ## 로컬 구현 구조
 
-[Manifest](../extension/manifest.json)의 세 콘텐츠 스크립트가 제타 공식 플레이어에서 실행됩니다. 방 진입과 이탈, 허용된 상위 프레임은 플레이어에서 다시 확인합니다.
+[Manifest](../extension/manifest.json)가 입력, 호버, 볼 판정, 포인터, 볼 표시, 플레이어 순으로 스크립트를 로드합니다. 방 진입과 이탈, 허용된 상위 프레임은 플레이어에서 다시 확인합니다.
 
 | 변경하려는 동작 | 시작할 파일 |
 | --- | --- |
 | 방 전환, 터치 설정, 캐릭터 선택, 메뉴와 버튼의 겹침 방지 | [official-player.js](../src/zeta/official-player.js) |
 | 작성 중인 문장 보존, 중복 지문과 길이 제한, 입력창 변경 감지 | [official-input.js](../src/zeta/official-input.js) |
 | 인식 요청 취소, 방별 좌표 캐시, 화면 좌표 변환, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
+| 볼 클릭과 당김 판정, 조작 취소, 복원과 재잡기 | [official-cheek.js](../src/zeta/official-cheek.js) |
+| 마우스 캡처와 후속 클릭 처리, 볼 변형과 정리 | [official-cheek-pointer.js](../src/zeta/official-cheek-pointer.js)와 [official-cheek-view.js](../src/zeta/official-cheek-view.js) |
 | 이미지 서버 제한, 다운로드, 디코딩, 프레임 통신 | [detect.html](../src/character/detect.html)과 [detect.mjs](../src/character/detect.mjs) |
 | MediaPipe 실행과 전신 일러스트 재시도 | [face-auto.mjs](../src/character/face-auto.mjs) |
 | 얼굴 경계와 눈·입 기준점, 머리와 양쪽 볼의 타원 | [face-geometry.mjs](../src/character/face-geometry.mjs)와 [official-zones.mjs](../src/character/official-zones.mjs) |
 
-실제 배포본은 호버까지만 연결합니다. 제스처 확정과 초안 삽입은 브라우저 테스트에서만 호출합니다. 확장은 대사를 전송하지 않습니다.
+터치를 켜면 `mountCheeks`가 호버의 대상 판정과 볼 세션을 연결합니다. 플레이어는 같은 볼에서 놓으면 M9 또는 M10을 한 줄의 지문으로 바꿔 기존 초안 편집기에 넘깁니다. 복원 중에는 장면을 계속 감시합니다. 터치를 끄거나 방을 떠나면 세션의 중단 신호로 포인터와 표시를 정리합니다. 머리는 호버만 지원하며 확장은 대사를 전송하지 않습니다.
 
 ## 빌드와 테스트
 
@@ -48,7 +50,8 @@ README, docs 아래 Markdown, 사용법 HTML과 문서 이미지만 변경되면
 ## 검증 현황
 
 - 단위 검사는 얼굴 위치와 영역 판정, 지문 합성, 확장 ID와 권한, 잘못된 빌드 경로와 교체 실패 시 복원을 확인합니다.
-- [Chromium 검사](../tests/browser/official-input.spec.mjs)는 모의 제타 화면에서 번들 모델과 샘플 일러스트를 사용합니다. 입력 관련 검사는 테스트용 호출부로 초안 변경과 취소를 확인합니다. 실제 서버 답변이나 개인 프로필 복원은 검사하지 않습니다.
+- [Chromium 검사](../tests/browser/official-input.spec.mjs)는 모의 제타 화면에서 번들 모델과 샘플 일러스트를 사용합니다. 볼 조작 검사는 빌드된 확장을 그대로 로드하고 마우스 입력부터 초안과 화면 복원까지 확인합니다. 편집기 단독 검사에는 별도 테스트 호출부를 사용합니다. 실제 서버 답변이나 개인 프로필 복원은 검사하지 않습니다.
+- `npm run test:browser -- --grep NFR-01`로 클릭과 당김을 각각 20회 측정할 수 있습니다. 테스트 결과 폴더의 `reply-ms.json`에 버튼 해제부터 입력 이벤트까지의 시간을 밀리초로 남깁니다.
 - 실제 플레이 화면에서는 터치를 켜고 Shift를 누른 채 터치 버튼을 클릭하면 인식 영역이 표시됩니다. 녹색은 현재 손이 닿은 부위입니다. 같은 조작으로 숨길 수 있습니다. 인물 이동, 메뉴 겹침, 터치 끄기에도 손이 남지 않는지 확인하세요.
 
 [정리 기준과 검증 계획](plans/official-player-only.md) · [과거 검증 기록](README.md) · [이전 개발 안내](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/docs/DEVELOPMENT_GUIDE.md)

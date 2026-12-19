@@ -14,6 +14,9 @@ function writable(input) {
 }
 
 function officialEditor(doc, binding = {}) {
+ // Keep proof of each rich editor's prompt within this room. An ambiguous
+ // lookup must not make a still-visible draft disappear from the next count.
+ const richLabels = binding.richLabels ??= new WeakMap();
  const matches = [...doc.querySelectorAll(EDITORS)].filter(input => {
   if (!input.isConnected || !input.getClientRects().length ||
       !input.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false;
@@ -21,25 +24,38 @@ function officialEditor(doc, binding = {}) {
   const hints = ['placeholder', 'data-placeholder'].map(key => input.getAttribute(key) || '');
   // Rich text editors may put their empty-state prompt on a child paragraph.
   for (const child of input.querySelectorAll('[data-placeholder]')) hints.push(child.getAttribute('data-placeholder'));
-  if (label.includes(PROMPT) || hints.some(hint => hint.includes(PROMPT))) return true;
+  if (label.includes(PROMPT) || hints.some(hint => hint.includes(PROMPT))) {
+   if (input.isContentEditable) richLabels.set(input, label);
+   return true;
+  }
   // Only the empty-state prompt may disappear. Never trust the label alone.
-  return input === binding.node && input.isContentEditable &&
-   label === binding.label && !hints.some(Boolean);
+  if (input.isContentEditable && richLabels.get(input) === label && !hints.some(Boolean)) return true;
+  richLabels.delete(input);
+  return false;
  });
  return matches.length === 1 ? matches[0] : null;
 }
 
 function read(input) {
  if (input.tagName === 'TEXTAREA') return input.value;
- // Chromium separates adjacent paragraphs with two newlines in innerText.
- // Preserve explicit blank paragraphs while counting each boundary once.
+ // Chromium inserts before the final caret placeholder (a <br> or a
+ // pre-wrap newline). Keep preceding hard breaks and empty paragraphs.
+ const lineText = text => text.replace(/\r\n/g, '\n').replace(/\n$/, '');
+ // Chromium separates adjacent paragraphs with two newlines in innerText,
+ // and wraps new lines after bare inline text in divs. Count each boundary once.
  const blocks = [...input.childNodes];
- if (blocks.length && blocks.every(node => node.nodeName === 'P')) {
-  return blocks.map(p => !p.textContent && p.querySelectorAll('br').length === 1 ? '' : p.innerText).join('\n');
+ const isBlock = node => node.nodeName === 'P' || node.nodeName === 'DIV';
+ const first = blocks.findIndex(isBlock);
+ if (first < 0 || !blocks.slice(first).every(isBlock)) return lineText(input.innerText);
+ const lines = blocks.slice(first).map(block => lineText(block.innerText));
+ if (first > 0) {
+  const prefix = blocks.slice(0, first).map(node => {
+   if (node.nodeName === 'BR') return '\n';
+   return node.nodeType === Node.TEXT_NODE ? node.data : node.innerText;
+  }).join('');
+  lines.unshift(lineText(prefix));
  }
- // Browsers expose an empty rich editor's placeholder <br> as a newline.
- if (!input.textContent && input.querySelectorAll('br').length === 1) return '';
- return input.innerText.replace(/\r\n/g, '\n');
+ return lines.join('\n');
 }
 
 function appendAction(draft, action, limit = 5000) {
@@ -57,7 +73,6 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
  function editor() {
   const node = officialEditor(doc, binding);
   binding.node = node;
-  binding.label = node?.getAttribute('aria-label') || '';
   return node;
  }
  // Typing can remove the empty-state prompt before the first gesture.
@@ -70,24 +85,29 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
  }, {capture: true, signal});
  doc.addEventListener('compositionend', () => { composing = false; }, {capture: true, signal});
 
- function check(isCurrent) {
+ function checkCurrent(isCurrent) {
   if (signal?.aborted || !isCurrent()) fail('room_changed', '장면이 바뀌었어요. 지금 인물에게 다시 터치해 주세요.');
   if (doc.visibilityState === 'hidden') fail('inactive_tab', '제타 플레이 화면을 열고 다시 담아 주세요.');
+ }
+
+ function checkBeforeWrite(isCurrent) {
+  checkCurrent(isCurrent);
   if (composing?.isConnected) fail('composing', '글자 입력을 마친 뒤 다시 담아 주세요.');
  }
 
  return {
   editor,
   isComposing: () => Boolean(composing?.isConnected),
-  async stage(action, isCurrent) {
-   check(isCurrent);
+  async stage(action, isCurrent, initialEditor) {
+   checkBeforeWrite(isCurrent);
    const input = editor();
    if (!writable(input)) fail('no_composer', '제타에서 답장을 입력할 수 있을 때 다시 담아 주세요.');
+   if (initialEditor && input !== initialEditor) fail('draft_changed', '답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.');
    const before = read(input);
    const text = appendAction(before, action, input.maxLength >= 0 ? input.maxLength : 5000);
    if (text === before) return {text, changed: false};
    input.focus({preventScroll: true});
-   check(isCurrent);
+   checkBeforeWrite(isCurrent);
    if (editor() !== input || !writable(input) || read(input) !== before) {
     fail('draft_changed', '입력 내용이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.');
    }
@@ -111,10 +131,26 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
     }
    }
 
-   // React and rich text editors can reject an edit after the native input event.
-   await new Promise(resolve => view.setTimeout(resolve, 80));
-   check(isCurrent);
-   if (editor() !== input || read(input) !== text) {
+   // A cancelled or length-limited beforeinput may have no matching input.
+   // Follow edits only while they start from the last confirmed draft.
+   let expected = text, pending;
+   function beforeEdit(event) {
+    pending = event.isTrusted && read(input) === expected ? event : null;
+   }
+   function afterEdit(event) {
+    if (event.isTrusted && pending && !pending.defaultPrevented) expected = read(input);
+    pending = null;
+   }
+   input.addEventListener('beforeinput', beforeEdit, true);
+   input.addEventListener('input', afterEdit, true);
+   try {
+    await new Promise(resolve => view.setTimeout(resolve, 80));
+   } finally {
+    input.removeEventListener('beforeinput', beforeEdit, true);
+    input.removeEventListener('input', afterEdit, true);
+   }
+   checkCurrent(isCurrent);
+   if (editor() !== input || read(input) !== expected) {
     fail('write_rejected', '입력창이 바뀌었어요. 담긴 문장을 직접 확인해 주세요.');
    }
    return {text, changed: true};

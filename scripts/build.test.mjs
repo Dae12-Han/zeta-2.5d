@@ -83,7 +83,10 @@ test('custom output preserves the old directory and includes only official sourc
  assert.deepEqual((await readdir(output)).sort(),['LICENSES','README.md','THIRD_PARTY_NOTICES.md','manifest.json','scripts','src','vendor']);
  assert.deepEqual((await readdir(path.join(output,'src'))).sort(),['character','zeta']);
  assert.deepEqual((await readdir(path.join(output,'src/character'))).sort(),['detect.html','detect.mjs','face-auto.mjs','face-geometry.mjs','official-zones.mjs']);
- assert.deepEqual((await readdir(path.join(output,'src/zeta'))).sort(),['official-hover.js','official-input.js','official-player.js']);
+ assert.deepEqual((await readdir(path.join(output,'src/zeta'))).sort(),[
+  'official-cheek-pointer.js','official-cheek-view.js','official-cheek.js',
+  'official-hover.js','official-input.js','official-player.js'
+ ]);
 });
 
 test('custom output refuses an unrelated non-empty directory',async t=>{

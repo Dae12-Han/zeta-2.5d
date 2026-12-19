@@ -4,6 +4,11 @@
  const assetOrigin='https://assets-labs.zeta-ai.io';
  const roomPath=/^\/[^/]+\/vn\/rooms\/[^/]+\/?$/;
  const setting = 'officialTouchEnabled';
+ const editorPrompt = '제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.';
+ const cheekActions = {
+  M9: '*볼을 손가락으로 콕 찌른다.*',
+  M10: '*볼을 살짝 잡아당긴다.*'
+ };
 
  const roomKey=()=>location.origin===playerOrigin&&roomPath.test(location.pathname)?
   playerOrigin+location.pathname.replace(/\/$/,''):null;
@@ -259,6 +264,23 @@
   layoutFrame=0;
   host.remove();
  }
+ function mountCheeks({targets,controller,composer}){
+  const cheeks=globalThis.ZetaOfficialCheek.createCheekSession({
+   ...globalThis.ZetaOfficialCheekView.createCheekView(),
+   begin(target,invalidate){
+    const handle=begin(target,invalidate);
+    if(!handle){
+     // Leave unrelated editors and ambiguous reply boxes to the page.
+     return composer.isComposing() && composer.editor()===document.activeElement?{deferred:true}:null;
+    }
+    return {...handle,commit:id=>handle.commit(cheekActions[id])};
+   }
+  });
+  globalThis.ZetaOfficialCheekPointer.mount({
+   pick:targets.pick,session:cheeks,signal:controller.signal,
+   isEditorScroll:target=>target===binding.node
+  });
+ }
  function sync(){
   const next=roomKey();
   if(next!==room){
@@ -289,6 +311,8 @@
       .map(sprite=>({...sprite,dialogue}));
     }
    });
+   // Register after hover so its passive listener sees captured presses too.
+   if(session.targets)mountCheeks(session);
   }
   button.textContent=enabled?'터치 켜짐':'터치 꺼짐';
   button.title='캐릭터 터치 '+(enabled?'끄기':'켜기');
@@ -302,28 +326,35 @@
   if(!owner)return null;
   const selected=target && owner.targets?.actorFor(target.token);
   if(target && !selected)return null;
+  const editor=owner.composer.editor();
+  const start=scene(editor,selected);
+  if(!start || start.key!==room)return null;
+  // Even a deferred press owns its notice while the previous write settles.
+  owner.gesture?.cancel();
+  owner.gesture=null;
   if(target && owner.composer.isComposing()){
    inform('글자 입력을 마친 뒤 다시 담아 주세요.');
    return null;
   }
-  const editor=owner.composer.editor();
-  const start=scene(editor,selected);
-  if(!start || start.key!==room)return null;
-  owner.gesture?.cancel();
   if(!editor){
-   inform('제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.');
+   inform(editorPrompt);
    return null;
   }
   inform('');
   const gesture=watchGesture(start,onInvalid);
   owner.gesture=gesture;
   let finished=false;
-  const current=()=>session===owner && gesture.valid() && matches(start,editor,selected) &&
-   owner.composer.editor()===editor;
+  const currentScene=()=>session===owner && gesture.valid() && matches(start,editor,selected);
   return {
    image:start.sprite.image,
    signal:owner.controller.signal,
-   valid:current,
+   valid(){
+    if(!currentScene())return false;
+    const now=owner.composer.editor();
+    if(now===editor)return true;
+    if(owner.gesture===gesture)inform(now?'답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.':editorPrompt);
+    return false;
+   },
    cancel:gesture.cancel,
    // The view can outlive a duplicate or an 80ms composer check.
    watchView(generation,notify){
@@ -340,7 +371,7 @@
     if(finished)return false;
     finished=true;
     try{
-     const result=await owner.composer.stage(action,current);
+     const result=await owner.composer.stage(action,currentScene,editor);
      return result.changed;
     }catch(error){
      if(session===owner && owner.gesture===gesture)inform(error.code && typeof error.code==='string'?error.message:'입력창을 확인해 주세요.');
