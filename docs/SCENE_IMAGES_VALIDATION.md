@@ -4,10 +4,10 @@
 
 ## 적용 내용
 
-- [장면 설정](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/panel.html)에 기존 제타 제작 전신 이미지 체험과 사용자 파일 등록을 표시한다.
+- [장면 설정](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/panel.html)에 기존 제타 제작 전신 이미지 체험과 사용자 파일 등록을 표시한다.
 - 기본 이미지 한 장으로 터치하고, 같은 캐릭터의 눈 감은 미소를 추가하면 기존 표정 정렬·연출을 재사용한다.
-- [세션](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/appearance-session.mjs)은 표시 성공 후 캐릭터별 외형을 저장한다. 장면 재열기·캐릭터 전환·늦은 비동기 응답을 구분한다.
-- [저장소](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/appearance-store.mjs)는 현재 브라우저의 IndexedDB에 이미지 Blob을 보관한다. 프로필 복귀로 선택한 캐릭터의 등록을 삭제한다. 채팅·초안·방 ID는 저장하지 않는다.
+- [세션](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/appearance-session.mjs)은 표시 성공 후 캐릭터별 외형을 저장한다. 장면 재열기·캐릭터 전환·늦은 비동기 응답을 구분한다.
+- [저장소](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/appearance-store.mjs)는 현재 브라우저의 IndexedDB에 이미지 Blob을 보관한다. 프로필 복귀로 선택한 캐릭터의 등록을 삭제한다. 채팅·초안·방 ID는 저장하지 않는다.
 
 ## 자동 검사
 
@@ -55,7 +55,7 @@
 
 ### 변경과 자동 검사
 
-기준 `e8245a1`에 대한 0.1.1 수정 작업본을 검사했다. 기존에는 Manifest 공개 키가 없어 다른 설치 폴더에서 새 ID·별도 저장소를 사용했다. 단순 재로드가 IndexedDB 데이터를 삭제한다고 확인한 것은 아니다. 이제 공개 키를 고정해 일반 빌드의 ID를 `pkifhdilgnbhmbbinobfhkhibcaojkel`로 유지한다. DB 이름·캐릭터 URL+이름 키·기존 Blob 저장 형식·권한은 그대로다. 기존 ID에서 새 ID로 처음 이동할 때는 [최초 이관 절차](https://github.com/Dae12-Han/zeta-miyeonsi/blob/6c94b25b79902173fd8dc35eb760105d2f65543f/docs/INSTALLATION.md#010에서-처음-업데이트할-때)를 사용한다.
+기준 `e8245a1`에 대한 0.1.1 수정 작업본을 검사했다. 기존에는 Manifest 공개 키가 없어 다른 설치 폴더에서 새 ID·별도 저장소를 사용했다. 단순 재로드가 IndexedDB 데이터를 삭제한다고 확인한 것은 아니다. 이제 공개 키를 고정해 일반 빌드의 ID를 `pkifhdilgnbhmbbinobfhkhibcaojkel`로 유지한다. DB 이름·캐릭터 URL+이름 키·기존 Blob 저장 형식·권한은 그대로다. 기존 ID에서 새 ID로 처음 이동할 때는 [최초 이관 절차](https://github.com/Dae12-Han/zeta-2.5d/blob/6c94b25b79902173fd8dc35eb760105d2f65543f/docs/INSTALLATION.md#010에서-처음-업데이트할-때)를 사용한다.
 
 전체 테스트 **183개 통과**, 실패·skip 0. 공개 키의 실제 RSA 형식·ID·버전 일치, 서로 다른 경로의 일반 빌드와 명시적 legacy 빌드, 캐릭터별 백업 왕복과 실제 전신 파일의 바이트·MIME 보존을 확인했다. 잘못된 JSON·버전·중복 키·손상 헤더·MIME 위장·크기 초과는 저장 전에 거부하며, 뒤 항목이 잘못된 백업에서 쓰기 호출이 0회임을 검사했다.
 

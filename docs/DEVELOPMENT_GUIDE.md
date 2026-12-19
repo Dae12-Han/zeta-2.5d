@@ -1,4 +1,4 @@
-# 공식 비주얼노벨 확장 개발 안내
+# 2.5D for Zeta · 개발 안내
 
 [설치](INSTALLATION.md) · [사용법](USER_GUIDE.md) · [SRS](SRS.md) · [컨벤션](CONVENTIONS.md) · [이전 버전 복구](LEGACY_INSTALLATION.md)
 
@@ -41,4 +41,4 @@ npm run test:browser
 - [Chromium 검사](../tests/browser/official-input.spec.mjs)는 모의 제타 화면에서 번들 모델과 샘플 일러스트를 사용합니다. 입력 관련 검사는 테스트용 호출부로 초안 변경과 취소를 확인합니다. 실제 서버 답변이나 개인 프로필 복원은 검사하지 않습니다.
 - 실제 플레이 화면에서는 터치를 켜고 Shift를 누른 채 터치 버튼을 클릭하면 인식 영역이 표시됩니다. 녹색은 현재 손이 닿은 부위입니다. 같은 조작으로 숨길 수 있습니다. 인물 이동, 메뉴 겹침, 터치 끄기에도 손이 남지 않는지 확인하세요.
 
-[정리 기준과 검증 계획](plans/official-player-only.md) · [과거 검증 기록](README.md) · [이전 개발 안내](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/docs/DEVELOPMENT_GUIDE.md)
+[정리 기준과 검증 계획](plans/official-player-only.md) · [과거 검증 기록](README.md) · [이전 개발 안내](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/docs/DEVELOPMENT_GUIDE.md)

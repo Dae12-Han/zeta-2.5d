@@ -50,7 +50,7 @@
 | 명시적 전송 | 전송 전 횟수 0, 이후 1. 고정 예시 답변으로 장면 이동 |
 | 380×650 화면 | 처음에는 조작창이 얼굴을 가려 CSS 수정. 최종본은 읽기창 공간을 조작창으로 바꿔 얼굴을 볼 수 있음 |
 
-재현하려면 [거리 기능을 포함한 0.4.1 소스](https://github.com/Dae12-Han/zeta-miyeonsi/tree/f42c8006f1d612476fef22b6f0d605aaa7479a58)에서 `npm run demo`를 실행한 뒤 `demos/novel-demo.html?sample=prepared&interaction=distance`를 엽니다.
+재현하려면 [거리 기능을 포함한 0.4.1 소스](https://github.com/Dae12-Han/zeta-2.5d/tree/f42c8006f1d612476fef22b6f0d605aaa7479a58)에서 `npm run demo`를 실행한 뒤 `demos/novel-demo.html?sample=prepared&interaction=distance`를 엽니다.
 
 ## 실제 Chrome·제타 확인
 

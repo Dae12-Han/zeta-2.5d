@@ -20,4 +20,4 @@ MediaPipe Tasks Vision 0.10.21을 브라우저 안에서 실행합니다. SDK는
 제3자 제타 프로필 사진, 로컬 원본 검증 샘플과 비공개 대화 원문은 이 저장소에 포함하지 않습니다.
 모든 코드·이미지에 일괄 적용되는 새로운 배포 라이선스를 이 문서에서 부여하지 않습니다.
 
-터치 구조에 참고한 공개 자료는 [구현 참고](https://github.com/Dae12-Han/zeta-miyeonsi/blob/master/docs/INTERACTION_REFERENCES.md)에 정리합니다.
+터치 구조에 참고한 공개 자료는 [구현 참고](https://github.com/Dae12-Han/zeta-2.5d/blob/master/docs/INTERACTION_REFERENCES.md)에 정리합니다.

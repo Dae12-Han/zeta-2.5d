@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>너와, 다음 장면 · 공식 비주얼노벨 사용법</title>
+<meta name="description" content="최애와의 거리, 0.5차원. 제타 공식 비주얼노벨에서 캐릭터의 머리와 양쪽 볼에 마우스를 올려 보세요.">
+<title>2.5D for Zeta · 공식 비주얼노벨 사용법</title>
 <style>
 :root{color-scheme:dark;font:16px/1.75 system-ui,sans-serif;color:#fff5e9;background:#1d1923}
 body{max-width:680px;margin:auto;padding:clamp(28px,7vw,84px) 24px;word-break:keep-all}
@@ -11,6 +12,8 @@ header,footer,section{border-bottom:1px solid #59495d;padding:24px 0}
 header{padding-top:0}
 small,a{color:#efd1a5}
 h1{font-size:clamp(2rem,6vw,3rem);letter-spacing:-.05em;line-height:1.3;margin:14px 0}
+h1 span{color:#efd1a5}
+.tagline{color:inherit;font-weight:700;font-size:clamp(1.25rem,5vw,1.65rem);letter-spacing:-.035em}
 h2{font-size:1.2rem;margin:0}
 p,ol{color:#ded3df;margin:10px 0}
 ol{padding-left:1.4em}
@@ -26,8 +29,9 @@ footer{display:flex;gap:18px;flex-wrap:wrap;border:0}
 </head>
 <body>
 <header>
-<small>너와, 다음 장면 &nbsp; / &nbsp; Chrome 확장 사용법</small>
-<h1>플레이 화면에서<br>터치를 켜고 꺼 보세요.</h1>
+<small>Chrome 확장 사용법</small>
+<h1>2<span>.5</span>D for Zeta</h1>
+<p class="tagline">최애와의 거리, 0.5차원.</p>
 <p>제타 공식 비주얼노벨에서 작품을 고르고 플레이를 시작하면 화면 위에 버튼이 나타나요. 별도 연결 과정은 없어요.</p>
 <aside><button type="button" aria-label="캐릭터 터치 예시" aria-pressed="true">터치 켜짐</button><small>예시 버튼</small>
 <p>눌러서 두 상태를 비교해 보세요. 여기서 바꾼 설정은 제타에 적용되지 않아요.</p></aside>
@@ -53,7 +57,7 @@ footer{display:flex;gap:18px;flex-wrap:wrap;border:0}
 </section>
 </main>
 <footer><a href="USER_GUIDE.md">글로 읽는 사용법</a>
-<a href="https://github.com/Dae12-Han/zeta-miyeonsi">프로젝트 보기</a></footer>
+<a href="https://github.com/Dae12-Han/zeta-2.5d">프로젝트 보기</a></footer>
 <script>
 const sample=document.querySelector('button');
 sample.addEventListener('click',()=>{
