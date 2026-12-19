@@ -41,6 +41,7 @@
 1. [검증과 기록](docs/CONVENTIONS.md#검증과-기록)에 따라 검사를 고르고
    [개발자 안내](docs/DEVELOPMENT_GUIDE.md#빌드와-테스트)의 순서대로 실행한다.
    브라우저 검사 전에는 현재 소스로 확장을 다시 빌드한다.
+   `npm run verify`와 `npm run verify:full`의 결과를 구분해 보고한다.
 2. CI가 실제로 검사하는 범위는 [워크플로](.github/workflows/ci.yml)와 호출된 스크립트에서 확인한다.
    커밋이나 PR 작업 시 [커밋·PR 단위](docs/CONVENTIONS.md#커밋pr-단위)와 사용자가 허용한 범위를 따른다.
 3. 변경 결과, 실행한 검사와 근거, 실패하거나 확인하지 못한 범위를 보고한다.
