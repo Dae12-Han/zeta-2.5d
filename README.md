@@ -25,15 +25,63 @@ npm run check:build
 
 공식 플레이 프레임에 등록된 [입력 모듈](src/zeta/official-input.js)과 [플레이어 모듈](src/zeta/official-player.js)이 방 전환과 설정을 처리합니다. Chrome 로컬 저장소에 켜짐 여부만 저장합니다. [호버 모듈](src/zeta/official-hover.js)은 인식된 부위에 손을 표시합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
 
-## AI 개발 스킬
+## AI 기반 개발 및 검증
 
-AI와 함께 **구현 전 계획 → 변경 범위 확인 → PR 리뷰**를 수행하는 세 스킬을 사용해요. 지침과 참고 자료를 저장소에 함께 담았어요.
+AI와 협업하면서 설계 누락, 요청 범위를 벗어난 코드 수정, 불충분한 검증으로 인한 문제를 줄이기 위해 프로젝트에 맞는 세 가지 AI 스킬을 직접 제작하고 CI를 구축했습니다.
 
-| 스킬 | 맡기는 일 |
+**구현 전 계획 → 구현 → 변경 범위 확인 → CI 자동 검증 → PR 리뷰**
+
+### 1. [pjt-dev-spec](.agents/skills/pjt-dev-spec/SKILL.md) — 구현 전 설계
+
+AI가 요구사항을 전달받고 바로 구현에 착수하면 기존 코드의 구조와 의존성을 놓치거나 이미 있는 기능을 중복 구현할 수 있습니다. 이를 방지하기 위해 구현 전에 현재 코드를 조사하고 설계 결정의 근거를 문서화하는 스킬을 제작했습니다.
+
+- 기존 코드와 요구사항의 차이 분석
+- 구현 방식 비교 및 아키텍처 설계
+- 기존 코드의 재사용 가능성과 의존성 검토
+- 구현 순서와 완료 조건, 검증 기준 정의
+
+### 2. [scope-guard](.agents/skills/scope-guard/SKILL.md) — 변경 범위 관리
+
+AI가 코드를 수정하면서 요청하지 않은 리팩토링을 진행하거나 기존의 별개 문제까지 함께 수정하면 작업 범위가 커집니다. 각 변경이 요청을 충족하는 데 필요한지 판단하기 위해 사용자 요청과 실제 코드 변경 사항을 대조하는 스킬을 제작했습니다.
+
+- 요청 사항과 실제 Git diff 대조
+- 필수 연동 수정과 범위 밖 변경 구분
+- 기존 사용자 작업 및 기능 보존 확인
+- 변경 사항과 검수 항목의 누락 점검
+
+### 3. [GitHub Actions CI](.github/workflows/ci.yml) — 자동화된 검증
+
+코드를 수정하면 기존 기능이 동작하지 않는 회귀 문제가 생길 수 있습니다. 수동 검증에서 빠뜨리기 쉬운 항목을 매 PR마다 같은 환경과 기준으로 검사하고 회귀를 조기에 발견하기 위해 CI를 구축했습니다.
+
+- 확장 프로그램 버전과 문서 링크 검사
+- 단위 테스트 및 실행 자산 무결성 검사
+- 확장 프로그램 빌드 및 파일 경로 검사
+- 공개 가이드 빌드 검사
+- Playwright를 활용한 Chromium 브라우저 동작 검증
+
+CI가 문서만 변경된 것으로 판정한 PR에서는 브라우저 검사를 건너뜁니다. 브라우저 검사는 모의 제타 화면에서 빌드된 확장 프로그램을 실행하며, 실제 제타 서비스에서의 동작은 별도로 검증합니다.
+
+### 4. [pr-review](.agents/skills/pr-review/SKILL.md) — PR 리뷰 및 머지 판단
+
+AI가 구현을 완료했다고 보고하거나 자동 테스트를 통과하더라도 실제 사용자 환경에서는 문제가 발생할 수 있습니다. PR 설명만으로는 코드의 영향과 검증 범위를 파악하기 어려워 실제 변경 코드와 실행 경로, 검증 근거를 함께 검토하는 스킬을 제작했습니다.
+
+- 실제 변경 코드와 호출 경로 추적
+- 잠재적 결함 및 기존 기능의 회귀 가능성 검토
+- 자동 테스트와 실제 서비스 검증 결과 구분
+- 최신 GitHub 상태와 CI 결과를 바탕으로 머지 가능 여부 판단
+
+### 실제 개발 과정에서 발견한 문제
+
+AI가 작성한 코드를 실제 사용 환경에서 다시 검증하면서 발견한 문제와 당시 테스트에서 놓친 조건을 정리했습니다.
+
+| 사례 | 기존 검증에서 놓친 부분 |
 | --- | --- |
-| [pjt-dev-spec](.agents/skills/pjt-dev-spec/SKILL.md) | 현재 코드와 요구사항을 조사하고 구현·검증 계획을 써요. |
-| [scope-guard](.agents/skills/scope-guard/SKILL.md) | 요청과 실제 diff를 대조해 범위와 검수 누락을 확인해요. |
-| [pr-review](.agents/skills/pr-review/SKILL.md) | 변경 코드·테스트·GitHub 상태를 확인해 결함과 머지 가능성을 정리해요. |
+| 새 답변이 도착해도 이전 답변이 표시되는 문제 | 실제 제타와 테스트 환경의 DOM 구조 차이 |
+| 볼을 크게 당기면 윤곽이 뾰족해지는 문제 | 작은 얼굴에서 최대로 드래그했을 때의 변형 |
+| 볼 드래그가 간헐적으로 무시되는 문제 | 실제 브라우저에서 포인터 캡처가 해제되는 순서 |
+| 특정 미소 지문에 반응하지 않는 문제 | 테스트 예시와 실제 AI 답변의 표현 차이 |
+
+[AI 코드 재검증 기록](docs/AI_CODE_VALIDATION.md) · [사용자 피드백과 PR 리뷰를 통해 개선한 사례](docs/FEEDBACK_FIXES.md) · [기능별 검증 현황](docs/DEVELOPMENT_GUIDE.md#검증-현황)
 
 <details>
 <summary>Codex에서 쓰는 예시와 개발 자료</summary>
@@ -44,10 +92,8 @@ $scope-guard 이번 변경에 요청 범위를 벗어난 부분이나 검수 누
 $pr-review 이번 PR의 변경과 검증 근거를 리뷰해 줘.
 ```
 
-범위 검사 스크립트는 Python 3.10 이상과 프로젝트의 Git 저장소에서 실행해요.
+범위 검사 스크립트는 Python 3.10 이상과 프로젝트의 Git 저장소에서 실행합니다.
 
 [PR 본문 양식](.github/PULL_REQUEST_TEMPLATE.md) · [계층·의존성 규칙](.agents/skills/pjt-dev-spec/references/clean-architecture.md) · [코드 조사 지도](.agents/skills/pjt-dev-spec/references/project-context.md) · [스펙 템플릿](.agents/skills/pjt-dev-spec/assets/spec-template.md)
 
 </details>
-
-[사용자 피드백으로 다시 검증한 기록](docs/AI_CODE_VALIDATION.md) · [기능별 검증 현황](docs/DEVELOPMENT_GUIDE.md#검증-현황)
