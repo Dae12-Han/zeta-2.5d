@@ -15,14 +15,49 @@
     return null;
   }
 
+  function expectedClick({id, element}, event) {
+    return {
+      id, x: Math.floor(event.clientX), y: Math.floor(event.clientY),
+      target: element.hasPointerCapture(id) ? element : clickTarget(element, event.target)
+    };
+  }
+
+  function matchClick(expected, event) {
+    if (!event.isTrusted || event.pointerType !== 'mouse' || event.button !== 0) return false;
+    if (expected.id === event.pointerId && expected.target === event.target &&
+        expected.x === Math.floor(event.clientX) && expected.y === Math.floor(event.clientY)) consume(event);
+    return true; // The first primary click expires the expectation even on mismatch.
+  }
+
+  // Cancelling a native image drag makes Chromium emit an extra click. The
+  // original press can outlive the whole mount (e.g. the toggle was turned off).
+  // Keep only its origin, never the gesture, player or rendering callbacks.
+  function guardDragClick(win, {id, element}) {
+    const lifetime = new AbortController();
+    const options = {capture: true, signal: lifetime.signal};
+    const stop = () => lifetime.abort();
+    let expected = null;
+    function trackRelease(event) {
+      if (!mouse(event) || event.pointerId !== id || (event.buttons & 1)) return;
+      if (event.button !== 0) return stop();
+      expected = expectedClick({id, element}, event);
+    }
+    // Observe release before the mounted handler can consume a handled stroke.
+    win.addEventListener('pointermove', trackRelease, options);
+    win.addEventListener('pointerup', trackRelease, options);
+    win.addEventListener('click', event => {
+      if (expected && matchClick(expected, event)) stop();
+    }, options);
+    win.addEventListener('pointerdown', event => { if (mouse(event)) stop(); }, options);
+    win.addEventListener('pointercancel', event => { if (event.pointerId === id) stop(); }, options);
+    win.addEventListener('pagehide', stop, options);
+  }
+
   function mount({doc = document, signal, pick, session, isEditorScroll, imageFor}) {
     const win = doc.defaultView;
     const options = {capture: true, signal};
     let pointer = null;
     let click = null;
-    // Only a drag we prevented can leave an extra native click after the
-    // session ends. Keep its origin independently of capture and rendering.
-    let blockedDrag = null;
 
     function release() {
       const held = pointer;
@@ -31,21 +66,15 @@
       if (held && !held.hair && held.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id);
     }
 
-    function cancelGesture() {
+    function cancel() {
       click = null;
       release();
       session.cancel();
     }
 
-    function cancel() {
-      blockedDrag = null;
-      cancelGesture();
-    }
-
     function down(event) {
       if (!mouse(event)) return;
       click = null;
-      blockedDrag = null;
       if (pointer || event.button !== 0 || event.buttons !== 1) return;
       const point = sample(event);
       const target = pick(point.x, point.y);
@@ -74,7 +103,7 @@
     }
 
     function track(event) {
-      const held = pointer ?? blockedDrag;
+      const held = pointer;
       if (!held || !mouse(event) || held.id !== event.pointerId) return;
       // Capture can keep delivering moves outside this frame without pointerout.
       const point = sample(event);
@@ -84,12 +113,12 @@
       if (outside(point) || history.some(outside)) return cancel();
 
       // Extra buttons cancel the action. Track only the pending primary click.
-      if (pointer && !held.chord && (event.buttons & ~1)) {
+      if (!held.chord && (event.buttons & ~1)) {
         held.chord = true;
         session.cancel();
       }
       if (event.buttons & 1) {
-        if (!pointer || held.chord) return;
+        if (held.chord) return;
         // Measure every intermediate position, but present only the latest one.
         session.move(point, history);
         if (!held.hair) consume(event);
@@ -99,13 +128,7 @@
       // The primary button may go up during pointermove, before the last button.
       if (event.button !== 0) return cancel();
       const {x, y} = point;
-      click = {
-        id: held.id, x: Math.floor(x), y: Math.floor(y),
-        target: held.element.hasPointerCapture(held.id) ? held.element : clickTarget(held.element, event.target)
-      };
-      const preventedDrag = blockedDrag !== null;
-      blockedDrag = null;
-      if (!pointer) return; // Already cancelled. Only match the ensuing click.
+      click = held.blockedDrag ? null : expectedClick(held, event);
       release();
       if (held.chord) return;
       if (event.type === 'pointerup') {
@@ -113,9 +136,7 @@
         const result = session.up(point, pick(x, y));
         if (held.hair) {
           if (result === 'handled') consume(event);
-          // A native image drag normally prevents a click even on outside release.
-          // Only discard the marker when the page would have received a click.
-          else if (!preventedDrag) click = null;
+          else click = null;
         }
       } else {
         session.cancel();
@@ -129,36 +150,34 @@
       if (!atEnd && !event.cancelBubble) return;
       if (!event.isTrusted || !pointer?.hair || pointer.image !== event.target || event.defaultPrevented) return;
       event.preventDefault();
-      if (event.defaultPrevented) blockedDrag = {id: pointer.id, element: pointer.element};
+      if (event.defaultPrevented && !pointer.blockedDrag) {
+        pointer.blockedDrag = true;
+        guardDragClick(win, pointer);
+      }
     }
 
     doc.addEventListener('pointerdown', down, options);
     doc.addEventListener('pointermove', track, options);
     doc.addEventListener('pointerup', track, options);
     doc.addEventListener('click', event => {
-      if (!click || !event.isTrusted || event.pointerType !== 'mouse' || event.button !== 0) return;
-      const expected = click;
-      click = null;
-      if (expected.id === event.pointerId && expected.target === event.target &&
-          expected.x === Math.floor(event.clientX) && expected.y === Math.floor(event.clientY)) consume(event);
+      if (click && matchClick(click, event)) click = null;
     }, options);
     for (const type of ['lostpointercapture', 'pointercancel']) {
       doc.addEventListener(type, event => {
-        if ((pointer ?? blockedDrag)?.id === event.pointerId) cancel();
+        if (pointer?.id === event.pointerId) cancel();
       }, options);
     }
     doc.addEventListener('keydown', event => {
-      if (event.key === 'Escape') cancelGesture();
+      if (event.key === 'Escape') cancel();
     }, options);
     doc.addEventListener('pointerout', event => {
-      if ((pointer ?? blockedDrag)?.id === event.pointerId && !event.relatedTarget) cancel();
+      if (pointer?.id === event.pointerId && !event.relatedTarget) cancel();
     }, options);
     doc.addEventListener('visibilitychange', cancel, options);
-    win.addEventListener('blur', cancel, {signal});
-    win.addEventListener('resize', cancelGesture, {signal});
+    for (const type of ['blur', 'resize']) win.addEventListener(type, cancel, {signal});
     // Following the caret in the reply box doesn't move the portrait.
     win.addEventListener('scroll', event => {
-      if (!isEditorScroll?.(event.target)) cancelGesture();
+      if (!isEditorScroll?.(event.target)) cancel();
     }, options);
     signal.addEventListener('abort', cancel, {once: true});
   }

@@ -2106,6 +2106,63 @@ test('stage 3 T07/T40: interrupted hair drags preserve the native click baseline
   } finally { await context.close(); }
 });
 
+test('stage 3 T07: cancelled native drag cannot advance dialogue across exit, blur or remount', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const body = page.locator('body'), button = page.getByRole('button', toggle);
+    const canvas = page.locator('main canvas'), image = page.locator('main img');
+    await page.evaluate(() => {
+      document.body.append(document.createElement('iframe'));
+      window.addEventListener('blur', () => { document.body.dataset.blurred = 'yes'; });
+    });
+    async function toggleTouch(enabled) {
+      await expect(button).toBeEnabled();
+      await button.press('Space');
+      await expect(button).toHaveAttribute('aria-pressed', String(enabled));
+      if (enabled) await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    }
+    async function drag(reason) {
+      await body.evaluate(el => { el.dataset.progress = '0'; });
+      await page.mouse.move(hair.x, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 9, hair.y, {steps: 3});
+      if (reason !== 'baseline') await expect(canvas).toBeVisible();
+      if (reason === 'exit') await page.mouse.move(-20, hair.y);
+      if (reason === 'blur') {
+        await page.locator('body > iframe').evaluate(frame => {
+          delete document.body.dataset.blurred;
+          frame.contentWindow.focus();
+        });
+        await expect(body).toHaveAttribute('data-blurred', 'yes');
+      }
+      if (reason === 'disable' || reason === 'remount') await toggleTouch(false);
+      if (reason === 'remount') await toggleTouch(true);
+      await expect(canvas).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+      await page.mouse.move(left.x, left.y);
+      await page.mouse.up();
+      return body.getAttribute('data-progress');
+    }
+    let menus = 0;
+    await toggleTouch(false);
+    for (const draggable of [true, false]) {
+      await image.evaluate((el, value) => { el.draggable = value; }, draggable);
+      const baseline = await drag('baseline');
+      expect(baseline).toBe(draggable ? '0' : '1');
+      await toggleTouch(true);
+      for (const reason of ['exit', 'blur', 'remount', 'disable']) {
+        expect(await drag(reason), reason).toBe(baseline);
+        await page.getByRole('button', {name: '신고'}).click();
+        await expect(body).toHaveAttribute('data-menu', String(++menus));
+      }
+    }
+    await expect(body).not.toHaveAttribute('data-actions', /M2/);
+    await expect(page.locator('textarea')).toHaveValue('');
+  } finally { await context.close(); }
+});
+
 test('stage 3 T06/T11/T15/T40: frame exit and room changes invalidate a held stroke', async ({}, info) => {
   const context = await withHair(info);
   try {
