@@ -96,7 +96,8 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 | 공유 정보 | 소유 파일 |
 | --- | --- |
 | 행동과 초안 합성 | [official-input.js](../src/zeta/official-input.js) |
-| 터치 설정과 방 전환 | [official-player.js](../src/zeta/official-player.js) |
+| 터치 설정값과 읽기·저장 응답 순서 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
+| 방 전환, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
 | 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
 | 화면 좌표 변환과 호버 판정 | [official-hover.js](../src/zeta/official-hover.js) |
 | 이미지 서버·용량·해상도 제한 | [detect.mjs](../src/character/detect.mjs) |

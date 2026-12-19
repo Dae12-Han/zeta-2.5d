@@ -85,7 +85,7 @@ test('custom output preserves the old directory and includes only official sourc
  assert.deepEqual((await readdir(path.join(output,'src/character'))).sort(),['detect.html','detect.mjs','face-auto.mjs','face-geometry.mjs','official-zones.mjs']);
  assert.deepEqual((await readdir(path.join(output,'src/zeta'))).sort(),[
   'official-cheek-pointer.js','official-cheek-view.js','official-cheek.js',
-  'official-hover.js','official-input.js','official-player.js'
+  'official-hover.js','official-input.js','official-player.js','official-touch-settings.js'
  ]);
 });
 
