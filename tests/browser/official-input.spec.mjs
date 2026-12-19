@@ -850,6 +850,47 @@ test('FR-06: a deferred second press keeps its notice after the first confirmati
   } finally { await context.close(); }
 });
 
+test('FR-01/06: repeated presses cannot switch drafts when a rich editor loses its prompt', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const status = page.locator('[data-zeta-official-touch] output[role=status]');
+    await page.locator('textarea').evaluate(el => {
+      el.outerHTML = '<div contenteditable="true" aria-label="답장"><p data-placeholder="행동이나 대사를 입력하세요"><br></p></div>';
+      const rich = document.querySelector('[contenteditable]');
+      rich.oninput = () => rich.querySelector('[data-placeholder]')?.removeAttribute('data-placeholder');
+    });
+    const rich = page.locator('[contenteditable]');
+    await rich.focus();
+    await page.keyboard.insertText('원문');
+    await expect(rich.locator('[data-placeholder]')).toHaveCount(0);
+    await rich.evaluate(el => el.insertAdjacentHTML('afterend',
+      '<textarea placeholder="행동이나 대사를 입력하세요">다른 초안</textarea>'));
+    const other = page.locator('textarea');
+    for (let i = 0; i < 2; i++) {
+      await page.mouse.click(x, y);
+      expect.soft(await status.textContent()).toContain('입력창을 하나만');
+      expect.soft(await other.inputValue()).toBe('다른 초안');
+      await expect(rich).toHaveText('원문');
+    }
+    await other.evaluate(el => el.remove());
+    await rich.evaluate(el => { el.hidden = true; });
+    await page.mouse.click(x, y);
+    await rich.evaluate(el => { el.hidden = false; });
+    await expect(rich).toHaveText('원문');
+    await page.mouse.click(x, y);
+    await expect(rich.locator('p')).toHaveText(['원문', action], {timeout: 2000});
+    await expect(status).toBeEmpty();
+    // Reusing the same element for a different purpose must revoke its identity.
+    await rich.evaluate(el => { el.setAttribute('aria-label', '검색'); el.textContent = '검색어'; });
+    await page.mouse.click(x, y);
+    await expect(status).toContainText('입력창을 하나만');
+    await expect(rich).toHaveText('검색어');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('FR-06: changing the reply editor before or after release gives the right notice', async () => {
   const context = await open('');
   try {
