@@ -178,9 +178,10 @@
   observer.observe(document.body,{subtree:true,childList:true,characterData:true,
    attributeFilter:['alt','src','srcset','hidden','style','class','aria-hidden']});
   const options={signal,capture:true,passive:true};
-  for(const type of ['pointermove','pointerdown','pointerup']){
+  // Scrolling can place the pointer over a different part without a pointermove.
+  for(const type of ['pointerover','pointermove','pointerdown','pointerup','wheel']){
    document.addEventListener(type,event=>{
-    if(!event.isTrusted||event.pointerType!=='mouse')return;
+    if(!event.isTrusted||(type!=='wheel'&&event.pointerType!=='mouse'))return;
     point={x:event.clientX,y:event.clientY,down:Boolean(event.buttons&1)};
     schedulePaint();
    },options);
