@@ -4,6 +4,7 @@
  const assetOrigin='https://assets-labs.zeta-ai.io';
  const roomPath=/^\/[^/]+\/vn\/rooms\/[^/]+\/?$/;
  const setting = 'officialTouchEnabled';
+ const editorPrompt = '제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.';
  const cheekActions = {
   M9: '*볼을 손가락으로 콕 찌른다.*',
   M10: '*볼을 살짝 잡아당긴다.*'
@@ -336,19 +337,24 @@
    return null;
   }
   if(!editor){
-   inform('제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.');
+   inform(editorPrompt);
    return null;
   }
   inform('');
   const gesture=watchGesture(start,onInvalid);
   owner.gesture=gesture;
   let finished=false;
-  const current=()=>session===owner && gesture.valid() && matches(start,editor,selected) &&
-   owner.composer.editor()===editor;
+  const currentScene=()=>session===owner && gesture.valid() && matches(start,editor,selected);
   return {
    image:start.sprite.image,
    signal:owner.controller.signal,
-   valid:current,
+   valid(){
+    if(!currentScene())return false;
+    const now=owner.composer.editor();
+    if(now===editor)return true;
+    if(owner.gesture===gesture)inform(now?'답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.':editorPrompt);
+    return false;
+   },
    cancel:gesture.cancel,
    // The view can outlive a duplicate or an 80ms composer check.
    watchView(generation,notify){
@@ -365,7 +371,7 @@
     if(finished)return false;
     finished=true;
     try{
-     const result=await owner.composer.stage(action,current);
+     const result=await owner.composer.stage(action,currentScene,editor);
      return result.changed;
     }catch(error){
      if(session===owner && owner.gesture===gesture)inform(error.code && typeof error.code==='string'?error.message:'입력창을 확인해 주세요.');

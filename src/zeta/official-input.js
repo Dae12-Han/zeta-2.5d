@@ -92,10 +92,11 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
  return {
   editor,
   isComposing: () => Boolean(composing?.isConnected),
-  async stage(action, isCurrent) {
+  async stage(action, isCurrent, initialEditor) {
    checkBeforeWrite(isCurrent);
    const input = editor();
    if (!writable(input)) fail('no_composer', '제타에서 답장을 입력할 수 있을 때 다시 담아 주세요.');
+   if (initialEditor && input !== initialEditor) fail('draft_changed', '답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.');
    const before = read(input);
    const text = appendAction(before, action, input.maxLength >= 0 ? input.maxLength : 5000);
    if (text === before) return {text, changed: false};

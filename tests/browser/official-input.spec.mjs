@@ -850,6 +850,55 @@ test('FR-06: a deferred second press keeps its notice after the first confirmati
   } finally { await context.close(); }
 });
 
+test('FR-06: changing the reply editor before or after release gives the right notice', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const editor = page.locator('textarea').first();
+    const status = page.locator('[data-zeta-official-touch] output[role=status]');
+    const cdp = await context.newCDPSession(page);
+    for (const mode of ['replaced', 'hidden', 'ambiguous']) {
+      const change = () => editor.evaluate((el, mode) => {
+        if (mode === 'replaced') el.replaceWith(el.cloneNode(true));
+        if (mode === 'hidden') el.hidden = true;
+        if (mode === 'ambiguous') el.after(el.cloneNode(true));
+      }, mode);
+      const restore = async () => {
+        if (mode === 'hidden') await editor.evaluate(el => { el.hidden = false; });
+        if (mode === 'ambiguous') await page.locator('textarea').nth(1).evaluate(el => el.remove());
+      };
+      await editor.fill('원문');
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 4, y);
+      await expect(page.locator('main canvas')).toBeVisible();
+      await change();
+      await page.mouse.up();
+      expect.soft(await status.textContent(), mode).toContain(mode === 'replaced' ? '입력창이 바뀌' : '입력창을 하나만');
+      await restore();
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await expect(editor).toHaveValue('원문');
+
+      await page.mouse.move(x, y);
+      await editDuringConfirmation(page, cdp, change);
+      expect.soft(await status.textContent(), mode).toContain('담긴 문장을 직접 확인');
+      await restore();
+      await expect(editor).toHaveValue('원문\n' + action);
+    }
+    // A genuine scene change during the same confirmation still takes precedence.
+    await editor.fill('원문');
+    await page.mouse.move(x, y);
+    await editDuringConfirmation(page, cdp, () => page.locator('#line').evaluate(line => {
+      line.textContent = '새 장면';
+    }));
+    expect(await status.textContent()).toContain('장면이 바뀌');
+    await expect(editor).toHaveValue('원문\n' + action);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('T08/T22/T30/T31: packaged cheek input never queues a blocked or disabled action', async () => {
   const context = await open('');
   try {
@@ -887,6 +936,7 @@ test('T08/T22/T30/T31: packaged cheek input never queues a blocked or disabled a
     await expect(page.locator('main canvas,[data-hand]')).toHaveCount(0);
     await expect(editor).toHaveValue('원문\n' + action);
     await editor.fill('');
+    await expect(button).toBeEnabled();
     await button.press('Space');
     await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
     await expect(editor).toHaveValue('');
@@ -1064,6 +1114,7 @@ test('T42: small cheeks use a proportional threshold and disabling cancels a dra
       await page.mouse.up();
     }
     await expect(editor).toHaveValue(action + '\n' + pullAction);
+    await expect(button).toBeEnabled();
     await button.press('Space');
     await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
     await page.mouse.click(x, y);
@@ -1604,6 +1655,7 @@ test('T28/T40/T42: small cheeks, cancellation, page styles and re-grabbing', asy
     await expect(canvas).toHaveCount(0);
     await page.mouse.up();
     expect(await image.evaluate(img => img.style.maskImage)).toBe('');
+    await expect(button).toBeEnabled();
     await button.press('Space');
     await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
     await page.mouse.click(x, y);
