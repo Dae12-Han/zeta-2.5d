@@ -34,8 +34,8 @@ test('all loader modes preserve complete-line deduplication, whitespace, CRLF an
       assert.throws(()=>merge(draft,action),{code:'invalid_action'});
   }
 });
-test('production manifest and both demo entry points load policy before classic composer',()=>{
-  const manifest=JSON.parse(read('../../extension/manifest.json'));
+test('legacy manifest and both demo entry points load policy before classic composer',()=>{
+  const manifest=JSON.parse(read('../../extension/legacy-manifest.json'));
   const rooms=manifest.content_scripts.filter(entry=>entry.js.includes('src/app/content.js'));
   assert.equal(rooms.length,1);
   for(const entry of rooms) {

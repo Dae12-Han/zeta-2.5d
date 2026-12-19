@@ -407,3 +407,22 @@ test('UX-02/FR-14: toggle remains operable between side controls and restores it
   await expect(button).toHaveText('터치 꺼짐');
  }finally{await context.close();}
 });
+
+test('official build leaves ordinary rooms untouched and activates inside the player',async()=>{
+ const context=await open('');
+ try{
+  const page=context.pages()[0];
+  const chat='https://zeta-ai.io/ko/rooms/regular';
+  await page.route(chat,route=>route.fulfill({contentType:'text/html',body:'<meta charset=utf-8><textarea>원문</textarea>'}));
+  await page.goto(chat);
+  await expect(page.locator('textarea')).toHaveValue('원문');
+  await expect(page.locator('[data-zeta-scene], [data-zeta-official-touch]')).toHaveCount(0);
+  await expect(page.getByText('✧ 터치 장면')).toHaveCount(0);
+  await page.goto('https://zeta-ai.io/ko/zeta-labs');
+  const player=page.frameLocator('iframe');
+  await expect(player.getByRole('button',toggle)).toHaveAttribute('aria-pressed','true');
+  await expect(player.getByText('현재 대화방 연결하기')).toHaveCount(0);
+  await expect(player.locator('[data-zeta-scene]')).toHaveCount(0);
+  expect(context.serviceWorkers()).toHaveLength(0);
+ }finally{await context.close();}
+});

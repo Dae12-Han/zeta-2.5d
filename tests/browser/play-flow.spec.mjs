@@ -1,9 +1,12 @@
 import {test as base, expect, chromium} from '@playwright/test';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 
 const root = process.cwd();
-const extension = path.join(root, 'dist/extension');
+// The previous reader is only packaged for isolated migration regression tests.
+const extension = path.join(root, 'dist/legacy');
+base.beforeAll(()=>execFileSync(process.execPath,['scripts/build-legacy.mjs',extension],{cwd:root}));
 const roomURL = 'https://zeta-ai.io/ko/rooms/ci-play-flow';
 
 const test = base.extend({
