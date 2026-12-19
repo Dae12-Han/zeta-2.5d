@@ -101,8 +101,7 @@
       const {point, delta, peakPoint, phase} = frame;
       const brush = {...zone, x: zone.x + offset.x, y: zone.y + offset.y};
       // Release is the last opportunity to show a pending, nearly completed return.
-      if (firstReturn(effect) || (phase === 'release' && effect.carry &&
-          !visibleStroke(effect, hairField(brush, point, delta)))) {
+      if (firstReturn(effect) || (phase === 'release' && !visibleStroke(effect, hairField(brush, point, delta)))) {
         return hairField(brush, peakPoint,
           {x: peakPoint.x - point.x + delta.x, y: peakPoint.y - point.y + delta.y}, false, residual);
       }
@@ -125,9 +124,9 @@
       const elapsed = time - from, duration = effect.start + hairTiming.blend - from;
       const returned = firstReturn(effect);
       const target = frame && !returned ? pose(effect, offset) : null;
-      // The old field can finish fading before the new stroke becomes visible.
-      const deferStroke = carry != null && target != null && !effect.dragPainted &&
-        !visibleStroke(effect, target, Math.min(1, elapsed / duration));
+      // Without a previous field the stroke contributes fully, even at t=0.
+      const progress = carry ? Math.min(1, elapsed / duration) : 1;
+      const deferStroke = target != null && !effect.dragPainted && !visibleStroke(effect, target, progress);
       const to = target && !deferStroke ? target : hairField(zone, zone, {x: 0, y: 0});
       const field = blendHair(carry, to, elapsed, duration);
       return {field: returned ? pose(effect, offset, field) : field, deferStroke};

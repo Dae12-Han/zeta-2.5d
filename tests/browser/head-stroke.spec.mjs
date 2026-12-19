@@ -338,6 +338,48 @@ for (const scale of [1, 2]) {
       expect(log).toMatchObject({actions: ['M2', 'M2'], closed: 2});
     });
 
+    test('a near return is visible on the first stroke and after full recovery', async ({page}) => {
+      await stage(page, 'small');
+      const {strokes, log} = await page.evaluate(() => {
+        const {session, p, target, tick, compare, log} = window.fixture;
+        const near = p(-8 + 1 / 64);
+        const strokes = ['separate', 'coalesced', 'early release'].map((mode, i) => {
+          const start = i * 400;
+          tick(start);
+          session.down(p(-8), target);
+          if (mode === 'coalesced') session.move(near, [p()]);
+          else {
+            session.move(p());
+            session.move(near);
+          }
+          if (mode === 'early release') session.up(near, target);
+          else {
+            tick(start + 16);
+            tick(start + 96);
+            session.move(p(-8));
+          }
+          tick(start + (mode === 'early release' ? 16 : 112));
+          const pulse = compare();
+          if (mode !== 'early release') {
+            tick(start + 128);
+            session.up(p(-8), target);
+          }
+          tick(start + 144);
+          const after = compare();
+          tick(start + 370);
+          return {mode, pulse, after, restored: compare()};
+        });
+        return {strokes, log};
+      });
+      for (const {mode, pulse, after, restored} of strokes) {
+        expect(pulse.shift, mode).toBeGreaterThan(.5);
+        expect(pulse.outside).toBe(0);
+        if (mode !== 'early release') expect(after.max).toBeLessThanOrEqual(2);
+        expect(restored.max).toBeLessThanOrEqual(2);
+      }
+      expect(log).toMatchObject({actions: ['M2', 'M2', 'M2'], closed: 3});
+    });
+
     test('a pending round trip moves the small marker once before or after the blend ends', async ({page}) => {
       for (const delay of [64, 80, 96]) {
         await stage(page, 'small');

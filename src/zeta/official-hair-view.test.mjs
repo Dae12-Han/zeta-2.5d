@@ -104,6 +104,36 @@ test('release before first paint uses raw peak or final up once, timed from rele
   }
 });
 
+test('a near release without carry uses the pending peak before or after a quiet frame', () => {
+  for (const delay of [0, 16, 96]) {
+    const {session, tick, frames, actions, queue} = fixture();
+    session.down(point(142), target);
+    session.move(point(142.25), [point()]);
+    if (delay) tick(delay);
+    session.up(point(142.25), target);
+    tick(delay);
+    assert.equal(frames.at(-1)[60].x, 2.8);
+    tick(delay + 230);
+    assert.equal(queue.size, 0);
+    assert.deepEqual(actions, ['M2']);
+  }
+});
+
+test('a visible first stroke needs no blend time and cannot replay on return', () => {
+  const {session, tick, frames, actions} = fixture();
+  session.down(point(142), target);
+  session.move(point());
+  tick(0);
+  assert.equal(frames.at(-1)[60].x, 2.8);
+  session.move(point(142));
+  tick(16);
+  assert.equal(peak(frames.at(-1)), 0);
+  session.up(point(142), target);
+  tick(32);
+  assert.equal(peak(frames.at(-1)), 0);
+  assert.deepEqual(actions, ['M2']);
+});
+
 test('a tap moves down without committing and disappears after 130ms', () => {
   const {session, frames, actions, tick, disposed} = fixture();
   session.down(point(), target);
