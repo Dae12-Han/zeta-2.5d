@@ -31,7 +31,8 @@ AI와 협업하면서 설계 누락, 요청 범위를 벗어난 코드 수정, �
 
 **구현 전 계획 → 구현 → 변경 범위 확인 → CI 자동 검증 → PR 리뷰**
 
-### 1. [pjt-dev-spec](.agents/skills/pjt-dev-spec/SKILL.md) — 구현 전 설계
+<details>
+<summary><strong>1. 구현 전 설계</strong> · pjt-dev-spec</summary>
 
 AI가 요구사항을 전달받고 바로 구현에 착수하면 기존 코드의 구조와 의존성을 놓치거나 이미 있는 기능을 중복 구현할 수 있습니다. 이를 방지하기 위해 구현 전에 현재 코드를 조사하고 설계 결정의 근거를 문서화하는 스킬을 제작했습니다.
 
@@ -40,7 +41,12 @@ AI가 요구사항을 전달받고 바로 구현에 착수하면 기존 코드�
 - 기존 코드의 재사용 가능성과 의존성 검토
 - 구현 순서와 완료 조건, 검증 기준 정의
 
-### 2. [scope-guard](.agents/skills/scope-guard/SKILL.md) — 변경 범위 관리
+[스킬 지침 보기](.agents/skills/pjt-dev-spec/SKILL.md)
+
+</details>
+
+<details>
+<summary><strong>2. 변경 범위 관리</strong> · scope-guard</summary>
 
 AI가 코드를 수정하면서 요청하지 않은 리팩토링을 진행하거나 기존의 별개 문제까지 함께 수정하면 작업 범위가 커집니다. 각 변경이 요청을 충족하는 데 필요한지 판단하기 위해 사용자 요청과 실제 코드 변경 사항을 대조하는 스킬을 제작했습니다.
 
@@ -49,7 +55,12 @@ AI가 코드를 수정하면서 요청하지 않은 리팩토링을 진행하거
 - 기존 사용자 작업 및 기능 보존 확인
 - 변경 사항과 검수 항목의 누락 점검
 
-### 3. [GitHub Actions CI](.github/workflows/ci.yml) — 자동화된 검증
+[스킬 지침 보기](.agents/skills/scope-guard/SKILL.md)
+
+</details>
+
+<details>
+<summary><strong>3. 자동화된 검증</strong> · GitHub Actions CI</summary>
 
 코드를 수정하면 기존 기능이 동작하지 않는 회귀 문제가 생길 수 있습니다. 수동 검증에서 빠뜨리기 쉬운 항목을 매 PR마다 같은 환경과 기준으로 검사하고 회귀를 조기에 발견하기 위해 CI를 구축했습니다.
 
@@ -61,7 +72,12 @@ AI가 코드를 수정하면서 요청하지 않은 리팩토링을 진행하거
 
 CI가 문서만 변경된 것으로 판정한 PR에서는 브라우저 검사를 건너뜁니다. 브라우저 검사는 모의 제타 화면에서 빌드된 확장 프로그램을 실행하며, 실제 제타 서비스에서의 동작은 별도로 검증합니다.
 
-### 4. [pr-review](.agents/skills/pr-review/SKILL.md) — PR 리뷰 및 머지 판단
+[워크플로 보기](.github/workflows/ci.yml)
+
+</details>
+
+<details>
+<summary><strong>4. PR 리뷰 및 머지 판단</strong> · pr-review</summary>
 
 AI가 구현을 완료했다고 보고하거나 자동 테스트를 통과하더라도 실제 사용자 환경에서는 문제가 발생할 수 있습니다. PR 설명만으로는 코드의 영향과 검증 범위를 파악하기 어려워 실제 변경 코드와 실행 경로, 검증 근거를 함께 검토하는 스킬을 제작했습니다.
 
@@ -70,7 +86,12 @@ AI가 구현을 완료했다고 보고하거나 자동 테스트를 통과하더
 - 자동 테스트와 실제 서비스 검증 결과 구분
 - 최신 GitHub 상태와 CI 결과를 바탕으로 머지 가능 여부 판단
 
-### 실제 개발 과정에서 발견한 문제
+[스킬 지침 보기](.agents/skills/pr-review/SKILL.md)
+
+</details>
+
+<details>
+<summary><strong>실제 개발 과정에서 발견한 문제</strong> · 검증 사례 4건</summary>
 
 AI가 작성한 코드를 실제 사용 환경에서 다시 검증하면서 발견한 문제와 당시 테스트에서 놓친 조건을 정리했습니다.
 
@@ -83,8 +104,10 @@ AI가 작성한 코드를 실제 사용 환경에서 다시 검증하면서 발�
 
 [AI 코드 재검증 기록](docs/AI_CODE_VALIDATION.md) · [사용자 피드백과 PR 리뷰를 통해 개선한 사례](docs/FEEDBACK_FIXES.md) · [기능별 검증 현황](docs/DEVELOPMENT_GUIDE.md#검증-현황)
 
+</details>
+
 <details>
-<summary>Codex에서 쓰는 예시와 개발 자료</summary>
+<summary><strong>Codex에서 쓰는 예시와 개발 자료</strong></summary>
 
 ```text
 $pjt-dev-spec 새 지문 연출을 추가하기 전에 개발 스펙을 써 줘.
