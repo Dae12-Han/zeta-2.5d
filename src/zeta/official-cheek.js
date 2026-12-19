@@ -68,7 +68,7 @@
     return weight;
   }
 
-  function createCheekSession({begin, prepare, present, reset}) {
+  function createCheekSession({begin, prepare, present, canRelease, reset}) {
     let active = null;
     let generation = 0;
     let view = null;
@@ -152,8 +152,9 @@
       // A fast release can be the only sample beyond the threshold.
       const sample = measure(press, point);
       if (target?.token !== press.token || target.zone.part !== press.zone.part ||
-          !inside(press.zone, point) || !press.handle.valid()) {
-        cancel();
+          !inside(press.zone, point) || !press.handle.valid() ||
+          (canRelease && !canRelease(press.generation))) {
+        if (active === press) cancel();
         return;
       }
       active = null;

@@ -2132,18 +2132,18 @@ test('stage 3: a stationary stroke follows changes to the portrait clip', async 
   } finally { await context.close(); }
 });
 
-for (const selector of ['main img', 'main'])
-test('stage 3: stopping dragstart propagation preserves a hair drag at ' + selector, async ({}, info) => {
+for (const [selector, capture] of [['main img', false], ['main', false], ['main', true]])
+test('stage 3: stopping dragstart at ' + selector + ', capture=' + capture, async ({}, info) => {
   const context = await withHair(info);
   try {
     const page = await prepareCheeks(context);
     const {x, y} = await cheekCenter(page, 'hair');
-    await page.locator(selector).evaluate(node => {
+    await page.locator(selector).evaluate((node, capture) => {
       node.addEventListener('dragstart', event => {
         event.stopPropagation();
         document.body.dataset.drag = 'seen';
-      });
-    });
+      }, {capture});
+    }, capture);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 8, y, {steps: 2});
@@ -2154,5 +2154,41 @@ test('stage 3: stopping dragstart propagation preserves a hair drag at ' + selec
     await expect(body).toHaveAttribute('data-actions', 'M2');
     await expect(body).toHaveAttribute('data-progress', '0');
     await expect(page.locator('main canvas')).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
+for (const part of ['hair', 'left'])
+test('stage 3: losing the painted canvas just before release cancels ' + part, async ({}, info) => {
+  const context = part === 'hair' ? await withHair(info) : await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, part);
+    const body = page.locator('body'), canvas = page.locator('main canvas');
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    async function stroke() {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 8, y);
+      await expect(canvas).toBeVisible();
+      await page.mouse.move(x, y);
+      await page.mouse.up();
+    }
+    // Remove the patch before document capture, without an intervening frame.
+    await page.evaluate(() => window.addEventListener('pointerup', () => {
+      const layer = document.querySelector('main canvas');
+      document.body.dataset.removed = String(!!layer);
+      layer?.remove();
+    }, {capture: true, once: true}));
+    await stroke();
+    await expect(body).toHaveAttribute('data-removed', 'true');
+    await expect(page.locator('main img')).toHaveCSS('mask-image', 'none');
+    await expect(body).not.toHaveAttribute('data-actions', /M2/);
+    await expect(editor).toHaveValue('원문');
+    await stroke();
+    if (part === 'hair') await expect(body).toHaveAttribute('data-actions', 'M2');
+    else await expect(editor).toHaveValue('원문\n' + pullAction);
+    await expect(canvas).toHaveCount(0);
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });

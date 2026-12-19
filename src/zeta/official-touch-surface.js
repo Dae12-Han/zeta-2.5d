@@ -292,7 +292,18 @@
     return true;
   }
 
-  const api = {openSurface, drawTriangles, drawPixelAligned};
+  // Layout, mask ownership or the canvas can change between the last frame
+  // and pointerup. Check without painting or requiring a first frame.
+  function surfaceReady(surface) {
+    try {
+      const offset = surface.offset();
+      return Number.isFinite(offset?.x) && Number.isFinite(offset?.y) && !surface.ctx.isContextLost();
+    } catch {
+      return false;
+    }
+  }
+
+  const api = {openSurface, drawTriangles, drawPixelAligned, surfaceReady};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialTouchSurface = Object.freeze(api);
 })();

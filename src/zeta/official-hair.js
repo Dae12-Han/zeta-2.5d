@@ -34,7 +34,7 @@
     return sample.dragging ? 'M2' : null;
   }
 
-  function createHairSession({begin, prepare, present, reset, now}) {
+  function createHairSession({begin, prepare, present, canRelease, reset, now}) {
     let generation = 0;
     let view = null;
     let starting = null;
@@ -175,7 +175,8 @@
       const releasedAt = now && attempt(now);
       const sample = measureStroke(press, point);
       const action = resolveStroke(press, point, target, sample);
-      if (action === 'cancelled' || !valid(press)) {
+      if (action === 'cancelled' || !valid(press) ||
+          (canRelease && !attempt(() => canRelease(press.generation))) || view !== press) {
         stop(press);
         return 'cancelled';
       }

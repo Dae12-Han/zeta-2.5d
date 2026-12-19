@@ -46,10 +46,11 @@
       if (hair) {
         // Track on the document without retargeting native outside clicks.
         pointer.image = imageFor?.(target.token) ?? event.target;
-        // Let page handlers prevent drag first. If one stops propagation, the
-        // last bubbling node must take over the window's drag prevention.
+        // Let the page prevent drag first. A handler can stop the event on
+        // either leg of the path before it bubbles back to the window.
         pointer.drag = new AbortController();
         for (const node of event.composedPath()) {
+          node.addEventListener('dragstart', preventImageDrag, {capture: true, signal: pointer.drag.signal});
           node.addEventListener('dragstart', preventImageDrag, {signal: pointer.drag.signal});
         }
         return;
@@ -112,7 +113,8 @@
     }
 
     function preventImageDrag(event) {
-      if (event.currentTarget !== win && !event.cancelBubble) return;
+      const atEnd = event.currentTarget === win && event.eventPhase === Event.BUBBLING_PHASE;
+      if (!atEnd && !event.cancelBubble) return;
       if (!event.isTrusted || !pointer?.hair || pointer.image !== event.target || event.defaultPrevented) return;
       event.preventDefault();
       pointer.blockedDrag = event.defaultPrevented;

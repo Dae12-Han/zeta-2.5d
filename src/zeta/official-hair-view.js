@@ -4,7 +4,7 @@
   const {hairPatch, hairField, hairMesh, blendHair, recoverHair, hairTiming} =
     typeof module === 'object' && module.exports ? require('./official-hair.js') : globalThis.ZetaOfficialHair;
 
-  const {drawPixelAligned} =
+  const {drawPixelAligned, surfaceReady} =
     typeof module === 'object' && module.exports ? require('./official-touch-surface.js') : globalThis.ZetaOfficialTouchSurface;
 
   function deadline(ms, fn) {
@@ -185,7 +185,11 @@
       return true;
     }
 
-    return {prepare, present, reset, now};
+    function canRelease(generation) {
+      return current?.generation === generation && surfaceReady(current.surface);
+    }
+
+    return {prepare, present, canRelease, reset, now};
   }
 
   const api = {createHairView};

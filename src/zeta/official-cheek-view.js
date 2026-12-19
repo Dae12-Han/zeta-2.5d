@@ -3,7 +3,7 @@
 
   const {triangulate} = globalThis.ZetaOfficialTouchMath;
   const defaults = globalThis.ZetaOfficialCheek;
-  const {openSurface, drawTriangles} = globalThis.ZetaOfficialTouchSurface;
+  const {openSurface, drawTriangles, surfaceReady} = globalThis.ZetaOfficialTouchSurface;
 
   // A regular source grid maps to two affine triangles per cell. Keep the
   // perimeter fixed and reduce the displacement if a triangle would fold.
@@ -94,7 +94,11 @@
       return true;
     }
 
-    return {prepare, present, reset};
+    function canRelease(generation) {
+      return current?.generation === generation && surfaceReady(current.surface);
+    }
+
+    return {prepare, present, canRelease, reset};
   }
 
   globalThis.ZetaOfficialCheekView = Object.freeze({createCheekView});
