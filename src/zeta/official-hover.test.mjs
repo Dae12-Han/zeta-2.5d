@@ -24,3 +24,37 @@ test('resize and object-position recompute from source pixels without accumulate
  assert.equal(hover.hit(hover.project(face,box,'0px 0px'),75,33),'hair');
  assert.equal(zonesForFace({...sample,anchors:[[0,10],[0,20],[0,30]]},300,400),null);
 });
+
+test('cheek projection carries the face width and contained source bounds in CSS pixels',()=>{
+ const [hair,left,right]=hover.project(face,{left:8,top:12,width:150,height:400},'50% 100%');
+ assert.equal(left.faceWidth,50);
+ assert.equal(right.faceWidth,50);
+ assert.deepEqual(left.source,{x:8,y:212,width:150,height:200});
+ assert.equal(hair.faceWidth,undefined);
+});
+
+test('T27: asymmetric jaws change the shape independently of the projected hit ellipses',()=>{
+ const points=Array.from({length:468},()=>({x:150,y:150}));
+ points[61]={x:140,y:195};
+ points[291]={x:160,y:195};
+ points[234]={x:100,y:150};
+ points[454]={x:200,y:150};
+ points[58]={x:110,y:190};
+ points[288]={x:193,y:190};
+ const result=zonesForFace({...sample,points},300,400);
+ const box={left:0,top:0,width:150,height:400};
+ const original=hover.project(face,box),projected=hover.project(result,box);
+ const [,left,right]=projected;
+ assert.ok(left.shape.x<0&&right.shape.x>0);
+ assert.notEqual(-left.shape.x,right.shape.x);
+ assert.equal(left.shape.fixed[3][0],(140-face.zones[1].x)/face.faceWidth);
+ for(const i of [1,2]){
+  const {shape,...zone}=projected[i];
+  assert.deepEqual(zone,original[i]);
+  assert.deepEqual(shape,result.zones[i].shape);
+ }
+ points[58].y=150;
+ const fallback=zonesForFace({...sample,points},300,400);
+ assert.deepEqual(fallback.zones[1],face.zones[1]);
+ assert.ok(fallback.zones[2].shape);
+});
