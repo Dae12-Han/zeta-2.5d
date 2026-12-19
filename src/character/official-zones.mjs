@@ -22,7 +22,7 @@ export function zonesForFace({bounds:b,points,anchors:[left,right,mouth]},width,
    if(shape)zone.shape=shape;
   }
  }
- return {width,height,faceWidth:b.width,zones};
+ return {width,height,faceWidth:b.width,faceTop:b.y,zones};
 }
 
 // Only pass offsets relative to the hit center, in face widths, to the player.

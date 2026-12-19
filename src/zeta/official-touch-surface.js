@@ -1,0 +1,298 @@
+(() => {
+  'use strict';
+
+  const owners = new WeakMap();
+  // Chrome 116–119 exposes only prefixed masks and calls additive
+  // composition "source-over". Use the same property for paint and cleanup.
+  const legacyMask = !globalThis.CSS?.supports('mask-mode', 'match-source');
+  const maskImage = legacyMask ? '-webkit-mask-image' : 'mask-image';
+
+  function defaultMask(style) {
+    const size = legacyMask ? style.webkitMaskSize : style.maskSize;
+    const position = legacyMask ? style.webkitMaskPosition : style.maskPosition;
+    const composite = legacyMask ? style.webkitMaskComposite : style.maskComposite;
+    return (legacyMask || style.maskMode.split(', ').every(mode => mode === 'match-source')) &&
+      size.split(', ').every(value => value === 'auto') &&
+      position.split(', ').every(value => value === '0% 0%') &&
+      composite.split(', ').every(value => value === (legacyMask ? 'source-over' : 'add'));
+  }
+
+  function drawTriangles(effect, triangles) {
+    const {ctx, texture, width, height} = effect;
+    const sx = ctx.canvas.width / width, sy = ctx.canvas.height / height;
+    ctx.setTransform(sx, 0, 0, sy, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    // Adjacent antialiased edges contribute complementary alpha.
+    ctx.globalCompositeOperation = 'lighter';
+    for (const {p, q, r, a, b, c, d} of triangles) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(p.X, p.Y);
+      ctx.lineTo(q.X, q.Y);
+      ctx.lineTo(r.X, r.Y);
+      ctx.closePath();
+      ctx.clip();
+      ctx.transform(a, b, c, d, p.X - a * p.x - c * p.y, p.Y - b * p.x - d * p.y);
+      ctx.drawImage(texture, 0, 0, width, height);
+      ctx.restore();
+    }
+  }
+
+  // Clip at physical pixel centers. Adjacent triangles share a half-open edge,
+  // so translucent hair never receives two blends or a transparent seam.
+  function clipTriangle(ctx, points) {
+    const first = value => Math.ceil(value - .5);
+    const ys = points.map(p => p.y);
+    const end = first(Math.max(...ys));
+    ctx.beginPath();
+    for (let row = first(Math.min(...ys)); row < end; row++) {
+      const y = row + .5;
+      let left = Infinity, right = -Infinity;
+      for (let i = 0; i < 3; i++) {
+        const p = points[i], q = points[(i + 1) % 3];
+        if ((p.y > y) === (q.y > y)) continue;
+        const x = p.x + (q.x - p.x) * ((y - p.y) / (q.y - p.y));
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+      if (first(right) > first(left)) ctx.rect(first(left), row, first(right) - first(left), 1);
+    }
+    ctx.clip();
+  }
+
+  function drawPixelAligned({ctx, texture}, patch, mesh) {
+    const {width, height} = ctx.canvas;
+    const sx = width / patch.width, sy = height / patch.height;
+    const destination = ({X, Y}) => ({x: (X + patch.cx) * sx, y: (Y + patch.cy) * sy});
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(texture, 0, 0);
+    // Leave the padding and every stationary triangle exactly as cropped.
+    for (const {p, q, r, a, b, c, d} of mesh.triangles) {
+      if ([p, q, r].every(v => v.x === v.X && v.y === v.Y)) continue;
+      const x = p.x + patch.cx, y = p.y + patch.cy;
+      const origin = destination(p);
+      ctx.save();
+      try {
+        clipTriangle(ctx, [origin, destination(q), destination(r)]);
+        ctx.clearRect(0, 0, width, height);
+        ctx.setTransform(a, b * sy / sx, c * sx / sy, d,
+          origin.x - sx * (a * x + c * y), origin.y - sy * (b * x + d * y));
+        ctx.drawImage(texture, 0, 0);
+      } finally {
+        ctx.restore();
+      }
+    }
+  }
+
+  function translations(image, style) {
+    if (!image.complete || !image.naturalWidth || !image.isConnected ||
+        style.objectFit !== 'contain' || style.opacity !== '1' || style.filter !== 'none' ||
+        style.clipPath !== 'none' || style.mixBlendMode !== 'normal' ||
+        !defaultMask(style) ||
+        style.backgroundImage !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)') return false;
+    for (const side of ['Top', 'Bottom', 'Left', 'Right']) {
+      if (parseFloat(style['padding' + side]) || parseFloat(style['border' + side + 'Width'])) return false;
+    }
+    let tx = 0, ty = 0, imageX = 0, imageY = 0;
+    for (let el = image; el; el = el.parentElement) {
+      const css = getComputedStyle(el);
+      if (css.rotate !== 'none' || css.scale !== 'none' || css.perspective !== 'none') return false;
+      if (Number(css.zoom) !== 1) {
+        // Older Chrome can report device scaling as root zoom even when
+        // layout and viewport coordinates still refer to the same CSS pixels.
+        if (!legacyMask || el !== document.documentElement) return false;
+        const box = image.getBoundingClientRect();
+        if (Math.abs(box.width - parseFloat(style.width)) > .01 ||
+            Math.abs(box.height - parseFloat(style.height)) > .01) return false;
+      }
+      if (css.transform !== 'none') {
+        const m = new DOMMatrixReadOnly(css.transform);
+        if (!m.is2D || m.a !== 1 || m.b || m.c || m.d !== 1) return false;
+        tx += m.e;
+        ty += m.f;
+      }
+      if (css.translate !== 'none') {
+        const [x, y = '0px'] = css.translate.split(' ');
+        const box = el.getBoundingClientRect();
+        tx += x.endsWith('%') ? parseFloat(x) * box.width / 100 : parseFloat(x);
+        ty += y.endsWith('%') ? parseFloat(y) * box.height / 100 : parseFloat(y);
+        if (!Number.isFinite(tx + ty)) return false;
+      }
+      if (el === image) {
+        imageX = tx;
+        imageY = ty;
+      }
+    }
+    return {tx, ty, parentX: tx - imageX, parentY: ty - imageY};
+  }
+
+  function openSurface({image, zone, patch}) {
+    if (!image || owners.has(image)) return null;
+    const {source} = zone;
+    const style = getComputedStyle(image);
+    if (!translations(image, style) || style.getPropertyValue(maskImage) !== 'none' || !(zone.faceWidth > 0)) return null;
+    const rect = image.getBoundingClientRect();
+    const x = patch ? patch.left - rect.left : Math.floor(zone.x - rect.left - zone.rx) - 1;
+    const y = patch ? patch.top - rect.top : Math.floor(zone.y - rect.top - zone.ry) - 1;
+    const width = patch?.width ?? Math.ceil(zone.x - rect.left + zone.rx) + 1 - x;
+    const height = patch?.height ?? Math.ceil(zone.y - rect.top + zone.ry) + 1 - y;
+    const extent = Math.max(width, height);
+    if (x < 0 || y < 0 || x + width > rect.width || y + height > rect.height ||
+        extent * Math.max(2, devicePixelRatio) > 1024) return null;
+    // Supersample shared edges at high DPI within the existing texture budget.
+    const density = Math.min(2 * Math.max(1, devicePixelRatio), 1024 / extent);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * density);
+    canvas.height = Math.round(height * density);
+    // Crop the already loaded sprite once. No pixel readback or second image request.
+    const texture = canvas.cloneNode();
+    const crop = texture.getContext('2d'), ctx = canvas.getContext('2d');
+    if (!ctx || !crop) return null;
+    const left = rect.left + x, top = rect.top + y;
+    const sx = image.naturalWidth / source.width, sy = image.naturalHeight / source.height;
+    crop.drawImage(image, (left - source.x) * sx, (top - source.y) * sy,
+      width * sx, height * sy, 0, 0, texture.width, texture.height);
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.cssText = 'all:initial;display:block;position:absolute;left:0;top:0;pointer-events:none';
+    Object.assign(canvas.style, {width: width + 'px', height: height + 'px', zIndex: style.zIndex});
+    const effect = {image, canvas, ctx, texture, rect, x, y, width, height, left, top,
+      url: image.currentSrc || image.src,
+      position: style.objectPosition, dx: 0, dy: 0, clips: [],
+      original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
+    owners.set(image, effect);
+    return {
+      ctx, texture, left, top, width, height,
+      offset() {
+        const state = inspect(effect);
+        if (!state) return null;
+        return {x: state.box.left - rect.left, y: state.box.top - rect.top};
+      },
+      publish: () => publish(effect),
+      dispose() {
+        if (owners.get(image) !== effect) return;
+        owners.delete(image);
+        (effect.clips[0] ?? canvas).remove();
+        if (ownsMask(effect)) image.style.setProperty(maskImage, effect.original, effect.priority);
+      }
+    };
+  }
+
+  const snap = value => Math.round(value * devicePixelRatio) / devicePixelRatio;
+
+  function strip(direction, start, size) {
+    const end = start + snap(size);
+    return 'linear-gradient(to ' + direction + ',black ' + start + 'px,transparent ' +
+      start + 'px ' + end + 'px,black ' + end + 'px)';
+  }
+
+  // Absolute siblings can skip overflow clips between an in-flow image and
+  // their containing block. Mirror rounded frames at their full size so the
+  // browser resolves percentages, elliptical corners and inner border radii.
+  function syncClips({canvas, image, clips}, position) {
+    const rounded = [];
+    const bounds = {left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity};
+    const limit = (clips[0] ?? canvas).offsetParent;
+    if (position !== 'absolute' && position !== 'fixed') {
+      for (let el = image.parentElement; el && el !== limit; el = el.parentElement) {
+        const css = getComputedStyle(el);
+        const clipX = css.overflowX !== 'visible', clipY = css.overflowY !== 'visible';
+        if (!clipX && !clipY) continue;
+        const box = el.getBoundingClientRect();
+        if (clipX && clipY && css.borderRadius !== '0px') rounded.push({box, css});
+        const x = box.left + el.clientLeft, y = box.top + el.clientTop;
+        if (clipX) {
+          bounds.left = Math.max(bounds.left, snap(x));
+          bounds.right = Math.min(bounds.right, snap(x + el.clientWidth));
+        }
+        if (clipY) {
+          bounds.top = Math.max(bounds.top, snap(y));
+          bounds.bottom = Math.min(bounds.bottom, snap(y + el.clientHeight));
+        }
+      }
+    }
+
+    // Only our canvas moves between these pointer-transparent layers. Keep
+    // the original image, its ancestors and their layout untouched.
+    while (clips.length > rounded.length) clips.pop().replaceWith(canvas);
+    for (const [i, {box, css}] of rounded.reverse().entries()) {
+      let layer = clips[i];
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.style.cssText = 'all:initial;position:absolute;left:0;top:0;pointer-events:none;' +
+          'overflow:hidden;box-sizing:border-box;border:solid transparent';
+        layer.style.zIndex = canvas.style.zIndex;
+        canvas.before(layer);
+        layer.append(canvas);
+        clips.push(layer);
+      }
+      const current = layer.getBoundingClientRect();
+      const style = layer.style;
+      style.left = (parseFloat(style.left) + box.left - current.left) + 'px';
+      style.top = (parseFloat(style.top) + box.top - current.top) + 'px';
+      style.width = box.width + 'px';
+      style.height = box.height + 'px';
+      style.borderWidth = css.borderWidth;
+      style.borderRadius = css.borderRadius;
+    }
+    return bounds;
+  }
+
+  function ownsMask(effect) {
+    const style = effect.image.style;
+    return effect.applied && style.getPropertyValue(maskImage) === effect.applied &&
+      style.getPropertyPriority(maskImage) === 'important';
+  }
+
+  function inspect(effect) {
+    const {image, canvas, ctx, rect} = effect;
+    if (owners.get(image) !== effect || (image.currentSrc || image.src) !== effect.url) return null;
+    const style = getComputedStyle(image);
+    const box = image.getBoundingClientRect();
+    const shift = translations(image, style);
+    if (ctx.isContextLost() || !shift || style.objectPosition !== effect.position ||
+        box.width !== rect.width || box.height !== rect.height || style.zIndex !== canvas.style.zIndex ||
+        (effect.applied ? !ownsMask(effect) || !canvas.isConnected : style.getPropertyValue(maskImage) !== 'none')) return null;
+    return {style, box, shift};
+  }
+
+  function publish(effect) {
+    const state = inspect(effect);
+    if (!state) return false;
+    const {style, box, shift} = state;
+    const {image, canvas, x, y} = effect;
+    if (!effect.applied) image.after(canvas);
+    const bounds = syncClips(effect, style.position);
+    const current = canvas.getBoundingClientRect();
+    // A fractional translation can introduce float error in the DOMRect.
+    if (Math.abs(current.width - effect.width) > .001 || Math.abs(current.height - effect.height) > .001 ||
+        getComputedStyle(canvas).pointerEvents !== 'none') return false;
+    // Chromium rounds layout before applying translations. Align the mask
+    // and its replacement to the same device pixels, including during motion.
+    const {tx, ty, parentX, parentY} = shift;
+    const originX = Math.round(box.left - tx) + tx, originY = Math.round(box.top - ty) + ty;
+    const left = snap(originX + x), top = snap(originY + y);
+    const dx = left - Math.round(current.left - effect.dx - parentX) - parentX;
+    const dy = top - Math.round(current.top - effect.dy - parentY) - parentY;
+    if (dx !== effect.dx || dy !== effect.dy) {
+      effect.dx = dx;
+      effect.dy = dy;
+      canvas.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+    }
+    const insets = [bounds.top - top, left + snap(effect.width) - bounds.right,
+      top + snap(effect.height) - bounds.bottom, bounds.left - left].map(value => Math.max(0, value));
+    canvas.style.clipPath = insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
+    const mask = strip('right', left - originX, effect.width) + ',' + strip('bottom', top - originY, effect.height);
+    if (effect.mask !== mask) {
+      image.style.setProperty(maskImage, mask, 'important');
+      effect.mask = mask;
+      effect.applied = image.style.getPropertyValue(maskImage);
+      if (!effect.applied || style.getPropertyValue(maskImage) === 'none') return false;
+    }
+    return true;
+  }
+
+  const api = {openSurface, drawTriangles, drawPixelAligned};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else globalThis.ZetaOfficialTouchSurface = Object.freeze(api);
+})();

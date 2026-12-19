@@ -1,0 +1,62 @@
+(() => {
+  'use strict';
+
+  const finite = Number.isFinite;
+  const position = ({x, y}) => ({x, y});
+
+  function inside({x, y, rx, ry}, point) {
+    return ((point.x - x) / rx) ** 2 + ((point.y - y) / ry) ** 2 <= 1;
+  }
+
+  function threshold({rx, ry}) {
+    return Math.min(6, Math.min(rx, ry) / 2);
+  }
+
+  // Travel is retained for the entire press. The pending extreme expires when its stroke is shown.
+  function measureStroke(press, point, history = []) {
+    const {start} = press;
+    const delta = {x: point.x - start.x, y: point.y - start.y};
+    let distance = Math.hypot(delta.x, delta.y);
+    let peakPoint = position(point);
+    if (press.pending && press.pending.distance > distance) {
+      ({distance, peakPoint} = press.pending);
+    }
+    for (const sample of history) {
+      if (sample.id !== start.id || !finite(sample.x) || !finite(sample.y)) continue;
+      const travel = Math.hypot(sample.x - start.x, sample.y - start.y);
+      if (travel > distance) {
+        distance = travel;
+        peakPoint = position(sample);
+      }
+    }
+    const peak = Math.max(press.peak, distance);
+    return {delta, peak, pending: {distance, peakPoint}, dragging: peak >= press.threshold};
+  }
+
+  // Both grids have two affine triangles per cell. Reject the entire grid
+  // when any triangle folds, so the caller can retry at half strength.
+  function triangulate(points, cells, width, height) {
+    const stride = cells + 1;
+    const triangles = [];
+    function add(p, q, r, sign) {
+      const a = (q.X - p.X) / (sign * width), b = (q.Y - p.Y) / (sign * width);
+      const c = (r.X - p.X) / (sign * height), d = (r.Y - p.Y) / (sign * height);
+      if (!(a * d - b * c > .02)) return false;
+      triangles.push({p, q, r, a, b, c, d});
+      return true;
+    }
+    for (let j = 0; j < cells; j++) {
+      for (let i = 0; i < cells; i++) {
+        const k = j * stride + i;
+        const right = points[k + 1], below = points[k + stride];
+        if (!add(points[k], right, below, 1) ||
+            !add(points[k + stride + 1], below, right, -1)) return null;
+      }
+    }
+    return triangles;
+  }
+
+  const api = {inside, threshold, measureStroke, triangulate};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else globalThis.ZetaOfficialTouchMath = Object.freeze(api);
+})();

@@ -30,7 +30,9 @@ test('cheek projection carries the face width and contained source bounds in CSS
  assert.equal(left.faceWidth,50);
  assert.equal(right.faceWidth,50);
  assert.deepEqual(left.source,{x:8,y:212,width:150,height:200});
- assert.equal(hair.faceWidth,undefined);
+ assert.equal(hair.faceWidth,50);
+ assert.equal(hair.faceTop,262);
+ assert.deepEqual(hair.source,left.source);
 });
 
 test('T27: asymmetric jaws change the shape independently of the projected hit ellipses',()=>{

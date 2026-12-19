@@ -15,7 +15,7 @@
     return null;
   }
 
-  function mount({doc = document, signal, pick, session, isEditorScroll}) {
+  function mount({doc = document, signal, pick, session, isEditorScroll, imageFor}) {
     const win = doc.defaultView;
     const options = {capture: true, signal};
     let pointer = null;
@@ -24,7 +24,7 @@
     function release() {
       const held = pointer;
       pointer = null;
-      if (held?.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id);
+      if (held && !held.hair && held.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id);
     }
 
     function cancel() {
@@ -40,7 +40,13 @@
       const point = sample(event);
       const target = pick(point.x, point.y);
       if (!session.down(point, target, () => { if (!pointer?.chord) release(); })) return;
-      pointer = {element: event.target, id: point.id, chord: false};
+      const hair = target?.zone?.part === 'hair';
+      pointer = {element: event.target, id: point.id, chord: false, hair};
+      if (hair) {
+        // Track on the document without retargeting native outside clicks.
+        pointer.image = imageFor?.(target.token) ?? event.target;
+        return;
+      }
       try {
         event.target.setPointerCapture(point.id);
       } catch {
@@ -69,7 +75,7 @@
         if (held.chord) return;
         // Measure every intermediate position, but present only the latest one.
         session.move(point, history);
-        consume(event);
+        if (!held.hair) consume(event);
         return;
       }
 
@@ -82,11 +88,27 @@
       };
       release();
       if (held.chord) return;
-      consume(event);
-      if (event.type === 'pointerup') session.up(point, pick(x, y));
-      else session.cancel();
+      if (event.type === 'pointerup') {
+        if (!held.hair) consume(event);
+        const result = session.up(point, pick(x, y));
+        if (held.hair) {
+          if (result === 'handled') consume(event);
+          // A native image drag normally prevents a click even on outside release.
+          // Only discard the marker when the page would have received a click.
+          else if (!held.blockedDrag) click = null;
+        }
+      } else {
+        session.cancel();
+        if (held.hair) click = null;
+        else consume(event);
+      }
     }
 
+    win.addEventListener('dragstart', event => {
+      if (!event.isTrusted || !pointer?.hair || pointer.image !== event.target || event.defaultPrevented) return;
+      event.preventDefault();
+      pointer.blockedDrag = event.defaultPrevented;
+    }, {signal});
     doc.addEventListener('pointerdown', down, options);
     doc.addEventListener('pointermove', track, options);
     doc.addEventListener('pointerup', track, options);
