@@ -4,4 +4,6 @@
 
 이미 업데이트했다면 설치된 확장을 삭제하지 마세요. 같은 프로필에서 `npm run assets` 후 `node scripts/build-legacy.mjs`로 만든 `dist/legacy`를 임시 로드하면 고정 ID를 사용하던 버전의 저장소로 접근할 수 있습니다. 이 빌드는 이전 패널과 일반 대화방 연결 권한을 사용합니다. 백업을 마치면 [현재 버전](INSTALLATION.md)을 다시 로드하세요.
 
-고정 ID 도입 이전의 설치본에서만 기존 경로 그대로 `npm run build:legacy`를 사용합니다. 이 명령은 키를 생략하고 `dist/extension`에 이전 버전을 빌드합니다. 백업 후 `npm run build`로 현재 버전을 복원하세요.
+고정 ID 도입 이전의 설치본이라면 `npm run assets`와 `npm run assets:verify`를 실행한 뒤 기존 경로 그대로 `npm run build:legacy`를 사용합니다. 이 명령은 키를 생략하고 `dist/extension`에 이전 버전을 빌드합니다. 백업 후 `npm run build`로 현재 버전을 복원하세요.
+
+고정 ID 도입 전에 별도 경로에 설치했다면 `node scripts/build.mjs <기존 경로> --legacy-id`로 이전 ID를 유지합니다. 백업을 마친 뒤에는 같은 경로에서 옵션을 빼고 다시 빌드하세요. 별도 경로의 기존 빌드는 옆 폴더에 보관되며 위치가 출력됩니다. 기존 설치 폴더를 보관해도 Chrome 프로필의 외형 데이터는 별도로 백업해야 합니다.

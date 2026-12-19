@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,cp,readFile,writeFile,stat,rm} from 'node:fs/promises';
+import {mkdtemp,cp,readdir,readFile,writeFile,stat,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -65,4 +65,46 @@ test('official build replaces old panel files without changing the storage ident
   await assert.rejects(stat(path.join(dir,file)),{code:'ENOENT'});
  }
  assert.match(f.run('check-build.mjs'),/Build paths verified: 2/);
+});
+
+test('a failed pre-key export leaves the installed official build usable',async t=>{
+ const f=await fixture(t);
+ f.run('build.mjs');
+ const file=path.join(f.dir,'dist/extension/manifest.json');
+ const before=await readFile(file,'utf8');
+ await rm(path.join(f.dir,f.manifest.assets[0].path));
+ assert.throws(()=>execFileSync(process.execPath,['scripts/build-legacy.mjs','dist/extension','--legacy-id'],
+  {cwd:f.dir,stdio:'pipe'}),/npm run assets/);
+ assert.equal(await readFile(file,'utf8'),before);
+ assert.match(f.run('check-build.mjs'),/Build paths verified: 2/);
+});
+
+test('the original pre-key command exports in place and both restore links resolve',async t=>{
+ const f=await fixture(t);
+ const output=path.join(f.dir,'custom');
+ const build=(...args)=>execFileSync(process.execPath,['scripts/build.mjs',output,...args],{cwd:f.dir,encoding:'utf8',stdio:'pipe'});
+ build('--legacy-id');
+ const manifest=JSON.parse(await readFile(path.join(output,'manifest.json'),'utf8'));
+ assert.ok(!Object.hasOwn(manifest,'key'));
+ await stat(path.join(output,manifest.side_panel.default_path));
+ for(const name of ['README.md','docs/LEGACY_INSTALLATION.md']){
+  const file=path.join(output,name);
+  const link=(await readFile(file,'utf8')).match(/\[현재 버전\]\(([^)]+)\)/);
+  assert.ok(link);
+  assert.match(await readFile(path.resolve(path.dirname(file),link[1]),'utf8'),/공식 비주얼노벨/);
+ }
+ await writeFile(path.join(output,'user-notes.txt'),'보존');
+ const log=build();
+ const backup=log.match(/기존 폴더 보관 위치: (.+)/)[1];
+ assert.equal(await readFile(path.join(backup,'user-notes.txt'),'utf8'),'보존');
+ assert.deepEqual((await readdir(output)).sort(),['README.md','manifest.json','src']);
+ assert.deepEqual((await readdir(path.join(output,'src'))),['zeta']);
+ assert.deepEqual((await readdir(path.join(output,'src/zeta'))).sort(),['official-input.js','official-player.js']);
+});
+
+test('custom output refuses an unrelated non-empty directory',async t=>{
+ const f=await fixture(t);
+ const original=await readFile(path.join(f.dir,'docs/INSTALLATION.md'),'utf8');
+ assert.throws(()=>execFileSync(process.execPath,['scripts/build.mjs','docs'],{cwd:f.dir,stdio:'pipe'}),/Choose an empty folder/);
+ assert.equal(await readFile(path.join(f.dir,'docs/INSTALLATION.md'),'utf8'),original);
 });
