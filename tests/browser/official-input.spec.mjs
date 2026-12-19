@@ -597,12 +597,12 @@ test('stationary pointer follows a moving actor without another mouse event',asy
 
 // Phase 1: real packaged detector, picker and pointer events. Only the test copy
 // loads the gesture scripts. Record action IDs instead of writing to the editor.
-async function withCheeks(info, scale = 1) {
+async function withCheeks(info, scale = 1, reaction = false) {
   const folder = info.outputPath('gesture');
   await cp(extension, folder, {recursive: true});
   const manifest = JSON.parse(await readFile(path.join(folder, 'manifest.json'), 'utf8'));
   const scripts = manifest.content_scripts[0].js;
-  for (const file of ['official-cheek.js', 'official-cheek-pointer.js']) {
+  for (const file of ['official-cheek.js', 'official-cheek-pointer.js', 'official-cheek-view.js']) {
     const src = 'src/zeta/' + file;
     await copyFile(src, path.join(folder, src));
     scripts.push(src);
@@ -619,12 +619,14 @@ async function withCheeks(info, scale = 1) {
         if (!handle) return null;
         log.pressed = handle.image.alt;
         return {...handle, commit(action) {
-          handle.cancel();
           log.actions += action + ':' + handle.image.alt + ':' + target.zone.part + ',';
+          if (log.checkDraft) return handle.commit('${action}');
+          handle.cancel();
         }};
       },
       present(frame) { log.frame = String(frame.generation); return true; },
-      reset() { delete log.frame; delete log.pressed; }
+      reset() { delete log.frame; delete log.pressed; },
+      ...(${reaction} ? ZetaOfficialCheekView.createCheekView() : {})
     });
     ZetaOfficialCheekPointer.mount({
       pick: player.pick, session, signal: new AbortController().signal
@@ -949,5 +951,277 @@ test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignore
     const overlap = await cheeks.first().boundingBox();
     await page.mouse.click(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
     await expect(body).toHaveAttribute('data-actions', 'M9:둘째:left,');
+  } finally { await context.close(); }
+});
+
+async function reactionScene(context) {
+  const page = await prepareCheeks(context);
+  const image = page.locator('main img');
+  await image.evaluate(img => {
+    img.width = 1800;
+    img.height = 1680;
+    img.style.objectPosition = '0% 50%';
+  });
+  const left = page.locator('[data-zone="left"]');
+  await expect.poll(async () => (await left.boundingBox()).width).toBeGreaterThan(24);
+  const center = async zone => {
+    const box = await page.locator('[data-zone="' + zone + '"]').boundingBox();
+    return {x: box.x + box.width / 2, y: box.y + box.height / 2};
+  };
+  const a = await center('left'), b = await center('right');
+  await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+  await page.addStyleTag({content: 'body {background:#848394}'});
+  return {page, image, canvas: page.locator('main canvas'), a, b};
+}
+
+// Compare screenshots in the test page. The extension never reads the source pixels.
+async function changes(page, before, after, clip, patch) {
+  return page.evaluate(async ({images, clip, patch}) => {
+    const [a, b] = await Promise.all(images.map(async data => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, image.width, image.height).data;
+    }));
+    let inside = 0, outside = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if ([0, 1, 2].every(c => Math.abs(a[i + c] - b[i + c]) <= 2)) continue;
+      const x = clip.x + (i / 4) % clip.width, y = clip.y + Math.floor(i / 4 / clip.width);
+      if (x >= patch.x && x < patch.x + patch.width && y >= patch.y && y < patch.y + patch.height) inside++;
+      else outside++;
+    }
+    return {inside, outside};
+  }, {images: [before, after].map(bytes => bytes.toString('base64')), clip, patch});
+}
+
+test('T27: only the selected cheek moves, follows its image and returns to the original', async ({}, info) => {
+  const context = await withCheeks(info, 1, true);
+  try {
+    const {page, image, canvas, a, b} = await reactionScene(context);
+    const body = page.locator('body');
+    const clip = {x: Math.floor(a.x) - 80, y: Math.floor(a.y) - 80, width: 220, height: 160};
+    await page.mouse.move(a.x, a.y);
+    await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
+    const capture = name => page.screenshot({clip, path: info.outputPath(name + '.png')});
+    const before = await capture('before');
+    await page.mouse.down();
+    await page.mouse.move(a.x + 12, a.y);
+    await expect(canvas).toBeVisible({timeout: 2500});
+    const patch = await canvas.boundingBox();
+    expect(patch.x + patch.width).toBeLessThan(b.x);
+    expect(await image.evaluate(img => img.style.maskImage)).toContain('gradient');
+    const diff = await changes(page, before, await capture('pull'), clip, patch);
+    expect(diff.inside).toBeGreaterThan(10);
+    expect(diff.outside).toBe(0);
+    await image.evaluate(img => img.style.transform = 'translateX(2px)');
+    await expect.poll(async () => (await canvas.boundingBox())?.x).toBe(patch.x + 2);
+    await image.evaluate(img => img.style.transform = '');
+    await page.mouse.up();
+    await expect(body).toHaveAttribute('data-actions', 'M10:인물:left,');
+    await expect(canvas).toHaveCount(0);
+    expect(await image.evaluate(img => img.style.maskImage)).toBe('');
+    expect(await changes(page, before, await capture('restored'), clip, patch)).toEqual({inside: 0, outside: 0});
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        const canvas = document.querySelector('main canvas');
+        if (canvas) {
+          document.body.dataset.poke = String(canvas.getBoundingClientRect().x);
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.querySelector('main'), {childList: true});
+    });
+    await page.mouse.click(b.x, b.y);
+    await expect(body).toHaveAttribute('data-actions', 'M10:인물:left,M9:인물:right,');
+    await expect(body).toHaveAttribute('data-poke', /.+/);
+    expect(Number(await body.getAttribute('data-poke'))).toBeGreaterThan(a.x);
+    await expect(canvas).toHaveCount(0);
+    await expect(body).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
+test('T27: a translucent flat sprite shows no doubled patch or mesh seams', async ({}, info) => {
+  const context = await open('');
+  try {
+    const page = context.pages()[0];
+    await page.setContent('<body style="background:black"><img style="object-fit:contain"></body>');
+    await page.addScriptTag({path: 'src/zeta/official-cheek.js'});
+    await page.addScriptTag({path: 'src/zeta/official-cheek-view.js'});
+    await page.evaluate(async () => {
+      const image = document.querySelector('img');
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<rect width="200" height="200" fill="white" opacity=".5"/></svg>';
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+      await image.decode();
+    });
+    const clip = {x: 70, y: 70, width: 80, height: 80};
+    const before = await page.screenshot({clip});
+    await page.evaluate(() => {
+      const image = document.querySelector('img');
+      const zone = {x: 108, y: 108, rx: 26, ry: 24, faceWidth: 200, source: {x: 8, y: 8, width: 200, height: 200}};
+      const view = ZetaOfficialCheekView.createCheekView();
+      view.prepare({generation: 1, image, zone, valid: () => true, painted() {}, stop: () => view.reset(1)});
+      view.present({generation: 1, zone, dx: 16, dy: 10});
+    });
+    await expect(page.locator('canvas')).toBeVisible({timeout: 2000});
+    const after = await page.screenshot({clip, path: info.outputPath('translucent.png')});
+    expect(await changes(page, before, after, clip, clip)).toEqual({inside: 0, outside: 0});
+  } finally { await context.close(); }
+});
+
+test('T28/T40/T42: small cheeks, cancellation, page styles and re-grabbing', async ({}, info) => {
+  const context = await withCheeks(info, 2, true);
+  try {
+    const page = await prepareCheeks(context);
+    const image = page.locator('main img'), canvas = page.locator('main canvas'), body = page.locator('body');
+    const box = await page.locator('[data-zone="left"]').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const pull = async () => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 4, y);
+      await expect(canvas).toBeVisible({timeout: 2000});
+    };
+    await pull();
+    await page.mouse.up();
+    await page.mouse.down();
+    await expect(canvas).toBeVisible({timeout: 1000});
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(canvas).toHaveCount(0);
+    expect(await image.evaluate(img => img.style.maskImage)).toBe('');
+    await pull();
+    await page.mouse.move(x + 50, y);
+    await page.mouse.up();
+    await expect(canvas).toHaveCount(0);
+    await pull();
+    await image.evaluate(img => img.style.maskImage = 'linear-gradient(black, black)');
+    await expect(canvas).toHaveCount(0);
+    await page.mouse.up();
+    await page.mouse.click(x, y);
+    expect(await image.evaluate(img => img.style.maskImage)).toContain('linear-gradient');
+    await expect(body).toHaveAttribute('data-actions', 'M10:인물:left,');
+    await image.evaluate(img => img.style.maskImage = '');
+    await pull();
+    const button = page.getByRole('button', toggle);
+    await button.press('Space');
+    await expect(canvas).toHaveCount(0);
+    await page.mouse.up();
+    expect(await image.evaluate(img => img.style.maskImage)).toBe('');
+    await button.press('Space');
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M10:인물:left,M9:인물:left,');
+    await expect(canvas).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
+test('T27: replacing a line or image during recovery preserves the committed draft', async ({}, info) => {
+  const context = await withCheeks(info, 1, true);
+  try {
+    const page = await prepareCheeks(context);
+    const body = page.locator('body'), editor = page.locator('textarea');
+    const left = page.locator('[data-zone="left"]');
+    const expected = '원문\n' + action;
+    for (const delay of [10, 100]) {
+      for (const replaceImage of [false, true]) {
+        await editor.fill(delay === 10 ? expected : '원문');
+        await expect(left).toBeVisible();
+        const box = await left.boundingBox();
+        await page.evaluate(({delay, replaceImage}) => {
+          const log = document.body.dataset;
+          log.checkDraft = 'true';
+          delete log.replaced;
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            setTimeout(() => {
+              const image = document.querySelector('main img');
+              const shown = !!document.querySelector('main canvas') && !!image.style.maskImage;
+              if (replaceImage) {
+                const next = image.cloneNode();
+                next.style.maskImage = '';
+                image.replaceWith(next);
+              } else document.querySelector('#line').textContent += '!';
+              requestAnimationFrame(() => {
+                log.replaced = JSON.stringify({shown, cleared: !image.style.maskImage && !document.querySelector('main canvas')});
+              });
+            }, delay);
+          });
+          observer.observe(document.body, {attributeFilter: ['data-actions']});
+        }, {delay, replaceImage});
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(body).toHaveAttribute('data-replaced', JSON.stringify({shown: true, cleared: true}), {timeout: 2000});
+        await expect(editor).toHaveValue(expected);
+      }
+    }
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,'.repeat(4));
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T27: mesh moves a landmark and a failed draw cancels only the unfinished gesture', async () => {
+  const context = await open('');
+  try {
+    const page = context.pages()[0];
+    await page.setContent('<body><img style="object-fit:contain"></body>');
+    await page.addScriptTag({path: 'src/zeta/official-cheek.js'});
+    await page.addScriptTag({path: 'src/zeta/official-cheek-view.js'});
+    const result = await page.evaluate(async () => {
+      const image = document.querySelector('img');
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<circle cx="100" cy="100" r="3" fill="black"/></svg>';
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+      await image.decode();
+      const zone = {part: 'left', x: 108, y: 108, rx: 26, ry: 24, faceWidth: 200,
+        source: {x: 8, y: 8, width: 200, height: 200}};
+      const target = {token: Symbol(), zone};
+      const actions = [];
+      const session = ZetaOfficialCheek.createCheekSession({
+        ...ZetaOfficialCheekView.createCheekView(),
+        begin: () => ({
+          image, valid: () => true, cancel() {}, commit: action => actions.push(action),
+          watchView: () => ({valid: () => true, dispose() {}})
+        })
+      });
+      const start = {id: 1, x: 108, y: 108}, end = {...start, x: 128};
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const clean = () => !image.style.maskImage && !document.querySelector('canvas');
+      session.down(start, target);
+      session.move(end);
+      await frame();
+      const canvas = document.querySelector('canvas');
+      // Only the synthetic same-origin dot has readable pixels.
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      let mass = 0, moment = 0;
+      for (let i = 3; i < pixels.length; i += 4) {
+        mass += pixels[i];
+        moment += pixels[i] * (Math.floor(i / 4) % canvas.width + .5);
+      }
+      const rect = canvas.getBoundingClientRect();
+      const shift = rect.left + moment / mass * rect.width / canvas.width - start.x;
+      const original = CanvasRenderingContext2D.prototype.drawImage;
+      const fail = () => { throw new Error('Test drawing failure'); };
+      CanvasRenderingContext2D.prototype.drawImage = fail;
+      session.move(start);
+      await frame();
+      const cancelled = clean();
+      session.up(start, target);
+      CanvasRenderingContext2D.prototype.drawImage = original;
+      session.down(start, target);
+      session.up(start, target);
+      CanvasRenderingContext2D.prototype.drawImage = fail;
+      await frame();
+      CanvasRenderingContext2D.prototype.drawImage = original;
+      return {shift, actions, cancelled, restored: clean()};
+    });
+    expect(result.shift).toBeGreaterThan(6);
+    expect(result.shift).toBeLessThan(8);
+    expect(result.actions).toEqual(['M9']);
+    expect(result.cancelled && result.restored).toBe(true);
   } finally { await context.close(); }
 });

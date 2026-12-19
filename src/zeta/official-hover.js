@@ -6,7 +6,11 @@
   const [px,py]=position.split(' ');
   const x=rect.left+offset(px,rect.width-face.width*scale);
   const y=rect.top+offset(py,rect.height-face.height*scale);
-  return face.zones.map(z=>({part:z.part,x:x+z.x*scale,y:y+z.y*scale,rx:z.rx*scale,ry:z.ry*scale}));
+  const source={x,y,width:face.width*scale,height:face.height*scale};
+  return face.zones.map(z=>({
+   part:z.part,x:x+z.x*scale,y:y+z.y*scale,rx:z.rx*scale,ry:z.ry*scale,
+   ...(z.part==='hair'?{}:{source,faceWidth:face.faceWidth*scale})
+  }));
  }
  function hitsAt(zones,x,y){
   return zones.filter(z=>((x-z.x)/z.rx)**2+((y-z.y)/z.ry)**2<=1);

@@ -16,7 +16,25 @@
     return {dx, dy, peak, dragging: peak >= press.threshold};
   }
 
-  function createCheekSession({begin, present, reset}) {
+  function pose({zone, dx, dy, action}, carry) {
+    const poke = action === 'M9';
+    const x = (carry?.x ?? 0) + (poke ? 0 : dx * .35);
+    const y = (carry?.y ?? 0) + (poke ? 0 : dy * .35);
+    const length = Math.hypot(x, y);
+    const scale = length ? Math.min(1, zone.faceWidth * .04 / length) : 1;
+    return {x: x * scale, y: y * scale, pinch: poke ? .48 : 0};
+  }
+
+  function recover({x, y, pinch}, action, elapsed) {
+    // Leave a frame for clearing the layer within the 150/250 ms visual budget.
+    const t = Math.max(0, elapsed) / (action === 'M9' ? 130 : 230);
+    if (t >= 1) return null;
+    const decay = (1 - t) ** 2;
+    const spring = decay * Math.cos(t * Math.PI * 1.6);
+    return {x: x * spring, y: y * spring, pinch: pinch * decay};
+  }
+
+  function createCheekSession({begin, prepare, present, reset}) {
     let active = null;
     let generation = 0;
     let view = null;
@@ -53,14 +71,31 @@
         if (active === press) cancel();
       });
       if (!handle) return false;
+      let carry;
+      if (view && view.token === target.token && view.part === zone.part && viewValid(view.id)) {
+        carry = view.last;
+      }
       if (view) finishView(view.id);
       const watch = handle.watchView(press.generation, id => {
         if (active === press) cancel();
         else finishView(id);
       });
-      view = {id: press.generation, watch};
+      const id = press.generation;
+      view = {id, watch, token: target.token, part: zone.part};
       press.handle = handle;
       active = press;
+      if (prepare && !prepare({
+        generation: id, zone, image: handle.image, carry,
+        valid: () => viewValid(id),
+        painted(last) { if (view?.id === id) view.last = last; },
+        stop() {
+          if (active === press) cancel();
+          else finishView(id);
+        }
+      })) {
+        cancel();
+        return false;
+      }
       return true;
     }
 
@@ -99,7 +134,7 @@
     return {down, move, up, cancel, finishView, viewValid};
   }
 
-  const api = {createCheekSession};
+  const api = {createCheekSession, pose, recover};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialCheek = Object.freeze(api);
 })();

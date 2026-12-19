@@ -24,3 +24,11 @@ test('resize and object-position recompute from source pixels without accumulate
  assert.equal(hover.hit(hover.project(face,box,'0px 0px'),75,33),'hair');
  assert.equal(zonesForFace({...sample,anchors:[[0,10],[0,20],[0,30]]},300,400),null);
 });
+
+test('cheek projection carries the face width and contained source bounds in CSS pixels',()=>{
+ const [hair,left,right]=hover.project(face,{left:8,top:12,width:150,height:400},'50% 100%');
+ assert.equal(left.faceWidth,50);
+ assert.equal(right.faceWidth,50);
+ assert.deepEqual(left.source,{x:8,y:212,width:150,height:200});
+ assert.equal(hair.faceWidth,undefined);
+});

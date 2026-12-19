@@ -7,9 +7,10 @@ const target = (part = 'left', radius = 12) => ({
   token: Symbol(), zone: {part, x: 0, y: 0, rx: 14, ry: radius}
 });
 
-function fixture({ready = true, render = true} = {}) {
+function fixture({ready = true, render = true, prepare} = {}) {
   const actions = [], frames = [], resets = [], handles = [];
   const session = cheek.createCheekSession({
+    prepare,
     begin(t, invalidate) {
       if (!ready) return null;
       const handle = {
@@ -123,4 +124,43 @@ test('a duplicate still presents; late disposal cannot clear the next generation
   assert.deepEqual(resets, [1, 2]);
   assert.deepEqual(actions, ['M9', 'M9']);
   assert.equal(session.viewValid(2), false);
+});
+
+test('T27: current displacement follows 35% of motion, with a radial 4% cap', () => {
+  const zone = {faceWidth: 100};
+  const drag = (dx, dy) => cheek.pose({zone, dx, dy, dragging: true});
+  assert.deepEqual(drag(10, -5), {x: 3.5, y: -1.75, pinch: 0});
+  const diagonal = drag(30, 40);
+  assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - 4) < 1e-9);
+  assert.deepEqual(drag(0, 0), {x: 0, y: 0, pinch: 0});
+  assert.equal(cheek.recover(diagonal, 'M10', 0).x, diagonal.x);
+  assert.ok(cheek.recover(diagonal, 'M10', 120).x < diagonal.x);
+  assert.equal(cheek.recover(diagonal, 'M10', 250), null);
+  const poke = cheek.pose({zone, dx: 2, dy: 3, action: 'M9'});
+  assert.ok(poke.pinch > 0);
+  assert.equal(poke.x, 0);
+  assert.ok(cheek.recover(poke, 'M9', 100).pinch < poke.pinch);
+  assert.equal(cheek.recover(poke, 'M9', 150), null);
+});
+
+test('only the last painted pose of the same cheek survives a re-grab', () => {
+  const views = [];
+  const {session, actions} = fixture({prepare: view => { views.push(view); return true; }});
+  const t = target();
+  session.down(point(), t);
+  session.up(point(7), t);
+  const last = {x: 1.5, y: 0, pinch: 0};
+  views[0].painted(last);
+  session.down(point(), t);
+  assert.deepEqual(views[1].carry, last);
+  views[0].stop();
+  session.up(point(), t);
+  assert.deepEqual(actions, ['M10', 'M9']);
+  views[1].painted(last);
+  session.down(point(), {...t, zone: {...t.zone, part: 'right'}});
+  assert.equal(views[2].carry, undefined);
+  views[2].stop();
+  session.up(point(), t);
+  assert.equal(actions.length, 2);
+  assert.equal(fixture({prepare: () => false}).session.down(point(), t), false);
 });

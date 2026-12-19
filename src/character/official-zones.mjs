@@ -11,5 +11,5 @@ export function zonesForFace({bounds:b,anchors:[left,right,mouth]},width,height)
  ];
  if(zones.some(({x,y,rx,ry})=>![x,y,rx,ry].every(Number.isFinite) ||
     x<0||y<0||x>=width||y>=height||rx<=0||ry<=0))return null;
- return {width,height,zones};
+ return {width,height,faceWidth:b.width,zones};
 }
