@@ -60,14 +60,21 @@
       if (!press || view !== press) return;
       const held = press.state !== 'released';
       view = null;
-      press.watch.dispose();
-      if (held) press.handle.cancel();
-      reset(press.generation);
+      // One cleanup failure must not strand the adapter's pointer ownership.
+      attempt(() => press.watch.dispose());
+      if (held) attempt(() => press.handle.cancel());
+      attempt(() => reset(press.generation));
       if (held) press.onCancel?.();
     }
 
-    function viewValid(press) {
-      return view === press && press.watch.valid() && view === press;
+    // A failed check is terminal, even if the same editor or scene returns.
+    // Recovery no longer depends on the input handle after release.
+    function valid(press) {
+      if (view !== press) return false;
+      const current = attempt(() => press.watch.valid() && view === press &&
+        (press.state === 'released' || press.handle.valid()));
+      if (!current) stop(press);
+      return view === press;
     }
 
     // A failed adapter call must leave the next gesture usable, even if it throws.
@@ -88,7 +95,7 @@
       let carry = null;
       if (previous) {
         if (eligible && previous.token === target.token && sameScale(previous.zone, zone) &&
-            viewValid(previous) && previous.field) carry = structuredClone(previous.field);
+            valid(previous) && previous.field) carry = previous.field;
         stop(previous);
       }
       if (!eligible) return false;
@@ -104,25 +111,26 @@
         stale = true;
         stop(press);
       }
-      const handle = begin(target, () => {
+      const handle = attempt(() => begin(target, () => {
         if (press.state !== 'released') invalidate();
-      });
+      }));
       if (!handle) return false;
       press.handle = handle;
       const watch = !stale && attempt(() => handle.watchView(press.generation, invalidate));
       if (!watch || stale) {
-        if (watch) watch.dispose();
-        handle.cancel();
+        if (watch) attempt(() => watch.dispose());
+        attempt(() => handle.cancel());
         return false;
       }
       press.watch = watch;
       view = press;
-      const valid = () => viewValid(press);
-      const ready = valid() && handle.valid() && !stale && attempt(() => prepare({
-        generation: press.generation, token: press.token, zone: press.zone, carry, valid,
+      const ready = valid(press) && attempt(() => prepare({
+        generation: press.generation, token: press.token, zone: press.zone, carry,
+        valid: () => valid(press),
         painted(field) {
           if (view !== press) return;
-          press.field = field;
+          // Snapshot before the renderer reuses its working buffer.
+          press.field = structuredClone(field);
           press.pending = null;
         },
         stop: invalidate
@@ -148,7 +156,8 @@
     function move(point, history) {
       const press = view;
       if (press?.state !== 'held' || point.id !== press.start.id) return;
-      if (!finite(point.x) || !finite(point.y) || !viewValid(press)) return stop(press);
+      if (!finite(point.x) || !finite(point.y)) return stop(press);
+      if (!valid(press)) return;
       const sample = measureStroke(press, point, history);
       press.peak = sample.peak;
       press.pending = sample.pending;
@@ -162,7 +171,7 @@
       press.state = 'ending';
       const sample = measureStroke(press, point);
       const action = resolveStroke(press, point, target, sample);
-      if (action === 'cancelled' || !viewValid(press) || !press.handle.valid() || view !== press) {
+      if (action === 'cancelled' || !valid(press)) {
         stop(press);
         return 'cancelled';
       }

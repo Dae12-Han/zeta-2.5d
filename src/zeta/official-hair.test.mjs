@@ -17,7 +17,7 @@ function fixture(options = {}) {
       if (options.unavailable) return null;
       const handle = {
         invalidate, cancelled: 0, disposed: 0,
-        valid: () => !handle.cancelled,
+        valid: () => !handle.cancelled && (options.inputValid?.() ?? true),
         cancel() { handle.cancelled++; },
         watchView(id, notify) {
           if (options.noWatch) return null;
@@ -25,8 +25,8 @@ function fixture(options = {}) {
           handle.replace = () => notify(id);
           if (options.stale) handle.replace();
           return {
-            valid: () => !handle.disposed && !handle.hidden,
-            dispose() { handle.disposed++; }
+            valid: () => !handle.disposed && !handle.hidden && (options.viewValid?.() ?? true),
+            dispose() { handle.disposed++; options.dispose?.(); }
           };
         },
         commit(action) {
@@ -45,7 +45,7 @@ function fixture(options = {}) {
       frames.push(frame);
       return options.present?.(frame) ?? true;
     },
-    reset(id) { resets.push(id); }
+    reset(id) { resets.push(id); options.reset?.(); }
   });
   return {session, actions, handles, views, frames, resets};
 }
@@ -236,6 +236,8 @@ test('re-grab copies only the last painted field and starts a new distance histo
   session.up(point(10), t);
   views[0].painted([{x: 3, y: 1}]);
   views[0].painted(field);
+  // The renderer may reuse its buffer to compute a frame it has not painted yet.
+  field[0].x = 9;
   session.down(point(), t);
   field[0].x = 0;
   assert.deepEqual(views[1].carry, [{x: 2, y: 1}]);
@@ -296,5 +298,79 @@ test('adapter exceptions clean up the failed generation and allow a new stroke',
     assert.ok(session.down(point(), t));
     assert.equal(session.up(point(8), t), 'handled');
     assert.deepEqual(actions, ['M2']);
+  }
+});
+
+test('T06: a transient editor mismatch during movement ends the press immediately', () => {
+  let editor = true, cancelled = 0;
+  const {session, frames, actions, resets} = fixture({inputValid: () => editor}), t = target();
+  session.down(point(), t, () => cancelled++);
+  editor = false;
+  session.move(point(8));
+  editor = true;
+  session.up(point(8), t);
+  assert.deepEqual(actions, []);
+  assert.deepEqual(frames, []);
+  assert.deepEqual(resets, [1]);
+  assert.equal(cancelled, 1);
+});
+
+test('an invalid frame ends its generation even if the next check would pass', () => {
+  for (const key of ['inputValid', 'viewValid']) {
+    let valid = true;
+    const {session, views, actions, resets} = fixture({[key]: () => valid}), t = target();
+    session.down(point(), t);
+    valid = false;
+    assert.equal(views[0].valid(), false);
+    valid = true;
+    assert.equal(views[0].valid(), false);
+    session.up(point(8), t);
+    assert.deepEqual(actions, []);
+    assert.deepEqual(resets, [1]);
+    assert.ok(session.down(point(), t));
+    assert.equal(views[0].valid(), false);
+    assert.equal(views[1].valid(), true);
+  }
+});
+
+test('a throwing validity check cannot leave a preparing or ending session behind', () => {
+  for (const key of ['inputValid', 'viewValid']) {
+    for (const phase of ['down', 'up']) {
+      let fail = phase === 'down';
+      const {session, handles, actions, resets} = fixture({
+        [key]() {
+          if (fail) throw new Error('unavailable');
+          return true;
+        }
+      }), t = target();
+      assert.equal(session.down(point(), t), phase !== 'down');
+      if (phase === 'up') {
+        fail = true;
+        assert.equal(session.up(point(8), t), 'cancelled');
+      }
+      assert.equal(handles[0].disposed, 1);
+      assert.equal(handles[0].cancelled, 1);
+      assert.deepEqual(resets, [1]);
+      fail = false;
+      assert.ok(session.down(point(), t));
+      session.up(point(8), t);
+      assert.deepEqual(actions, ['M2']);
+    }
+  }
+});
+
+test('a cleanup failure cannot skip pointer release or cancel the next gesture', () => {
+  for (const key of ['dispose', 'reset']) {
+    const {session, handles, resets} = fixture({[key]() { throw new Error(key); }}), t = target();
+    let cancelled = 0;
+    session.down(point(), t, () => cancelled++);
+    session.cancel();
+    session.cancel();
+    assert.equal(handles[0].disposed, 1);
+    assert.equal(handles[0].cancelled, 1);
+    assert.deepEqual(resets, [1]);
+    assert.equal(cancelled, 1);
+    assert.ok(session.down(point(), t));
+    assert.equal(session.up(point(8), t), 'handled');
   }
 });
