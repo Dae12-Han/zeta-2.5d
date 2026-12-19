@@ -18,10 +18,11 @@ function fixture(options = {}) {
       const handle = {
         invalidate, cancelled: 0, disposed: 0,
         valid: () => !handle.cancelled && (options.inputValid?.() ?? true),
-        cancel() { handle.cancelled++; },
+        cancel() { handle.cancelled++; options.cancel?.(); },
         watchView(id, notify) {
           if (options.noWatch) return null;
           if (options.watchError) throw new Error('cannot observe');
+          options.watch?.();
           handle.replace = () => notify(id);
           if (options.stale) handle.replace();
           return {
@@ -35,6 +36,7 @@ function fixture(options = {}) {
         }
       };
       handles.push(handle);
+      options.begin?.();
       return handle;
     },
     prepare(view) {
@@ -372,5 +374,89 @@ test('a cleanup failure cannot skip pointer release or cancel the next gesture',
     assert.equal(cancelled, 1);
     assert.ok(session.down(point(), t));
     assert.equal(session.up(point(8), t), 'handled');
+  }
+});
+
+test('cancel during input or watcher setup rejects the press and closes late resources', () => {
+  for (const stage of ['begin', 'watch']) {
+    const options = {[stage]() { session.cancel(); }};
+    const {session, handles, views, actions, resets} = fixture(options), t = target();
+    assert.equal(session.down(point(), t), false);
+    session.move(point(8));
+    session.up(point(8), t);
+    assert.deepEqual(actions, []);
+    assert.equal(views.length, 0);
+    assert.deepEqual(resets, []);
+    assert.equal(handles[0].cancelled, 1);
+    assert.equal(handles[0].disposed, stage === 'watch' ? 1 : 0);
+    delete options[stage];
+    assert.ok(session.down(point(), t));
+    assert.equal(session.up(point(8), t), 'handled');
+    assert.deepEqual(actions, ['M2']);
+  }
+});
+
+test('a nested down cannot claim the pointer while another press is starting', () => {
+  for (const stage of ['begin', 'watch']) {
+    let nested;
+    const options = {[stage]() {
+      delete options[stage];
+      nested = session.down(point(0, 0, 2), t);
+    }};
+    const {session, handles, views} = fixture(options), t = target();
+    assert.ok(session.down(point(), t));
+    assert.equal(nested, false);
+    session.cancel();
+    assert.equal(handles.length, 1);
+    assert.equal(handles[0].disposed, 1);
+    assert.equal(views.length, 1);
+  }
+});
+
+test('release during move validation consumes the latest peak without a trailing drag', () => {
+  for (const key of ['inputValid', 'viewValid']) {
+    for (const dx of [0, 8]) {
+      const options = {};
+      const {session, actions, frames} = fixture(options), t = target();
+      session.down(point(), t);
+      let result;
+      options[key] = () => {
+        delete options[key];
+        result = session.up(point(dx), t);
+        return true;
+      };
+      session.move(point(8));
+      session.up(point(dx), t);
+      assert.equal(result, 'handled');
+      assert.deepEqual(actions, ['M2']);
+      assert.deepEqual(frames.map(f => f.phase), ['release']);
+      assert.deepEqual(frames[0].peakPoint, {x: 158, y: 66});
+    }
+  }
+});
+
+test('throwing commit or tap cancellation closes the view without retrying the action', () => {
+  for (const stage of ['commit', 'cancel']) {
+    const options = {[stage]() { throw new Error(stage); }};
+    const {session, views, handles, actions, resets, frames} = fixture(options), t = target();
+    const dx = stage === 'commit' ? 8 : 0;
+    session.down(point(), t);
+    session.move(point(dx));
+    assert.equal(session.up(point(dx), t), 'handled');
+    // Verify automatic cleanup before any explicit cancel or new press.
+    assert.equal(handles[0].disposed, 1);
+    assert.deepEqual(resets, [1]);
+    assert.equal(views[0].valid(), false);
+    session.up(point(dx), t);
+    session.cancel();
+    assert.deepEqual(actions, dx ? ['M2'] : []);
+    assert.deepEqual(frames.map(f => f.phase), dx ? ['drag'] : []);
+    assert.deepEqual(resets, [1]);
+    assert.equal(handles[0].disposed, 1);
+    assert.equal(handles[0].cancelled, 1);
+    delete options[stage];
+    assert.ok(session.down(point(), t));
+    assert.equal(session.up(point(6), t), 'handled');
+    assert.equal(frames.at(-1).phase, 'release');
   }
 });

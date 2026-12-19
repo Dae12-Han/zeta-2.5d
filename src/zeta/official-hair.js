@@ -55,6 +55,7 @@
   function createHairSession({begin, prepare, present, reset}) {
     let generation = 0;
     let view = null;
+    let starting = null;
 
     function stop(press) {
       if (!press || view !== press) return;
@@ -86,8 +87,23 @@
       }
     }
 
+    function cancel() {
+      if (starting) starting.cancelled = true;
+      stop(view);
+    }
+
     function down(point, target, onCancel) {
-      if (view && view.state !== 'released') return false;
+      if (starting || (view && view.state !== 'released')) return false;
+      // Reserve the pointer before any adapter can re-enter down or cancel.
+      starting = {cancelled: false};
+      try {
+        return startPress(point, target, onCancel, starting);
+      } finally {
+        starting = null;
+      }
+    }
+
+    function startPress(point, target, onCancel, setup) {
       const previous = view;
       const zone = target?.zone;
       const eligible = target?.token && finite(point.id) && finite(point.x) && finite(point.y) &&
@@ -98,7 +114,7 @@
             valid(previous) && previous.field) carry = previous.field;
         stop(previous);
       }
-      if (!eligible) return false;
+      if (!eligible || setup.cancelled) return false;
 
       const press = {
         state: 'preparing', start: {...point}, token: target.token, zone: {...zone, source: {...zone.source}},
@@ -106,9 +122,8 @@
         threshold: Math.min(6, Math.min(zone.rx, zone.ry) / 2)
       };
       // A watcher may report invalidation synchronously while it is being installed.
-      let stale = false;
       function invalidate() {
-        stale = true;
+        setup.cancelled = true;
         stop(press);
       }
       const handle = attempt(() => begin(target, () => {
@@ -116,8 +131,8 @@
       }));
       if (!handle) return false;
       press.handle = handle;
-      const watch = !stale && attempt(() => handle.watchView(press.generation, invalidate));
-      if (!watch || stale) {
+      const watch = !setup.cancelled && attempt(() => handle.watchView(press.generation, invalidate));
+      if (!watch || setup.cancelled) {
         if (watch) attempt(() => watch.dispose());
         attempt(() => handle.cancel());
         return false;
@@ -135,7 +150,7 @@
         },
         stop: invalidate
       }));
-      if (!ready || stale || view !== press) {
+      if (!ready || setup.cancelled || view !== press) {
         stop(press);
         return false;
       }
@@ -157,10 +172,11 @@
       const press = view;
       if (press?.state !== 'held' || point.id !== press.start.id) return;
       if (!finite(point.x) || !finite(point.y)) return stop(press);
-      if (!valid(press)) return;
+      // A synchronous up inside valid() must see this movement, including a return.
       const sample = measureStroke(press, point, history);
       press.peak = sample.peak;
       press.pending = sample.pending;
+      if (!valid(press) || press.state !== 'held' || press.pending !== sample.pending) return;
       if (sample.dragging) show(press, 'drag', point, sample);
     }
 
@@ -178,13 +194,20 @@
 
       // End ownership before either consumer can re-enter. Recovery has its own watcher.
       press.state = 'released';
-      if (action) press.handle.commit(action);
-      else press.handle.cancel();
+      try {
+        if (action) press.handle.commit(action);
+        else press.handle.cancel();
+      } catch {
+        // The action may already have been applied. Never replay it or the click.
+        if (action) attempt(() => press.handle.cancel());
+        stop(press);
+        return 'handled';
+      }
       show(press, action ? 'release' : 'tap', point, sample);
       return 'handled';
     }
 
-    return {down, move, up, cancel: () => stop(view)};
+    return {down, move, up, cancel};
   }
 
   const api = {createHairSession};
