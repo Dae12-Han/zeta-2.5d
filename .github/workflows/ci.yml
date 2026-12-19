@@ -32,6 +32,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check extension versions and documentation links
         run: npm run check:repo
+      - name: Check module boundaries and script dependencies
+        run: npm run check:architecture
       - name: Identify documentation-only changes
         id: changes
         run: node scripts/check-repo.mjs --docs-only >> "$GITHUB_OUTPUT"
