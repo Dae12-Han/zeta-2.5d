@@ -27,13 +27,22 @@ test('reject invalid actions and include the separator in the editor limit',()=>
  assert.throws(()=>appendAction('🙂','나',3),{code:'too_long'});
  assert.throws(()=>appendAction('',tap,0),{code:'too_long'});
 });
+test('the input API keeps the draft policy error codes and player notices',()=>{
+ assert.throws(()=>appendAction('원문','가\r나'),{
+  code:'invalid_action',message:'한 줄의 행동 지문이 필요해요.'
+ });
+ assert.throws(()=>appendAction('가'.repeat(4999),'나'),{
+  code:'too_long',message:'입력 한도를 넘어요. 글을 줄여 주세요.'
+ });
+ assert.equal(appendAction(tap+'\r\n  ',tap,0),tap+'\r\n  ');
+});
 test('official input loads in its own frame script without legacy chat handlers',()=>{
  const manifest=JSON.parse(readFileSync(new URL('../../extension/manifest.json',import.meta.url)));
  const entry=manifest.content_scripts.find(script=>script.js.includes('src/zeta/official-player.js'));
  assert.deepEqual(entry.matches,['https://labs.zeta-ai.io/*/vn/*']);
  assert.equal(entry.all_frames,true);
  assert.deepEqual(entry.js,[
-  'src/zeta/official-input.js','src/zeta/official-hover.js',
+  'src/zeta/official-draft.js','src/zeta/official-input.js','src/zeta/official-hover.js',
   'src/zeta/official-touch-math.js','src/zeta/official-touch-surface.js','src/zeta/official-cheek.js',
   'src/zeta/official-cheek-pointer.js','src/zeta/official-cheek-view.js',
   'src/zeta/official-touch-settings.js','src/zeta/official-player.js'
