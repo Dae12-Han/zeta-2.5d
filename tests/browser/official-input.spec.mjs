@@ -2065,6 +2065,47 @@ test('stage 3 T07: compare native image drag, selection and wheel with touch dis
   } finally { await context.close(); }
 });
 
+test('stage 3 T07/T40: interrupted hair drags preserve the native click baseline', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const button = page.getByRole('button', toggle), body = page.locator('body');
+    const canvas = page.locator('main canvas'), image = page.locator('main img');
+    async function drag(enabled, reason) {
+      await body.evaluate(el => { el.dataset.progress = '0'; });
+      await page.mouse.move(hair.x, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 9, hair.y, {steps: 3});
+      if (enabled) await expect(canvas).toBeVisible();
+      if (reason === 'escape') await page.keyboard.press('Escape');
+      if (reason === 'lost canvas' && enabled) await canvas.evaluate(el => el.remove());
+      await expect(canvas).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+      await page.mouse.move(left.x, left.y);
+      await page.mouse.up();
+      return body.getAttribute('data-progress');
+    }
+    let menus = 0;
+    for (const draggable of [true, false]) {
+      await image.evaluate((el, value) => { el.draggable = value; }, draggable);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      const baseline = await drag(false, 'escape');
+      expect(baseline).toBe(draggable ? '0' : '1');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+      for (const reason of ['escape', 'lost canvas']) {
+        expect(await drag(true, reason), reason).toBe(baseline);
+        await page.getByRole('button', {name: '신고'}).click();
+        await expect(body).toHaveAttribute('data-menu', String(++menus));
+      }
+    }
+    await expect(body).not.toHaveAttribute('data-actions', /M2/);
+    await expect(page.locator('textarea')).toHaveValue('');
+  } finally { await context.close(); }
+});
+
 test('stage 3 T06/T11/T15/T40: frame exit and room changes invalidate a held stroke', async ({}, info) => {
   const context = await withHair(info);
   try {

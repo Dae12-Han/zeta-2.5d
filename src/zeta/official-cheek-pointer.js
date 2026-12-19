@@ -20,6 +20,9 @@
     const options = {capture: true, signal};
     let pointer = null;
     let click = null;
+    // Only a drag we prevented can leave an extra native click after the
+    // session ends. Keep its origin independently of capture and rendering.
+    let blockedDrag = null;
 
     function release() {
       const held = pointer;
@@ -28,15 +31,21 @@
       if (held && !held.hair && held.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id);
     }
 
-    function cancel() {
+    function cancelGesture() {
       click = null;
       release();
       session.cancel();
     }
 
+    function cancel() {
+      blockedDrag = null;
+      cancelGesture();
+    }
+
     function down(event) {
       if (!mouse(event)) return;
       click = null;
+      blockedDrag = null;
       if (pointer || event.button !== 0 || event.buttons !== 1) return;
       const point = sample(event);
       const target = pick(point.x, point.y);
@@ -65,7 +74,7 @@
     }
 
     function track(event) {
-      const held = pointer;
+      const held = pointer ?? blockedDrag;
       if (!held || !mouse(event) || held.id !== event.pointerId) return;
       // Capture can keep delivering moves outside this frame without pointerout.
       const point = sample(event);
@@ -75,12 +84,12 @@
       if (outside(point) || history.some(outside)) return cancel();
 
       // Extra buttons cancel the action. Track only the pending primary click.
-      if (!held.chord && (event.buttons & ~1)) {
+      if (pointer && !held.chord && (event.buttons & ~1)) {
         held.chord = true;
         session.cancel();
       }
       if (event.buttons & 1) {
-        if (held.chord) return;
+        if (!pointer || held.chord) return;
         // Measure every intermediate position, but present only the latest one.
         session.move(point, history);
         if (!held.hair) consume(event);
@@ -94,6 +103,9 @@
         id: held.id, x: Math.floor(x), y: Math.floor(y),
         target: held.element.hasPointerCapture(held.id) ? held.element : clickTarget(held.element, event.target)
       };
+      const preventedDrag = blockedDrag !== null;
+      blockedDrag = null;
+      if (!pointer) return; // Already cancelled. Only match the ensuing click.
       release();
       if (held.chord) return;
       if (event.type === 'pointerup') {
@@ -103,7 +115,7 @@
           if (result === 'handled') consume(event);
           // A native image drag normally prevents a click even on outside release.
           // Only discard the marker when the page would have received a click.
-          else if (!held.blockedDrag) click = null;
+          else if (!preventedDrag) click = null;
         }
       } else {
         session.cancel();
@@ -117,7 +129,7 @@
       if (!atEnd && !event.cancelBubble) return;
       if (!event.isTrusted || !pointer?.hair || pointer.image !== event.target || event.defaultPrevented) return;
       event.preventDefault();
-      pointer.blockedDrag = event.defaultPrevented;
+      if (event.defaultPrevented) blockedDrag = {id: pointer.id, element: pointer.element};
     }
 
     doc.addEventListener('pointerdown', down, options);
@@ -132,20 +144,21 @@
     }, options);
     for (const type of ['lostpointercapture', 'pointercancel']) {
       doc.addEventListener(type, event => {
-        if (pointer?.id === event.pointerId) cancel();
+        if ((pointer ?? blockedDrag)?.id === event.pointerId) cancel();
       }, options);
     }
     doc.addEventListener('keydown', event => {
-      if (event.key === 'Escape') cancel();
+      if (event.key === 'Escape') cancelGesture();
     }, options);
     doc.addEventListener('pointerout', event => {
-      if (pointer?.id === event.pointerId && !event.relatedTarget) cancel();
+      if ((pointer ?? blockedDrag)?.id === event.pointerId && !event.relatedTarget) cancel();
     }, options);
     doc.addEventListener('visibilitychange', cancel, options);
-    for (const type of ['blur', 'resize']) win.addEventListener(type, cancel, {signal});
+    win.addEventListener('blur', cancel, {signal});
+    win.addEventListener('resize', cancelGesture, {signal});
     // Following the caret in the reply box doesn't move the portrait.
     win.addEventListener('scroll', event => {
-      if (!isEditorScroll?.(event.target)) cancel();
+      if (!isEditorScroll?.(event.target)) cancelGesture();
     }, options);
     signal.addEventListener('abort', cancel, {once: true});
   }
