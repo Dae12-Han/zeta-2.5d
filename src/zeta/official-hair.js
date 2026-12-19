@@ -115,6 +115,8 @@
         if (press.state !== 'released') invalidate();
       }));
       if (!handle) return false;
+      // Keep focus in the composing editor without opening a view or gesture.
+      if (handle.deferred) return 'deferred';
       press.handle = handle;
       const watch = !setup.cancelled && attempt(() => handle.watchView(press.generation, invalidate));
       if (!watch || setup.cancelled) {

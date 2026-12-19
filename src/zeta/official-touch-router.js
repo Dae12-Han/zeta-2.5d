@@ -26,7 +26,7 @@
         onCancel?.();
       });
       if (!accepted && active === press) cancel();
-      return accepted && active === press;
+      return active === press && accepted;
     }
 
     function move(point, history) {

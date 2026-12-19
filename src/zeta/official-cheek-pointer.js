@@ -80,8 +80,10 @@
       if (pointer || event.button !== 0 || event.buttons !== 1) return;
       const point = sample(event);
       const target = pick(point.x, point.y);
-      if (!session.down(point, target, () => { if (!pointer?.chord) release(); })) return;
-      const hair = target?.zone?.part === 'hair';
+      const accepted = session.down(point, target, () => { if (!pointer?.chord) release(); });
+      if (!accepted) return;
+      // A deferred IME press needs capture and preventDefault even on hair.
+      const hair = accepted !== 'deferred' && target?.zone?.part === 'hair';
       pointer = {element: event.target, id: point.id, chord: false, hair};
       if (hair) {
         // Track on the document without retargeting native outside clicks.
