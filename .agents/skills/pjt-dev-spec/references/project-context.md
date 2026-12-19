@@ -3,7 +3,7 @@
 제타 웹 크롬 확장의 설계를 조사할 때 사용하는 참고 자료다. 작업 대상과 실제 파일이 일치하는 경우에만 적용한다.
 다른 프로젝트를 다룰 때는 그 프로젝트의 소스와 규칙을 조사한다.
 
-조사 기준: 2026-12-10 기능별 구조로 정리한 개발본. 아래 소스 위치를 탐색의 출발점으로 사용한다.
+조사 기준: 2026-12-19 공식 비주얼노벨 플레이어. 아래 소스 위치를 탐색의 출발점으로 사용한다.
 작업을 시작할 때 실제 파일·설정과 최신 검증 기록을 다시 확인한다. 소스나 기록이 없다면 미확인으로 적고, 스킬의 설명을 실행 증거로 대신하지 않는다.
 
 ## 작업 위치와 규칙
@@ -20,15 +20,13 @@
 | 영역 | 경로 후보 | 확인할 내용 |
 | --- | --- | --- |
 | 제품 설명 | `README.md` | 기획 의도·기능·이미지 요구·검증 범위 |
-| 개발·검증 문서 | `docs/DEVELOPMENT_DRAFT.md`, `docs/DEMO_VALIDATION_PLAN.md`, `docs/EXPLICIT_NARRATION_VALIDATION.md` | 현재 설계와 과거 스냅샷, 실제 제타 미검증 항목 |
-| 장면 UI | `src/app/panel.mjs`, `src/scene/panel.html`, `src/scene/novel.mjs`, `src/scene/reading.mjs` | 조립·읽기 위치·타이핑·페이지 분할·작성창 |
-| 지문 처리 | `src/zeta/story.js`, `src/scene/narration.mjs` | DOM의 지문·화자·행 주체, 명시적 동작 판정과 중복 연출 상태 |
-| 표정과 터치 | `src/touch/expression-touch.mjs`, `src/character/expression-pack.mjs`, `src/touch/engine.js`, `src/touch/renderer.js` | 표정 자산·검출 좌표·자동 pose·직접 터치 우선권 |
-| 원본 사진 제스처 | `src/touch/interaction-profiles.mjs`, `src/touch/gesture-math.mjs`, `src/touch/palm-lean.mjs`, `src/touch/gestures.mjs`, `src/touch/gesture-renderer.mjs` | 부위 판정·상태·변형 한도·표시·행동 콜백 |
-| 얼굴 검출 | `src/character/face-auto.mjs`, `src/character/face-geometry.mjs`, `vendor/mediapipe/dependencies.json` | MediaPipe 연동과 환경 독립 기하, 번들 모델·WASM 출처 |
-| 제타 연동 | `src/zeta/link.mjs`, `src/app/content.js`, `src/zeta/composer.js` | 활성 방·프레임·입력 준비・전송・충돌・중복 요청 |
-| 패키징 | `extension/manifest.json`, `scripts/build.mjs` | 권한·CSP·명시적 복사 목록·빌드 출력 경로 |
-| 로컬 모의 환경 | `demos/novel-demo.html`, `demos/novel-demo.mjs`, `demos/fixture.html`, `demos/test-transport.mjs` | 작성한 예시 답변과 실제 제타 전송의 구분 |
+| 개발·검증 문서 | `docs/SRS.md`, `docs/DEVELOPMENT_GUIDE.md`, `docs/LEGACY_INSTALLATION.md` | 제품 범위와 현재 실행 방법, 과거 소스 복구 |
+| 플레이어 | `src/zeta/official-player.js` | 활성 방, 프레임, 터치 설정과 취소 |
+| 제타 입력 | `src/zeta/official-input.js` | 원문 보존과 중복·충돌 방지 |
+| 호버 | `src/zeta/official-hover.js`, `src/character/official-zones.mjs` | 영역 변환, 손 표시, 캐릭터 전환 |
+| 얼굴 분석 | `src/character/detect.mjs`, `src/character/face-auto.mjs`, `src/character/face-geometry.mjs` | 이미지 요청 경계, MediaPipe와 좌표 계산 |
+| 패키징 | `extension/manifest.json`, `scripts/build.mjs`, `scripts/runtime-assets.json` | 권한·CSP·복사 목록·모델 출처 |
+| 로컬 모의 환경 | `tests/browser/official-input.spec.mjs` | 실제 번들 모델과 테스트용 입력 호출 구분 |
 
 HTML/CSS/JavaScript와 ES modules, 일부 브라우저 global/CommonJS 호환 코드, Canvas/WebGL을 사용한다.
 자동 테스트는 Node 내장 `node:test`와 `assert`를 쓴다. npm·TypeScript·서버 프레임워크·CI 설정이 있다고 가정하지 않는다.

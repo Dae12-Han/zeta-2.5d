@@ -22,9 +22,9 @@
 
 | 순서 | 현재 근거 | 중앙화할 책임과 효과 |
 | --- | --- | --- |
-| 1 | [눈맞춤 정책](../../src/scene/eye-contact-cues.mjs) 17–19행, [세션](../../src/scene/eye-contact-session.mjs) `move`, [화면](../../src/scene/eye-contact-view.mjs) 36–37행에 `.55`와 `.15` 반복 | 시선 피함·정면·중간 위치의 순수 분류. 현재 값은 같지만 한 곳만 조정하면 이력·행동·안내가 달라질 수 있다. |
-| 2 | [동작 목록](../../src/touch/interaction-profiles.mjs) 3–12행, [쓰다듬기](../../src/touch/expression-touch.mjs) 14·57행, [대상 지정](../../src/zeta/link.mjs) 2–5행 | 동작 메타데이터. 일반 동작 8개와 쓰다듬기의 이름·행동, 대상 부위가 별도로 관리된다. 신규 동작 추가 시 대상 지정 누락을 줄인다. |
-| 3 | [패널](../../src/app/panel.mjs) 49–56행, [당시 거리 화면 검증](../DISTANCE_INTERACTION_VALIDATION.md), [눈맞춤 화면](../../src/scene/eye-contact-view.mjs) 26–28행, [읽기 화면](../../src/scene/novel.mjs) 22–37행 | 모드 전환과 취소의 조립 책임. 동일한 시트 닫기와 상호 취소 배선을 한곳에서 관리한다. 현재 버그가 재현됐다는 판단은 아니다. |
+| 1 | [눈맞춤 정책](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/eye-contact-cues.mjs) 17–19행, [세션](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/eye-contact-session.mjs) `move`, [화면](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/eye-contact-view.mjs) 36–37행에 `.55`와 `.15` 반복 | 시선 피함·정면·중간 위치의 순수 분류. 현재 값은 같지만 한 곳만 조정하면 이력·행동·안내가 달라질 수 있다. |
+| 2 | [동작 목록](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/touch/interaction-profiles.mjs) 3–12행, [쓰다듬기](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/touch/expression-touch.mjs) 14·57행, [대상 지정](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/zeta/link.mjs) 2–5행 | 동작 메타데이터. 일반 동작 8개와 쓰다듬기의 이름·행동, 대상 부위가 별도로 관리된다. 신규 동작 추가 시 대상 지정 누락을 줄인다. |
+| 3 | [패널](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/app/panel.mjs) 49–56행, [당시 거리 화면 검증](../DISTANCE_INTERACTION_VALIDATION.md), [눈맞춤 화면](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/eye-contact-view.mjs) 26–28행, [읽기 화면](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/novel.mjs) 22–37행 | 모드 전환과 취소의 조립 책임. 동일한 시트 닫기와 상호 취소 배선을 한곳에서 관리한다. 현재 버그가 재현됐다는 판단은 아니다. |
 | 4 | [자산 명세](../../scripts/runtime-assets.json)의 6개 경로, [준비 스크립트](../../scripts/prepare-assets.mjs), [빌드](../../scripts/build.mjs) 51–56행 | 다운로드·검사·복사 대상 목록. 이미 있는 JSON을 빌드에서도 읽어 자산 추가·변경 시 수동 목록 동기화를 줄인다. |
 
 ## 제안 설계와 호출 관계
@@ -60,7 +60,7 @@
 
 ## 유지할 경계와 보류 후보
 
-- [이미지 제한](../../src/character/image-safety.mjs)의 `IMAGE_LIMITS`는 이미 [로더](../../src/character/image-loader.mjs)와 [등록 세션](../../src/character/appearance-session.mjs)이 공유한다. 전역 constants 파일로 옮길 필요가 없다.
+- [이미지 제한](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/image-safety.mjs)의 `IMAGE_LIMITS`는 이미 [로더](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/image-loader.mjs)와 [등록 세션](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/appearance-session.mjs)이 공유한다. 전역 constants 파일로 옮길 필요가 없다.
 - 지문·거리·눈맞춤은 인식 범위가 다르다. 전체 정규식·부정 표현 목록을 하나로 합치면 기존 판정이 바뀔 수 있어 보류한다. 이름 처리 공통화도 별칭 충돌·소유격 규칙을 먼저 비교해야 한다.
 - 거리와 눈맞춤의 세션은 유사하지만 사용 가능 조건·드래그 방향·이력·취소 복귀가 다르므로 하나의 거대 세션으로 합치지 않는다.
 - `ZetaLink`와 classic content script의 채널 문자열·방 URL 규칙도 중복이 있으나 실행 형식이 달라 별도 검토 대상으로 둔다. 이번 우선순위에는 포함하지 않는다.

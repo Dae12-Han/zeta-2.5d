@@ -40,13 +40,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Check play flow in built extension
-        id: browser
         run: npm run test:browser
-      - name: Upload screenshots from failed tests
-        if: ${{ failure() && steps.browser.outcome == 'failure' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: failed-play-flow-${{ github.run_attempt }}
-          path: test-results/**/failure-*.png
-          if-no-files-found: ignore
-          retention-days: 3
