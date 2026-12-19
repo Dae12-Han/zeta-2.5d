@@ -50,7 +50,7 @@ Manifest와 두 로컬 데모는 classic Composer보다 정책 스크립트를 �
 
 브라우저 로그에서는 이전 [중앙화 검증](CENTRALIZATION_VALIDATION.md)에서 변경 전에도 재현한 MutationObserver 대상 오류와 MediaPipe XNNPACK INFO 메시지가 다시 관찰됐다. 이 로그의 발생 주체를 확정하거나 이번 작업에서 해결했다고 기록하지 않는다.
 
-코드 세 작업과 문서 갱신은 별도 커밋으로 분리한다. 기존 로컬 `appearance=single` fixture 분기와 데모 전달·과거 기록의 차이, 이번 요청과 무관한 저장소 이름 변경 파일은 게시에 섞지 않는다. 원격에 이미 반영된 `zeta-2.5d` 이름은 기준 사본에서 유지한다.
+코드 세 작업과 문서 갱신은 별도 커밋으로 분리한다. 기존 로컬 `appearance=single` fixture 분기와 데모 전달·과거 기록의 차이, 이번 요청과 무관한 저장소 이름 변경 파일은 게시에 섞지 않는다. 기준 사본에서는 검증 당시 원격 저장소에 반영된 이름을 그대로 유지한다.
 
 <a id="live-zeta-2026-12-14"></a>
 
