@@ -164,7 +164,7 @@
 
  // The verified editor belongs to the room. A toggle only ends the gesture session.
  let binding={};
- let session=null, enabled=false, room=null, revision=0;
+ let session=null, room=null;
  // A small control should not intercept the player's existing controls.
  let layoutFrame=0;
  const controls='button,a[href],[role="button"],input,textarea,[contenteditable="true"]';
@@ -296,6 +296,7 @@
    window.addEventListener('scroll',positionToggle,{capture:true,passive:true});
   }
   positionToggle();
+  const enabled=settings.enabled;
   if(!enabled)stop();
   else if(!session){
    const controller=new AbortController();
@@ -385,11 +386,12 @@
  }
  globalThis.ZetaOfficialPlayer=Object.freeze({begin,pick:(x,y)=>session?.targets?.pick(x,y)??null});
 
- function apply(value){
-  revision++;
-  enabled=value!==false;
-  sync();
- }
+ const settings=globalThis.ZetaOfficialTouchSettings.createTouchSettings({
+  read:async()=>(await chrome.storage.local.get(setting))[setting],
+  write:value=>chrome.storage.local.set({[setting]:value}),
+  onChange:sync,
+  onError:operation=>inform(operation==='read'?'터치 설정을 읽지 못했어요.':'터치 설정을 저장하지 못했어요.')
+ });
  for(const type of ['pointerdown','pointerup','keydown','keyup']){
   button.addEventListener(type,event=>event.stopPropagation());
  }
@@ -398,33 +400,15 @@
   if(!event.isTrusted || button.disabled)return;
   if(event.shiftKey&&session?.toggleDebug){session.toggleDebug();return;}
   button.disabled=true;
-  const previous=enabled;
-  apply(!previous);
-  const pending=revision;
   try{
-   await chrome.storage.local.set({[setting]:enabled});
-  }catch{
-   if(pending===revision)apply(previous);
-   inform('터치 설정을 저장하지 못했어요.');
+   await settings.toggle();
   }finally{button.disabled=false;}
  });
  chrome.storage.onChanged.addListener((changes,area)=>{
-  if(area==='local' && Object.hasOwn(changes,setting))apply(changes[setting].newValue);
+  if(area==='local' && Object.hasOwn(changes,setting))settings.apply(changes[setting].newValue);
  });
- async function load(){
-  const initial=revision;
-  try{
-   const values=await chrome.storage.local.get(setting);
-   if(initial===revision)apply(values[setting]);
-  }catch{
-   if(initial===revision){
-    apply(false);
-    inform('터치 설정을 읽지 못했어요.');
-   }
-  }
- }
  window.navigation.addEventListener('currententrychange',sync);
  window.addEventListener('pagehide',()=>{stop();binding={};detach();});
- window.addEventListener('pageshow',event=>{if(event.persisted)load();});
- load();
+ window.addEventListener('pageshow',event=>{if(event.persisted)settings.load();});
+ settings.load();
 })();
