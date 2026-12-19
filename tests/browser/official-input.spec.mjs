@@ -222,11 +222,12 @@ test('T08: unavailable reply explains failure without queuing an edit',async({},
   await expect(page.getByRole('button',toggle)).toBeVisible();
   const editor=page.getByRole('textbox');
   await editor.fill('원문');
-  for(const key of ['disabled','readOnly']){
-   await editor.evaluate((el,key)=>{el[key]=true;},key);
+  for(const key of ['disabled','readOnly','inert']){
+   const target=key==='inert'?page.locator('form'):editor;
+   await target.evaluate((el,key)=>{el[key]=true;},key);
    await begin(page);await commit(page,false);
    await expect(page.locator('output')).toContainText('답장을 입력할 수 있을 때');
-   await editor.evaluate((el,key)=>{el[key]=false;},key);
+   await target.evaluate((el,key)=>{el[key]=false;},key);
    await commit(page,false);
    await expect(editor).toHaveValue('원문');
   }
@@ -280,21 +281,21 @@ test('T06: switching visible dialogue nodes and back invalidates the gesture',as
  }finally{await context.close();}
 });
 
-test('composer counter changes preserve the scene and successful input',async({},info)=>{
+for(const hidden of [true,false])test('composer counter preserves the scene, aria-hidden='+hidden,async({},info)=>{
  const context=await withTestInput(info);
  try{
   const page=context.pages()[0];
   await page.goto(room);
   await expect(page.getByRole('button',toggle)).toBeVisible();
   const editor=page.getByRole('textbox');
-  await editor.evaluate(el=>{
+  await editor.evaluate((el,hidden)=>{
    const count=document.createElement('span');
-   count.setAttribute('aria-hidden','true');
+   if(hidden)count.setAttribute('aria-hidden','true');
    el.oninput=()=>{
     count.textContent=String(el.value.length);
     el.after(count);
    };
-  });
+  },hidden);
   await begin(page);await commit(page,true);
   await expect(page.locator('output')).toBeEmpty();
   await expect(editor).toHaveValue(action);
@@ -303,5 +304,63 @@ test('composer counter changes preserve the scene and successful input',async({}
   await commit(page,true,'*머리를 쓰다듬는다.*');
   await expect(editor).toHaveValue(action+'\n*머리를 쓰다듬는다.*');
   await expect(page.locator('output')).toBeEmpty();
+ }finally{await context.close();}
+});
+
+test('T06: switching actors without changing the line cancels the press',async({},info)=>{
+ const context=await withTestInput(info);
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  await expect(page.getByRole('button',toggle)).toBeVisible();
+  const actor=page.locator('img').first();
+  await actor.evaluate(el=>{
+   const other=el.cloneNode();
+   other.alt='다른 인물';
+   other.hidden=true;
+   el.after(other);
+  });
+  await begin(page);
+  await actor.evaluate(el=>{
+   el.hidden=true;
+   el.nextElementSibling.hidden=false;
+   el.hidden=false;
+   el.nextElementSibling.hidden=true;
+  });
+  await commit(page,false);
+  await begin(page);
+  for(const hide of [true,false])await actor.evaluate((el,hide)=>{
+   el.style.display=hide?'none':'block';
+   el.nextElementSibling.hidden=!hide;
+  },hide);
+  await commit(page,false);
+  await expect(page.getByRole('textbox')).toHaveValue('');
+  await begin(page);
+  await actor.evaluate(el=>{el.style.transform='translateY(2px)';});
+  await commit(page,true);
+ }finally{await context.close();}
+});
+
+test('UX-02: scrolling a native menu under the toggle preserves menu clicks',async()=>{
+ const context=await open('');
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  const button=page.getByRole('button',toggle);
+  await expect(button).toBeVisible();
+  await page.evaluate(()=>{
+   document.body.style.height='1600px';
+   const menu=document.createElement('button');
+   menu.id='menu';
+   menu.style.cssText='position:absolute;top:600px;right:0;width:100px;height:50px';
+   menu.onclick=()=>{menu.textContent='열림';};
+   document.body.append(menu);
+   return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  await page.evaluate(()=>window.scrollTo(0,600));
+  await expect.poll(()=>page.evaluate(()=>document.elementFromPoint(270,26).id)).toBe('menu');
+  await page.mouse.click(270,26);
+  await expect(page.locator('#menu')).toHaveText('열림');
+  await expect(button).toHaveAttribute('aria-pressed','true');
  }finally{await context.close();}
 });

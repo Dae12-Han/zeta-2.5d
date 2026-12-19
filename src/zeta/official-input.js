@@ -9,7 +9,7 @@ function fail(code, message) {
 }
 
 function writable(input) {
- return input && !input.matches(':disabled') && !input.readOnly &&
+ return input && !input.closest('[inert]') && !input.matches(':disabled') && !input.readOnly &&
   input.getAttribute('aria-disabled') !== 'true' && input.getAttribute('aria-readonly') !== 'true';
 }
 

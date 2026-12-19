@@ -33,10 +33,13 @@
   }
   return null;
  }
- function readDialogue(dialogue,nodes){
+ function readDialogue(dialogue,nodes,replyForm){
+  // A reply form can include visible counters and validation messages.
+  // Never exclude the dialogue itself if a form wraps the entire player.
   const walker=document.createTreeWalker(dialogue,NodeFilter.SHOW_TEXT,{
    acceptNode(node){
     const element=node.parentElement;
+    if(replyForm?.contains(element))return NodeFilter.FILTER_REJECT;
     if(!node.textContent.trim()||element.closest('button,[role="button"],[contenteditable],textarea,[aria-hidden="true"],[role="tooltip"],script,style,svg')||!visible(element)){
      return NodeFilter.FILTER_REJECT;
     }
@@ -81,25 +84,27 @@
  }
 
 
- function scene(){
+ function scene(editor){
   const key=roomKey();
   if(!key || document.hidden)return null;
   const dialogue=playerDialogue();
   if(!dialogue)return null;
   const nodes=[];
-  const line=readDialogue(dialogue,nodes);
+  const form=editor?.closest('form,[role="form"]');
+  const replyForm=form && form!==dialogue && dialogue.contains(form)?form:null;
+  const line=readDialogue(dialogue,nodes,replyForm);
   const sprite=sceneSprite(dialogue,line);
-  return sprite ? {key,dialogue,line,sprite,nodes} : null;
+  return sprite ? {key,dialogue,line,sprite,nodes,replyForm} : null;
  }
- function matches(start){
-  const now=scene();
+ function matches(start,editor){
+  const now=scene(editor);
   return !!now && now.key===start.key && now.dialogue===start.dialogue &&
    now.line===start.line && now.sprite.image===start.sprite.image &&
    now.sprite.url===start.sprite.url && now.sprite.name===start.sprite.name;
  }
 
  // A → B → A must invalidate the press even if the final snapshot matches.
- function watchGesture({dialogue,sprite,line,nodes}){
+ function watchGesture({dialogue,sprite,line,nodes,replyForm}){
   let stale=false;
   const containsLine=element=>nodes.some(node=>element.contains(node));
   function inspect(records){
@@ -107,18 +112,21 @@
    // A synchronous round trip may already be invisible in the final DOM.
    for(const record of records){
     const {target,type,attributeName,removedNodes}=record;
-    if(target===sprite.image ||
+    const changesImage=target===sprite.image && ['src','srcset','alt'].includes(attributeName);
+    const hidesActor=attributeName==='hidden' && target.contains(sprite.image);
+    if(changesImage || hidesActor ||
        (type==='characterData' && nodes.includes(target)) ||
-       (type==='childList' && [...removedNodes].some(containsLine)) ||
+       (type==='childList' && [...removedNodes].some(node=>node.contains(sprite.image)||containsLine(node))) ||
        (['hidden','aria-hidden'].includes(attributeName) && containsLine(target))){
      cancel();
      return;
     }
    }
+   if(!visible(sprite.image))return cancel();
    // Use the same visible text filter as scene() for additions and styling.
    // Editor decorations can change during the native input transaction.
    const current=[];
-   if(readDialogue(dialogue,current)!==line || current.length!==nodes.length ||
+   if(readDialogue(dialogue,current,replyForm)!==line || current.length!==nodes.length ||
       current.some((node,i)=>node!==nodes[i]))cancel();
   }
   function cancel(){
@@ -130,7 +138,13 @@
    subtree:true,childList:true,characterData:true,
    attributeFilter:['hidden','aria-hidden','class','style']
   });
-  observer.observe(sprite.image,{attributeFilter:['src','srcset','alt']});
+  // Watch only the selected actor and its containers during this press.
+  // An animation changing the transform alone must not cancel a gesture.
+  observer.observe(sprite.image,{attributeFilter:['src','srcset','alt','hidden','class','style']});
+  for(let parent=sprite.image.parentElement;parent;parent=parent.parentElement){
+   if(dialogue.contains(parent))continue;
+   observer.observe(parent,{childList:true,attributeFilter:['hidden','class','style']});
+  }
   return {
    valid(){inspect(observer.takeRecords());return !stale;},
    cancel
@@ -204,6 +218,7 @@
  function detach(){
   layoutObserver.disconnect();
   window.removeEventListener('resize',positionToggle);
+  window.removeEventListener('scroll',positionToggle,true);
   cancelAnimationFrame(layoutFrame);
   layoutFrame=0;
   host.remove();
@@ -220,6 +235,7 @@
    document.documentElement.append(host);
    layoutObserver.observe(document.body,{childList:true,subtree:true,attributeFilter:['hidden','class','style']});
    window.addEventListener('resize',positionToggle);
+   window.addEventListener('scroll',positionToggle,{capture:true,passive:true});
   }
   positionToggle();
   if(!enabled)stop();
@@ -237,10 +253,10 @@
  function begin(){
   const owner=session;
   if(!owner)return null;
-  const start=scene();
+  const editor=owner.composer.editor();
+  const start=scene(editor);
   if(!start || start.key!==room)return null;
   owner.gesture?.cancel();
-  const editor=owner.composer.editor();
   if(!editor){
    inform('제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.');
    return null;
@@ -249,7 +265,7 @@
   const gesture=watchGesture(start);
   owner.gesture=gesture;
   let finished=false;
-  const current=()=>session===owner && gesture.valid() && matches(start) &&
+  const current=()=>session===owner && gesture.valid() && matches(start,editor) &&
    owner.composer.editor()===editor;
   return {
    image:start.sprite.image,
