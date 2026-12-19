@@ -1276,8 +1276,8 @@ test('T27: mesh moves a landmark and a failed draw cancels only the unfinished g
       CanvasRenderingContext2D.prototype.drawImage = original;
       return {shift, actions, cancelled, restored: clean()};
     });
-    expect(result.shift).toBeGreaterThan(6);
-    expect(result.shift).toBeLessThan(8);
+    expect(result.shift).toBeGreaterThan(9);
+    expect(result.shift).toBeLessThan(11);
     expect(result.actions).toEqual(['M9']);
     expect(result.cancelled && result.restored).toBe(true);
   } finally { await context.close(); }

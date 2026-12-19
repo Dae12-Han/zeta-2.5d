@@ -8,7 +8,7 @@
   const y=rect.top+offset(py,rect.height-face.height*scale);
   const source={x,y,width:face.width*scale,height:face.height*scale};
   return face.zones.map(z=>({
-   part:z.part,x:x+z.x*scale,y:y+z.y*scale,rx:z.rx*scale,ry:z.ry*scale,
+   ...z,x:x+z.x*scale,y:y+z.y*scale,rx:z.rx*scale,ry:z.ry*scale,
    ...(z.part==='hair'?{}:{source,faceWidth:face.faceWidth*scale})
   }));
  }
@@ -315,5 +315,5 @@
   scheduleRefresh();
   return toggleDebug;
  }
- globalThis.ZetaOfficialHover={start};
+ globalThis.ZetaOfficialHover={start,project};
 })();

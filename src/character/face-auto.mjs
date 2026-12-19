@@ -28,7 +28,7 @@ export class FaceAuto {
       if(results.faceLandmarks.length>1)throw new Error('인물이 한 명인 이미지를 사용해 주세요.');
       if(results.faceLandmarks.length===1){
         const points=results.faceLandmarks[0].map(p=>({x:box[0]+p.x*box[2],y:box[1]+p.y*box[3]}));
-        try{return describeFace(points);}
+        try{return {...describeFace(points),points};}
         catch{ /* Retry a different crop if the landmark geometry is invalid. */ }
       }
     }

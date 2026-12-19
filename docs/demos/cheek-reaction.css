@@ -6,6 +6,8 @@ header,.intro,.actions,.bar,.settings,label,button,h2,footer {display:flex;align
 header {gap:10px;padding:17px 0;border-bottom:1px solid #dedae9}
 header strong {font-size:22px;letter-spacing:-1px}
 header span {color:#686477;border-left:1px solid #cecadc;margin-left:5px;padding-left:14px;font-weight:600;font-size:14px}
+#character {margin-left:auto}
+select {padding:8px 10px;font:inherit;font-size:14px;font-weight:600;color:#594396;background:white;border:1px solid #d5cfea;border-radius:10px;cursor:pointer}
 .intro,.bar,footer {justify-content:space-between;gap:14px;flex-wrap:wrap}
 .intro {margin:clamp(18px,3vh,36px) 0 18px}
 h1,h2,p,dl,dd {margin:0}
@@ -29,8 +31,9 @@ input:before {content:"";display:block;width:13px;height:13px;background:white;b
 input:checked:before {margin-left:auto}
 .panels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.5vw,24px)}
 article {--tone:#565376;--tint:#ececf5;--bg:#aaa9c4;border-radius:23px;background:white;box-shadow:0 8px 25px #30245208,0 1px 4px #3024520b;overflow:hidden;border:1px solid #e2e1eb}
-article:nth-child(2) {--tone:#216c63;--tint:#ddf4ed;--bg:#89b6b1}
-article:nth-child(3) {--tone:#a34468;--tint:#fce6ed;--bg:#dca8ba}
+article[data-id="1.5"] {--tone:#5938b6;--tint:#eee8ff;--bg:#ac98d3;border-color:#9b85dc}
+article[data-id="02"] {--tone:#216c63;--tint:#ddf4ed;--bg:#89b6b1}
+article[data-id="03"] {--tone:#a34468;--tint:#fce6ed;--bg:#dca8ba}
 h2 {gap:11px;font-size:19px;letter-spacing:-.04em;padding:17px 20px}
 h2 span {color:var(--tone);background:var(--tint);border-radius:8px;padding:4px 9px;font-size:14px;font-variant-numeric:tabular-nums}
 .portrait {position:relative;isolation:isolate;overflow:hidden;height:clamp(260px,min(33vw,46svh),445px);touch-action:none;user-select:none;background:radial-gradient(ellipse at 40% 30%,#fcf2e7,var(--bg) 85%)}
@@ -45,7 +48,9 @@ dd {color:var(--tone);font-size:clamp(16px,1.5vw,21px);font-weight:650;letter-sp
 footer {padding:16px 0 22px;color:#6e687f;font-size:13px}
 kbd {background:white;border-radius:5px;border:1px solid #dedde8;font:inherit;padding:1px 5px}
 @media(max-width:760px) {
-  header {padding:10px 0}
+  header {padding:10px 0;gap:6px}
+  header span {display:none}
+  select {font-size:12px;padding:7px 4px}
   header svg {width:27px;height:27px}
   header strong {font-size:19px}
   .intro {margin:12px 0 6px;gap:10px}

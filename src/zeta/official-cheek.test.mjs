@@ -126,19 +126,20 @@ test('a duplicate still presents; late disposal cannot clear the next generation
   assert.equal(session.viewValid(2), false);
 });
 
-test('T27: current displacement follows 35% of motion, with a radial 4% cap', () => {
-  const zone = {faceWidth: 100};
+test('T27: current displacement follows 50% of motion, with a radial 6% cap', () => {
+  const zone = {faceWidth: 100, part: 'left'};
   const drag = (dx, dy) => cheek.pose({zone, dx, dy, dragging: true});
-  assert.deepEqual(drag(10, -5), {x: 3.5, y: -1.75, pinch: 0});
+  assert.deepEqual(drag(10, -5), {x: 5, y: -2.5, pinch: 0});
   const diagonal = drag(30, 40);
-  assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - 4) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - 6) < 1e-9);
   assert.deepEqual(drag(0, 0), {x: 0, y: 0, pinch: 0});
   assert.equal(cheek.recover(diagonal, 'M10', 0).x, diagonal.x);
   assert.ok(cheek.recover(diagonal, 'M10', 120).x < diagonal.x);
   assert.equal(cheek.recover(diagonal, 'M10', 250), null);
   const poke = cheek.pose({zone, dx: 2, dy: 3, action: 'M9'});
   assert.ok(poke.pinch > 0);
-  assert.equal(poke.x, 0);
+  assert.ok(Math.abs(poke.x - 1.75) < 1e-9);
+  assert.equal(cheek.pose({zone: {...zone, part: 'right'}, action: 'M9'}).x, -poke.x);
   assert.ok(cheek.recover(poke, 'M9', 100).pinch < poke.pinch);
   assert.equal(cheek.recover(poke, 'M9', 150), null);
 });
@@ -163,4 +164,22 @@ test('only the last painted pose of the same cheek survives a re-grab', () => {
   session.up(point(), t);
   assert.equal(actions.length, 2);
   assert.equal(fixture({prepare: () => false}).session.down(point(), t), false);
+});
+
+test('T27: only the painted ellipse expands and nearby facial features stay pinned', () => {
+  const hit = {part: 'left', x: 50, y: 40, rx: 13, ry: 10, faceWidth: 100};
+  assert.equal(cheek.reactionZone(hit), hit);
+  const shape = {x: -.16, y: .08, fixed: [[-.2, .02], [.06, .07]]};
+  const zone = {...hit, shape};
+  const painted = cheek.reactionZone(zone);
+  assert.deepEqual([painted.x, painted.y, painted.rx, painted.ry], [42, 44, 21.5, 26]);
+  assert.deepEqual(zone, {...hit, shape});
+  const free = {...painted, fixed: []};
+  assert.ok(cheek.falloff(free, 0, 14) > .4);
+  assert.ok(cheek.falloff(free, -8, 0) < cheek.falloff(free, 8, 0));
+  assert.ok(cheek.falloff(painted, 0, 0) < cheek.falloff(free, 0, 0));
+  assert.equal(cheek.falloff(painted, painted.rx, 0), 0);
+  for (const [x, y] of shape.fixed) {
+    assert.equal(cheek.falloff(painted, hit.x + x * 100 - painted.x, hit.y + y * 100 - painted.y), 0);
+  }
 });

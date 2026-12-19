@@ -5,8 +5,8 @@
 
   // A regular source grid maps to two affine triangles per cell. Keep the
   // perimeter fixed and reduce the displacement if a triangle would fold.
-  function mesh({zone, left, top, width, height, falloff}, offset) {
-    const n = 10;
+  function mesh({zone, left, top, width, height, profile}, offset) {
+    const n = zone.fixed ? 14 : 10;
     const dx = width / n, dy = height / n;
     for (let strength = 1; strength >= .0625; strength /= 2) {
       const points = [];
@@ -14,7 +14,7 @@
         for (let i = 0; i <= n; i++) {
           const x = i * dx, y = j * dy;
           const u = left + x - zone.x, v = top + y - zone.y;
-          const weight = strength * falloff(u / zone.rx, v / zone.ry);
+          const weight = strength * defaults.falloff(zone, u, v, profile);
           points.push({x, y, X: x + weight * (offset.x - offset.pinch * u),
             Y: y + weight * (offset.y - offset.pinch * v)});
         }
@@ -152,11 +152,7 @@
     return true;
   }
 
-  function createCheekView({
-    pose = defaults.pose,
-    recover = defaults.recover,
-    falloff = (x, y) => Math.max(0, 1 - x ** 2 - y ** 2) ** 2
-  } = {}) {
+  function createCheekView({profile = defaults.defaultProfile, timeScale = () => 1} = {}) {
     let current;
 
     function reset(id) {
@@ -175,7 +171,7 @@
       try {
         if (!effect.valid()) return effect.stop();
         const offset = effect.action ?
-          recover(effect.offset, effect.action, performance.now() - effect.release) : effect.offset;
+          defaults.recover(effect.offset, effect.action, (performance.now() - effect.release) * timeScale(), profile) : effect.offset;
         if (!offset || !paint(effect, offset)) return effect.stop();
         effect.request = requestAnimationFrame(() => tick(effect));
       } catch {
@@ -185,7 +181,7 @@
 
     function prepare(view) {
       try {
-        current = setup({...view, falloff});
+        current = setup({...view, zone: defaults.reactionZone(view.zone, profile), profile});
         if (!current) return false;
         if (view.carry) {
           current.offset = view.carry;
@@ -199,7 +195,7 @@
 
     function present(frame) {
       if (!current || current.generation !== frame.generation) return false;
-      current.offset = pose(frame, current.carry);
+      current.offset = defaults.pose(frame, current.carry, profile);
       if (frame.action) {
         current.action = frame.action;
         current.release = performance.now();

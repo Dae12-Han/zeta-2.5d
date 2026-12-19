@@ -2,10 +2,13 @@
   'use strict';
 
   const profiles = [
-    {name: '현재', follow: 35, limit: 4, duration: 250},
-    {name: '자연스러움', follow: 65, limit: 8, duration: 250, poke: .035, bounce: 1.3},
-    {name: '말랑말랑함', follow: 85, limit: 12, duration: 320, poke: .065, bounce: 1.8}
+    {id: '01', name: '기존', follow: 35, limit: 4, duration: 250, poke: 0, bounce: 1, blend: 0},
+    {id: '1.5', name: '기본', ...ZetaOfficialCheek.defaultProfile},
+    {id: '02', name: '자연스러움', follow: 65, limit: 8, duration: 250, poke: .035, bounce: 1.3, blend: 1},
+    {id: '03', name: '말랑말랑함', follow: 85, limit: 12, duration: 320, poke: .065, bounce: 1.8, blend: 1}
   ];
+  const character = document.querySelector('#character');
+  const comparison = document.querySelector('#comparison');
   const status = document.querySelector('#status');
   const slow = document.querySelector('#slow');
   const template = document.querySelector('template');
@@ -15,61 +18,21 @@
     if (status.textContent !== text) status.textContent = text;
   }
 
-  // The sample's cheek contours are asymmetric. Only the painted region moves
-  // toward the outline. All three sessions keep the same hit ellipse.
-  function contour(zone) {
-    const w = zone.faceWidth;
-    const left = zone.part === 'left';
-    return {...zone, x: zone.x + (left ? -.14 : .085) * w,
-      y: zone.y + (left ? .107 : .06) * w, rx: .30 * w, ry: .20 * w};
-  }
-
-  function motion(profile) {
-    if (!profile.poke) return {pose: ZetaOfficialCheek.pose, recover: ZetaOfficialCheek.recover};
-    return {
-      pose({zone, dx, dy, action}, carry) {
-        const poke = action === 'M9';
-        const inward = zone.part === 'left' ? 1 : -1;
-        const x = (carry?.x ?? 0) + (poke ? inward * zone.faceWidth * profile.poke : dx * profile.follow / 100);
-        const y = (carry?.y ?? 0) + (poke ? 0 : dy * profile.follow / 100);
-        const length = Math.hypot(x, y);
-        const scale = length ? Math.min(1, zone.faceWidth * profile.limit / 100 / length) : 1;
-        return {x: x * scale, y: y * scale, pinch: poke ? .16 : 0};
-      },
-      falloff(x, y) {
-        const r = Math.min(1, Math.hypot(x, y));
-        return (1 - r) ** 2 * (1 + 2 * r);
-      },
-      recover({x, y, pinch}, action, elapsed) {
-        const t = elapsed / (action === 'M9' ? 130 : profile.duration - 20);
-        if (t >= 1) return null;
-        const decay = (1 - t) ** 2;
-        const spring = Math.cos(t * Math.PI * profile.bounce * 1.6) * decay;
-        return {x: x * spring, y: y * spring, pinch: pinch * decay};
-      }
-    };
-  }
-
-  function createPanel(profile, index) {
-    const panel = template.content.firstElementChild.cloneNode(true);
-    panel.querySelector('h2 span').textContent = '0' + (index + 1);
+  function createPanel(profile) {
+    const panel = document.importNode(template.content.firstElementChild, true);
+    panel.dataset.id = profile.id;
+    panel.querySelector('h2 span').textContent = profile.id;
     panel.querySelector('h2').append(profile.name);
     const values = [profile.follow + '%', profile.limit + '%', profile.duration + ' ms'];
     panel.querySelectorAll('dd').forEach((item, i) => item.textContent = values[i]);
-    panels.append(panel);
     const stage = panel.querySelector('.portrait'), image = stage.querySelector('img');
     const markers = stage.querySelectorAll('i');
-    const model = motion(profile);
-    const view = ZetaOfficialCheekView.createCheekView({
-      ...model,
-      recover: (offset, action, ms) => model.recover(offset, action, ms / speed)
-    });
+    const view = ZetaOfficialCheekView.createCheekView({profile, timeScale: () => 1 / speed});
     const session = ZetaOfficialCheek.createCheekSession({
       ...view,
       prepare(frame) {
-        const zone = profile.poke ? contour(frame.zone) : frame.zone;
         stage.classList.add('active');
-        return view.prepare({...frame, zone});
+        return view.prepare(frame);
       },
       reset(id) {
         view.reset(id);
@@ -86,27 +49,26 @@
     });
     const token = Symbol();
     const targets = {};
-    function layout(s) {
-      // Fixed reference coordinates from the bundled base.webp test scene.
-      const left = Math.round(stage.clientWidth / 2 - 462.4 * s);
-      const top = Math.round(stage.clientHeight * .52 - 241 * s);
-      Object.assign(image.style, {width: Math.round(1800 * s) + 'px', height: Math.round(1680 * s) + 'px',
-        left: left + 'px', top: top + 'px'});
+    function layout(face, scale) {
+      const [, a, b] = face.zones;
+      const left = Math.round(stage.clientWidth / 2 - (a.x + b.x) / 2 * scale);
+      const top = Math.round(stage.clientHeight * .52 - (a.y + b.y) / 2 * scale);
+      Object.assign(image.style, {width: Math.round(face.width * scale) + 'px',
+        height: Math.round(face.height * scale) + 'px', left: left + 'px', top: top + 'px'});
       const rect = image.getBoundingClientRect();
-      const ratio = Math.min(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
-      const width = image.naturalWidth * ratio, height = image.naturalHeight * ratio;
-      const source = {x: rect.left, y: rect.top + (rect.height - height) / 2, width, height};
-      for (const [i, part, u, v] of [[0, 'left', 428.42, 241.89], [1, 'right', 496.45, 240.03]]) {
-        const x = u * s, y = v * s, rx = 17 * s, ry = 16 * s;
+      const zones = ZetaOfficialHover.project(face, rect, getComputedStyle(image).objectPosition);
+      zones.slice(1).forEach((zone, i) => {
+        const {x, y, rx, ry} = zone;
         Object.assign(markers[i].style, {width: rx * 2 + 'px', height: ry * 2 + 'px',
-          left: left + x - rx + 'px', top: top + y - ry + 'px'});
-        targets[part] = {token, zone: {x: rect.left + x, y: rect.top + y, part, rx, ry, faceWidth: 130 * s, source}};
-      }
+          left: left + x - rect.left - rx + 'px', top: top + y - rect.top - ry + 'px'});
+        targets[zone.part] = {token, zone};
+      });
     }
-    return {stage, image, session, targets, layout};
+    return {panel, stage, image, session, targets, layout};
   }
 
-  const samples = profiles.map(createPanel);
+  const [base, mid, natural, soft] = profiles.map(createPanel);
+  let samples = [], face;
   let source, press, animation, speed = 1;
   function pick(x, y) {
     for (const sample of samples) {
@@ -187,13 +149,42 @@
 
   function layout() {
     cancel();
+    if (!samples.length) return;
     const {clientWidth, clientHeight} = samples[0].stage;
-    const scale = Math.min(clientWidth / 210, clientHeight / 190);
-    for (const sample of samples) sample.layout(scale);
+    const scale = Math.min(clientWidth / 1.62, clientHeight / 1.46) / face.faceWidth;
+    for (const sample of samples) sample.layout(face, scale);
   }
-  async function start() {
-    await Promise.all(samples.map(s => s.image.decode()));
+  function selectComparison() {
+    cancel();
+    samples = comparison.value === 'mid' ? [base, mid, natural] : [base, natural, soft];
+    panels.replaceChildren(...samples.map(s => s.panel));
     layout();
+    report('조작 대기');
+  }
+  async function selectCharacter() {
+    cancel();
+    samples = [];
+    face = window.cheekFaces[character.value];
+    character.disabled = comparison.disabled = true;
+    const buttons = document.querySelectorAll('button');
+    buttons.forEach(button => button.disabled = true);
+    try {
+      await Promise.all([base, mid, natural, soft].map(({image}) => {
+        image.src = face.path;
+        return image.decode();
+      }));
+      selectComparison();
+      comparison.disabled = false;
+      buttons.forEach(button => button.disabled = false);
+    } catch {
+      report('샘플을 불러오지 못했어요. 저장소의 폴더 구조를 확인해 주세요.');
+    } finally {
+      character.disabled = false;
+    }
+  }
+  function start() {
+    comparison.onchange = selectComparison;
+    character.onchange = selectCharacter;
     window.addEventListener('scroll', layout, {passive: true});
     window.addEventListener('resize', layout);
     ZetaOfficialCheekPointer.mount({pick, session: controls, signal: new AbortController().signal});
@@ -225,10 +216,9 @@
     });
     for (const id of ['poke', 'pull']) {
       const button = document.getElementById(id);
-      button.disabled = false;
       button.onclick = () => play(id === 'pull');
     }
-    status.textContent = '조작 대기';
+    selectCharacter();
   }
-  start().catch(() => { status.textContent = '샘플을 불러오지 못했어요. 저장소의 폴더 구조를 확인해 주세요.'; });
+  start();
 })();

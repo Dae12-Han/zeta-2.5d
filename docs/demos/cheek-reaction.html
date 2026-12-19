@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>볼 터치 비교 · 2.5D</title>
   <link rel="stylesheet" href="cheek-reaction.css">
+  <script defer src="cheek-faces.js"></script>
+  <script defer src="../../src/zeta/official-hover.js"></script>
   <script defer src="../../src/zeta/official-cheek.js"></script>
   <script defer src="../../src/zeta/official-cheek-view.js"></script>
   <script defer src="../../src/zeta/official-cheek-pointer.js"></script>
@@ -18,6 +20,15 @@
       <circle cx="24.5" cy="10" fill="#ffceae" r="3.3"/>
     </svg>
     <strong>2.5D</strong><span>터치 실험실</span>
+    <select id="character" aria-label="비교할 인물" disabled>
+      <option value="0">인물 1</option>
+      <option value="1">인물 2</option>
+      <option value="2">인물 3</option>
+    </select>
+    <select id="comparison" aria-label="비교할 설정" disabled>
+      <option value="mid">01 · 1.5 · 02</option>
+      <option value="original">01 · 02 · 03</option>
+    </select>
   </header>
   <main>
     <div class="intro">
@@ -48,7 +59,7 @@
       <article>
         <h2><span></span></h2>
         <div class="portrait">
-          <img src="../../assets/characters/base.webp" alt="샘플 캐릭터" draggable="false">
+          <img alt="샘플 캐릭터" draggable="false">
           <i aria-hidden="true"></i><i aria-hidden="true"></i>
         </div>
         <dl>

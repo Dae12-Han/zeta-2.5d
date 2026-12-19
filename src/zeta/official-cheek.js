@@ -16,22 +16,63 @@
     return {dx, dy, peak, dragging: peak >= press.threshold};
   }
 
-  function pose({zone, dx, dy, action}, carry) {
+  const defaultProfile = Object.freeze({
+    follow: 50, limit: 6, duration: 250, poke: .0175, bounce: 1.15, blend: .5
+  });
+
+  function pose({zone, dx, dy, action}, carry, profile = defaultProfile) {
     const poke = action === 'M9';
-    const x = (carry?.x ?? 0) + (poke ? 0 : dx * .35);
-    const y = (carry?.y ?? 0) + (poke ? 0 : dy * .35);
+    const inward = zone.part === 'left' ? 1 : -1;
+    const x = (carry?.x ?? 0) + (poke ? inward * zone.faceWidth * profile.poke : dx * profile.follow / 100);
+    const y = (carry?.y ?? 0) + (poke ? 0 : dy * profile.follow / 100);
     const length = Math.hypot(x, y);
-    const scale = length ? Math.min(1, zone.faceWidth * .04 / length) : 1;
-    return {x: x * scale, y: y * scale, pinch: poke ? .48 : 0};
+    const scale = length ? Math.min(1, zone.faceWidth * profile.limit / 100 / length) : 1;
+    return {x: x * scale, y: y * scale, pinch: poke ? .48 - .32 * profile.blend : 0};
   }
 
-  function recover({x, y, pinch}, action, elapsed) {
+  function recover({x, y, pinch}, action, elapsed, profile = defaultProfile) {
     // Leave a frame for clearing the layer within the 150/250 ms visual budget.
-    const t = Math.max(0, elapsed) / (action === 'M9' ? 130 : 230);
+    const t = Math.max(0, elapsed) / (action === 'M9' ? 130 : profile.duration - 20);
     if (t >= 1) return null;
     const decay = (1 - t) ** 2;
-    const spring = decay * Math.cos(t * Math.PI * 1.6);
+    const spring = decay * Math.cos(t * Math.PI * profile.bounce * 1.6);
     return {x: x * spring, y: y * spring, pinch: pinch * decay};
+  }
+
+  // The hit ellipse stays immutable even while the painted area reaches the jaw.
+  function reactionZone(zone, {blend} = defaultProfile) {
+    const {shape, faceWidth: w} = zone;
+    if (!shape || !blend) return zone;
+    const dx = shape.x * blend, dy = shape.y * blend;
+    return {...zone, x: zone.x + dx * w, y: zone.y + dy * w,
+      rx: zone.rx + (.30 * w - zone.rx) * blend,
+      // Spread traction vertically so the outline bends together with the lower cheek.
+      ry: Math.max(zone.ry, .26 * w),
+      jaw: (shape.x - dx) * w,
+      fixed: shape.fixed.map(([x, y]) => [x - dx, y - dy])};
+  }
+
+  function smooth(t) {
+    const x = Math.max(0, Math.min(1, t));
+    return x * x * (3 - 2 * x);
+  }
+
+  function falloff(zone, u, v, {blend} = defaultProfile) {
+    const r = Math.min(1, Math.hypot(u / zone.rx, v / zone.ry));
+    const local = (1 - r * r) ** 2;
+    const outline = (1 - r) ** 2 * (1 + 2 * r);
+    let weight = local + (outline - local) * blend;
+    if (zone.fixed) {
+      // Let the silhouette trail the skin, especially on the foreshortened side.
+      const inside = (zone.jaw - u) * (zone.part === 'left' ? -1 : 1);
+      weight *= .75 + .25 * smooth(inside / (.10 * zone.faceWidth));
+      const x = u / zone.faceWidth, y = v / zone.faceWidth;
+      for (const [a, b] of zone.fixed) {
+        const distance = Math.hypot(x - a, y - b);
+        weight *= smooth((distance - .05) / .115);
+      }
+    }
+    return weight;
   }
 
   function createCheekSession({begin, prepare, present, reset}) {
@@ -134,7 +175,7 @@
     return {down, move, up, cancel, finishView, viewValid};
   }
 
-  const api = {createCheekSession, pose, recover};
+  const api = {createCheekSession, defaultProfile, pose, recover, reactionZone, falloff};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialCheek = Object.freeze(api);
 })();
