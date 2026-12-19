@@ -1,8 +1,8 @@
 {
   "name": "zeta-miyeonsi",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
-  "description": "제타 웹 대화를 인터랙티브 비주얼 노벨로 펼치는 크롬 확장",
+  "description": "제타 공식 비주얼노벨 플레이 화면에서 캐릭터 터치 설정을 켜고 끕니다.",
   "engines": {
     "node": ">=20"
   },
@@ -10,7 +10,7 @@
     "assets": "node scripts/prepare-assets.mjs",
     "assets:verify": "node scripts/prepare-assets.mjs --verify",
     "build": "node scripts/build.mjs dist/extension",
-    "build:legacy": "node scripts/build.mjs dist/extension --legacy-id",
+    "build:legacy": "node scripts/build-legacy.mjs dist/extension --legacy-id",
     "build:pages": "node scripts/build-pages.mjs",
     "test": "node scripts/test.mjs",
     "demo": "python3 -m http.server 8799 --bind 127.0.0.1",

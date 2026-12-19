@@ -15,7 +15,10 @@ async function check(value,from='',{directory=false,development=false}={}){
   if(!info||(!directory&&!info.isFile()))throw new Error('Missing build path: '+path.relative(output,file));
   checked.add(file);
 }
-for(const value of [manifest.background.service_worker,manifest.side_panel.default_path,...manifest.content_scripts.flatMap(x=>x.js),...manifest.web_accessible_resources.flatMap(x=>x.resources)])await check(value);
+for(const value of manifest.content_scripts.flatMap(entry=>entry.js))await check(value);
+for(const entry of manifest.web_accessible_resources??[])for(const resource of entry.resources)await check(resource);
+if(manifest.background)await check(manifest.background.service_worker);
+if(manifest.side_panel)await check(manifest.side_panel.default_path);
 async function walk(dir){for(const item of await readdir(dir,{withFileTypes:true})){const file=path.join(dir,item.name);if(item.isDirectory())await walk(file);else await inspect(file);}}
 async function inspect(file){
   const relative=path.relative(output,file),from=path.dirname(relative);
