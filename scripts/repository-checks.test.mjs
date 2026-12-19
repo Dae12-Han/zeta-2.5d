@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {devNull,tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -53,7 +53,7 @@ test('embedded HTML checks links and images and distinguishes anchors from metad
  for(const id of ['description','fake'])assert.throws(()=>verify('[guide](guide.html#'+id+')'),/missing anchor/);
 });
 
-test('a push with no parent runs full checks, then only a docs-only push skips Chromium',t=>{
+function temporaryRepo(t){
  const cwd=mkdtempSync(join(tmpdir(),'zeta-ci-'));
  t.after(()=>rmSync(cwd,{recursive:true,force:true}));
  // A hook or IDE may export Git paths that override cwd, even for git init.
@@ -62,15 +62,37 @@ test('a push with no parent runs full checks, then only a docs-only push skips C
  env.GIT_CONFIG_NOSYSTEM='1';
  const git=(...args)=>execFileSync('git',['-c','user.name=CI','-c','user.email=ci@example.invalid',
   '-c','commit.gpgsign=false',...args],{cwd,env,encoding:'utf8'}).trim();
+ git('init','-q','--template=');
+ assert.equal(realpathSync(git('rev-parse','--show-toplevel')),realpathSync(cwd));
+ return {cwd,env,git};
+}
+
+const script=fileURLToPath(new URL('./check-repo.mjs',import.meta.url));
+
+test('repo checks catch a moved link target before staging the rename',t=>{
+ const {cwd,env,git}=temporaryRepo(t);
+ const version={version:'1.0.0'};
+ mkdirSync(join(cwd,'extension'));
+ writeFileSync(join(cwd,'extension/manifest.json'),JSON.stringify(version));
+ writeFileSync(join(cwd,'package.json'),JSON.stringify(version));
+ writeFileSync(join(cwd,'package-lock.json'),JSON.stringify({...version,packages:{'':version}}));
+ writeFileSync(join(cwd,'README.md'),'[input](input.js)');
+ writeFileSync(join(cwd,'input.js'),'');
+ git('add','.');
+ const check=()=>execFileSync(process.execPath,[script],{cwd,env,stdio:'pipe',encoding:'utf8'});
+ check();
+ renameSync(join(cwd,'input.js'),join(cwd,'renamed.js'));
+ assert.throws(check,error=>error.stderr.includes('README.md → input.js (missing path)'));
+});
+
+test('a push with no parent runs full checks, then only a docs-only push skips Chromium',t=>{
+ const {cwd,env,git}=temporaryRepo(t);
  const event=join(cwd,'event.json');
- const script=fileURLToPath(new URL('./check-repo.mjs',import.meta.url));
  function run(before){
   writeFileSync(event,JSON.stringify({before}));
   return execFileSync(process.execPath,[script,'--docs-only'],{cwd,encoding:'utf8',
    env:{...env,GITHUB_EVENT_NAME:'push',GITHUB_EVENT_PATH:event}}).trim();
  }
- git('init','-q','--template=');
- assert.equal(realpathSync(git('rev-parse','--show-toplevel')),realpathSync(cwd));
  git('commit','-qm','root','--allow-empty');
  const root=git('rev-parse','HEAD');
  assert.equal(run('0'.repeat(40)),'docs_only=false');

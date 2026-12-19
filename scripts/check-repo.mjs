@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readFileSync,statSync} from 'node:fs';
 import {checkLinks,checkVersions,docsOnly} from './repository-checks.mjs';
 
 const read=file=>readFileSync(file,'utf8');
@@ -21,6 +21,8 @@ if(process.argv[2]==='--docs-only'){
 }else{
  const json=file=>JSON.parse(read(file));
  checkVersions(json('extension/manifest.json'),json('package.json'),json('package-lock.json'));
- checkLinks(new Set(git('ls-files','-z')),read);
+ // The index still lists files moved or deleted before staging.
+ const files=git('ls-files','-z').filter(file=>statSync(file,{throwIfNoEntry:false})?.isFile());
+ checkLinks(new Set(files),read);
  console.log('Extension versions and local Markdown links verified');
 }
