@@ -56,7 +56,7 @@
       Object.assign(image.style, {width: Math.round(face.width * scale) + 'px',
         height: Math.round(face.height * scale) + 'px', left: left + 'px', top: top + 'px'});
       const rect = image.getBoundingClientRect();
-      const zones = ZetaOfficialHover.project(face, rect, getComputedStyle(image).objectPosition);
+      const zones = ZetaOfficialHoverPolicy.project(face, rect, getComputedStyle(image).objectPosition);
       zones.slice(1).forEach((zone, i) => {
         const {x, y, rx, ry} = zone;
         Object.assign(markers[i].style, {width: rx * 2 + 'px', height: ry * 2 + 'px',

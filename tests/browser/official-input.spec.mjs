@@ -1438,7 +1438,13 @@ test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignore
     await page.locator('main img').evaluateAll(images => {
       for (const img of images) img.style.cssText += ';position:fixed;top:0;left:0';
     });
-    await expect.poll(async () => (await cheeks.last().boundingBox()).x).toBeLessThan(300);
+    // Image replacement can temporarily remove a marker. Check both in the same frame.
+    await expect.poll(() => cheeks.evaluateAll(markers => {
+      if (markers.length !== 2) return false;
+      const [a, b] = markers.map(marker => marker.getBoundingClientRect());
+      return a.width > 0 && a.height > 0 && a.x === b.x && a.y === b.y &&
+        a.width === b.width && a.height === b.height;
+    })).toBe(true);
     const overlap = await cheeks.first().boundingBox();
     await page.mouse.click(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
     await expect(page.locator('textarea')).toHaveValue('');
