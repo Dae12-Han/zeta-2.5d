@@ -813,6 +813,43 @@ test('FR-04: a keystroke cannot hide a rejected cheek insertion during confirmat
   } finally { await context.close(); }
 });
 
+test('FR-06: a deferred second press keeps its notice after the first confirmation', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const editor = page.locator('textarea').first();
+    const status = page.locator('[data-zeta-official-touch] output[role=status]');
+    const cdp = await context.newCDPSession(page);
+    for (const mode of ['missing', 'ambiguous', 'composing']) {
+      await editor.fill('원문');
+      await page.mouse.move(x, y);
+      let notice;
+      await editDuringConfirmation(page, cdp, async () => {
+        expect(await editor.inputValue()).toBe('원문\n' + action);
+        if (mode === 'missing') await editor.evaluate(el => { el.hidden = true; });
+        if (mode === 'ambiguous') await editor.evaluate(el => el.after(el.cloneNode()));
+        if (mode === 'composing') {
+          // The editor rolled back the first write before the user resumed typing.
+          await editor.evaluate(el => { el.value = '원문'; });
+          await cdp.send('Input.imeSetComposition', {text: '나', selectionStart: 1, selectionEnd: 1});
+        }
+        await page.mouse.click(x, y);
+        notice = await status.textContent();
+        expect(notice).toContain(mode === 'composing' ? '글자 입력' : '입력창을 하나만');
+      });
+      expect.soft(await status.textContent(), mode).toBe(notice);
+      expect(await editor.inputValue()).toBe(mode === 'composing' ? '원문나' : '원문\n' + action);
+      if (mode === 'missing') await editor.evaluate(el => { el.hidden = false; });
+      if (mode === 'ambiguous') await page.locator('textarea').nth(1).evaluate(el => el.remove());
+      if (mode === 'composing') await cdp.send('Input.insertText', {text: '나'});
+    }
+    await page.mouse.click(x, y);
+    await expect(editor).toHaveValue('원문나\n' + action);
+    await expect(status).toBeEmpty();
+  } finally { await context.close(); }
+});
+
 test('T08/T22/T30/T31: packaged cheek input never queues a blocked or disabled action', async () => {
   const context = await open('');
   try {

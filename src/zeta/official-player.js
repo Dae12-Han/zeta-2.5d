@@ -325,14 +325,16 @@
   if(!owner)return null;
   const selected=target && owner.targets?.actorFor(target.token);
   if(target && !selected)return null;
+  const editor=owner.composer.editor();
+  const start=scene(editor,selected);
+  if(!start || start.key!==room)return null;
+  // Even a deferred press owns its notice while the previous write settles.
+  owner.gesture?.cancel();
+  owner.gesture=null;
   if(target && owner.composer.isComposing()){
    inform('글자 입력을 마친 뒤 다시 담아 주세요.');
    return null;
   }
-  const editor=owner.composer.editor();
-  const start=scene(editor,selected);
-  if(!start || start.key!==room)return null;
-  owner.gesture?.cancel();
   if(!editor){
    inform('제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.');
    return null;
