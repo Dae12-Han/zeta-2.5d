@@ -1045,10 +1045,13 @@ async function changes(page, before, after, clip, patch) {
       ctx.drawImage(image, 0, 0);
       return ctx.getImageData(0, 0, image.width, image.height).data;
     }));
+    const scale = devicePixelRatio;
+    const rowWidth = Math.round(clip.width * scale);
     let inside = 0, outside = 0;
     for (let i = 0; i < a.length; i += 4) {
       if ([0, 1, 2].every(c => Math.abs(a[i + c] - b[i + c]) <= 2)) continue;
-      const x = clip.x + (i / 4) % clip.width, y = clip.y + Math.floor(i / 4 / clip.width);
+      const x = clip.x + (i / 4) % rowWidth / scale;
+      const y = clip.y + Math.floor(i / 4 / rowWidth) / scale;
       if (x >= patch.x && x < patch.x + patch.width && y >= patch.y && y < patch.y + patch.height) inside++;
       else outside++;
     }
@@ -1102,9 +1105,92 @@ test('T27: only the selected cheek moves, follows its image and returns to the o
   } finally { await context.close(); }
 });
 
-for (const software of [false, true])
-test('T27: translucent sprite has no doubled patch or mesh seams, software=' + software, async ({}, info) => {
-  const context = await open('', extension, 1, software ? ['--disable-gpu'] : []);
+test('T27: a partially clipped cheek stays inside its static container during a pull', async ({}, info) => {
+  const context = await withCheeks(info, 1, true);
+  try {
+    const {page, image, canvas, a} = await reactionScene(context);
+    const edge = Math.floor(a.x) + 4;
+    const clip = {x: edge - 80, y: Math.floor(a.y) - 60, width: 160, height: 120};
+    await image.evaluate((img, edge) => {
+      const frame = document.createElement('div');
+      frame.style.overflow = 'hidden';
+      img.before(frame);
+      frame.append(img);
+      frame.style.width = (edge - frame.getBoundingClientRect().left) + 'px';
+    }, edge);
+    await page.mouse.move(a.x, a.y);
+    await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
+    const before = await page.screenshot({clip});
+    await page.mouse.down();
+    await page.mouse.move(a.x - 10, a.y);
+    await expect(canvas).toBeVisible();
+    const pulled = await page.screenshot({clip, path: info.outputPath('clipped.png')});
+    const diff = await changes(page, before, pulled, clip, {...clip, width: 80});
+    expect(diff.inside).toBeGreaterThan(10);
+    expect(diff.outside).toBe(0);
+    await image.evaluate(async img => {
+      img.parentElement.style.overflow = 'visible';
+      await new Promise(requestAnimationFrame);
+    });
+    await expect(canvas).toBeVisible();
+    const revealed = {x: edge, y: Math.floor(a.y) - 10, width: 6, height: 20};
+    const exposed = await changes(page, before, await page.screenshot({clip}), clip, revealed);
+    expect(exposed.inside).toBeGreaterThan(10);
+    await page.mouse.up();
+    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M10:인물:left,');
+    await expect(canvas).toHaveCount(0);
+    expect(await image.evaluate(img => img.style.maskImage)).toBe('');
+  } finally { await context.close(); }
+});
+
+test('T27: a cheek crossing a rounded corner matches native overflow clipping', async ({}, info) => {
+  const context = await withCheeks(info, 1, true);
+  try {
+    const {page, image, canvas, a} = await reactionScene(context);
+    const right = Math.floor(a.x) + 14, bottom = Math.floor(a.y) + 14;
+    const clip = {x: right - 80, y: bottom - 74, width: 160, height: 120};
+    await image.evaluate((img, {right, bottom}) => {
+      const frame = document.createElement('div');
+      frame.style.cssText = 'overflow:hidden;border-bottom-right-radius:36px';
+      img.before(frame);
+      frame.append(img);
+      const box = frame.getBoundingClientRect();
+      frame.style.width = (right - box.left) + 'px';
+      frame.style.height = (bottom - box.top) + 'px';
+    }, {right, bottom});
+    await page.mouse.move(a.x, a.y);
+    await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
+    const capture = name => page.screenshot({clip, path: info.outputPath(name + '.png')});
+    const before = await capture('before');
+    await page.mouse.down();
+    await page.mouse.move(a.x - 10, a.y);
+    await expect(canvas).toBeVisible();
+    const pulled = await capture('rounded');
+    const cheek = {x: right - 30, y: bottom - 28, width: 14, height: 14};
+    expect((await changes(page, before, pulled, clip, cheek)).inside).toBeGreaterThan(10);
+    // With the frame as the containing block, Chromium clips both layers itself.
+    const positionFrame = position => image.evaluate(async (img, position) => {
+      img.parentElement.style.position = position;
+      await new Promise(requestAnimationFrame);
+    }, position);
+    await positionFrame('relative');
+    await expect(canvas).toBeVisible();
+    const native = await capture('native');
+    expect(await changes(page, pulled, native, clip, clip)).toEqual({inside: 0, outside: 0});
+    await positionFrame('static');
+    expect(await changes(page, native, await capture('static'), clip, clip)).toEqual({inside: 0, outside: 0});
+    await page.mouse.up();
+    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M10:인물:left,');
+    await expect(canvas).toHaveCount(0);
+    expect(await image.evaluate(img => img.parentElement.childElementCount)).toBe(1);
+    expect(await image.evaluate(img => img.style.maskImage)).toBe('');
+    expect(await changes(page, before, await capture('restored'), clip, clip)).toEqual({inside: 0, outside: 0});
+  } finally { await context.close(); }
+});
+
+for (const [software, scale] of [[false, 1], [true, 1], [true, 1.25], [true, 2]])
+test(`T27: translucent sprite has no doubled patch or mesh seams, software=${software}, scale=${scale}`, async ({}, info) => {
+  const context = await open('', extension, scale, software ? ['--disable-gpu'] : []);
   try {
     const page = context.pages()[0];
     await page.setContent('<body style="background:black"><img style="object-fit:contain"></body>');
@@ -1127,8 +1213,20 @@ test('T27: translucent sprite has no doubled patch or mesh seams, software=' + s
       view.present({generation: 1, zone, dx: 16, dy: 10});
     });
     await expect(page.locator('canvas')).toBeVisible({timeout: 2000});
-    const after = await page.screenshot({clip, path: info.outputPath('translucent.png')});
-    expect(await changes(page, before, after, clip, clip)).toEqual({inside: 0, outside: 0});
+    for (const [name, transform, marginLeft, parent = ''] of [
+      ['translucent', '', ''], ['transform', 'translateX(.5px)', ''],
+      ['margin', '', '.375px'], ['vertical', 'translateY(-.5px)', ''],
+      ['parent', '', '', 'translateX(.5px)']
+    ]) {
+      await page.locator('img').evaluate(async (img, {transform, marginLeft, parent}) => {
+        Object.assign(img.style, {transform, marginLeft});
+        img.parentElement.style.transform = parent;
+        await new Promise(requestAnimationFrame);
+      }, {transform, marginLeft, parent});
+      await expect(page.locator('canvas')).toBeVisible({timeout: 2000});
+      const after = await page.screenshot({clip, path: info.outputPath(name + '.png')});
+      expect.soft(await changes(page, before, after, clip, clip), name).toEqual({inside: 0, outside: 0});
+    }
   } finally { await context.close(); }
 });
 
