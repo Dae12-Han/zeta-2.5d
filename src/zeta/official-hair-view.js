@@ -131,6 +131,10 @@
             }
           }
           effect.drawn = blending || returned ? null : frame;
+        } else if (effect.last && !effect.surface.publish(offset)) {
+          // Ancestor clips can change without moving the image or the hand.
+          // Reuse the painted canvas and only refresh its placement and mask.
+          return effect.stop();
         }
         schedule(effect);
       } catch {

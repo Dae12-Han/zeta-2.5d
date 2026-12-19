@@ -2064,3 +2064,58 @@ test('stage 3 T11: large hair round trip and chord cancellation on both parts', 
     await expect(editor).toHaveValue('');
   } finally { await context.close(); }
 });
+
+test('stage 3: a stationary stroke follows changes to the portrait clip', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const img = page.locator('main img'), canvas = page.locator('main canvas');
+    const {x, y} = await cheekCenter(page, 'hair');
+    await img.evaluate(img => {
+      const frame = document.createElement('div');
+      frame.style.overflow = 'hidden';
+      img.before(frame);
+      frame.append(img);
+    });
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 8, y);
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveCSS('clip-path', 'none');
+    await img.evaluate((img, edge) => {
+      const frame = img.parentElement;
+      frame.style.width = (edge - frame.getBoundingClientRect().left) + 'px';
+    }, Math.ceil(x) + 10);
+    await expect(canvas).toHaveCSS('clip-path', /^inset/);
+    await img.evaluate(img => { img.parentElement.style.width = ''; });
+    await expect(canvas).toHaveCSS('clip-path', 'none');
+    await page.mouse.up();
+    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M2');
+    await expect(canvas).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
+for (const selector of ['main img', 'main'])
+test('stage 3: stopping dragstart propagation preserves a hair drag at ' + selector, async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'hair');
+    await page.locator(selector).evaluate(node => {
+      node.addEventListener('dragstart', event => {
+        event.stopPropagation();
+        document.body.dataset.drag = 'seen';
+      });
+    });
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 8, y, {steps: 2});
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    const body = page.locator('body');
+    await expect(body).toHaveAttribute('data-drag', 'seen');
+    await expect(body).toHaveAttribute('data-actions', 'M2');
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('main canvas')).toHaveCount(0);
+  } finally { await context.close(); }
+});

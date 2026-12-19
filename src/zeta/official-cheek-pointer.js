@@ -24,6 +24,7 @@
     function release() {
       const held = pointer;
       pointer = null;
+      held?.drag?.abort();
       if (held && !held.hair && held.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id);
     }
 
@@ -45,6 +46,12 @@
       if (hair) {
         // Track on the document without retargeting native outside clicks.
         pointer.image = imageFor?.(target.token) ?? event.target;
+        // Let page handlers prevent drag first. If one stops propagation, the
+        // last bubbling node must take over the window's drag prevention.
+        pointer.drag = new AbortController();
+        for (const node of event.composedPath()) {
+          node.addEventListener('dragstart', preventImageDrag, {signal: pointer.drag.signal});
+        }
         return;
       }
       try {
@@ -104,11 +111,13 @@
       }
     }
 
-    win.addEventListener('dragstart', event => {
+    function preventImageDrag(event) {
+      if (event.currentTarget !== win && !event.cancelBubble) return;
       if (!event.isTrusted || !pointer?.hair || pointer.image !== event.target || event.defaultPrevented) return;
       event.preventDefault();
       pointer.blockedDrag = event.defaultPrevented;
-    }, {signal});
+    }
+
     doc.addEventListener('pointerdown', down, options);
     doc.addEventListener('pointermove', track, options);
     doc.addEventListener('pointerup', track, options);
