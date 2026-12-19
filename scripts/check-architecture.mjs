@@ -1,6 +1,5 @@
-import {readFileSync, readdirSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync, realpathSync} from 'node:fs';
 import path, {posix} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {parse} from 'acorn';
 import {analyze} from 'eslint-scope';
 
@@ -189,8 +188,10 @@ export function checkArchitecture(sources, scripts) {
   return errors;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = fileURLToPath(new URL('../', import.meta.url));
+const entry = process.argv[1];
+const script = realpathSync(new URL(import.meta.url));
+if (entry && existsSync(entry) && realpathSync(entry) === script) {
+  const root = path.resolve(path.dirname(script), '..');
   const read = file => readFileSync(path.join(root, file), 'utf8');
   const sources = new Map();
   function collect(directory) {

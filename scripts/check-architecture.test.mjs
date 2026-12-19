@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {checkArchitecture} from './check-architecture.mjs';
 
 const cheek = 'src/zeta/official-cheek.js';
@@ -8,6 +13,25 @@ const player = 'src/zeta/official-player.js';
 const geometry = 'src/character/face-geometry.mjs';
 const zones = 'src/character/official-zones.mjs';
 const check = (files, scripts = []) => checkArchitecture(new Map(Object.entries(files)), scripts);
+
+test('the CLI reports violations even when launched through a linked directory', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'architecture test '));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const scripts = join(dir, 'scripts');
+  mkdirSync(scripts);
+  mkdirSync(join(dir, 'src/zeta'), {recursive: true});
+  mkdirSync(join(dir, 'extension'));
+  writeFileSync(join(dir, cheek), 'document.body;');
+  writeFileSync(join(dir, 'extension/manifest.json'), JSON.stringify({content_scripts: [{js: [cheek]}]}));
+  copyFileSync(new URL('./check-architecture.mjs', import.meta.url), join(scripts, 'check-architecture.mjs'));
+  symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(dir, 'node_modules'), 'junction');
+  symlinkSync(scripts, join(dir, 'linked scripts'), 'junction');
+
+  const result = spawnSync(process.execPath, [join(dir, 'linked scripts/check-architecture.mjs')], {encoding: 'utf8'});
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /official-cheek\.js:1 .*document/);
+});
 
 test('policy diagnostics point to code, ignoring comments, text and data field names', () => {
   const data = '// chrome.storage\nconst info = {document: "window"}; info.document;';
