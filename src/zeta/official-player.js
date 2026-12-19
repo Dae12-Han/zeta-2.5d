@@ -12,7 +12,7 @@
   if(window.parent!==window.top||!document.referrer)return;
   if(new URL(document.referrer).origin!==wrapperOrigin)return;
  }
- const {officialEditor,createOfficialComposer} = globalThis.ZetaOfficialInput;
+ const {createOfficialComposer} = globalThis.ZetaOfficialInput;
 
  function visible(element){
   return Boolean(element.getClientRects().length&&element.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
@@ -79,7 +79,7 @@
   return null;
  }
 
- // Snapshot only at interaction boundaries. Never observe or persist the draft.
+
  function scene(){
   const key=roomKey();
   if(!key || document.hidden)return null;
@@ -87,42 +87,67 @@
   if(!dialogue)return null;
   const line=readDialogue(dialogue);
   const sprite=sceneSprite(dialogue,line);
-  const editor=officialEditor(document);
-  return sprite && editor ? {key,dialogue,line,sprite,editor} : null;
+  return sprite ? {key,dialogue,line,sprite} : null;
  }
  function matches(start){
   const now=scene();
   return !!now && now.key===start.key && now.dialogue===start.dialogue &&
    now.line===start.line && now.sprite.image===start.sprite.image &&
-   now.sprite.url===start.sprite.url && now.sprite.name===start.sprite.name &&
-   now.editor===start.editor;
+   now.sprite.url===start.sprite.url && now.sprite.name===start.sprite.name;
+ }
+
+ // A → B → A must invalidate the press even if the final snapshot matches.
+ function watchGesture({dialogue,sprite}){
+  let stale=false;
+  function inspect(records){
+   for(const {target} of records){
+    const element=target.nodeType===Node.TEXT_NODE?target.parentElement:target;
+    if(element?.closest('button,[role="button"],textarea,[contenteditable],[role="tooltip"]'))continue;
+    cancel();
+    break;
+   }
+  }
+  function cancel(){
+   stale=true;
+   observer.disconnect();
+  }
+  const observer=new MutationObserver(inspect);
+  observer.observe(dialogue,{subtree:true,childList:true,characterData:true});
+  observer.observe(sprite.image,{attributeFilter:['src','srcset','alt']});
+  return {
+   valid(){inspect(observer.takeRecords());return !stale;},
+   cancel
+  };
  }
 
  let session=null, enabled=false, room=null, revision=0;
  // A small control should not intercept the player's existing controls.
  let layoutFrame=0;
+ const controls='button,a[href],[role="button"],input,textarea,[contenteditable="true"]';
  function positionToggle(){
   if(layoutFrame || !room)return;
   layoutFrame=requestAnimationFrame(()=>{
    layoutFrame=0;
    if(!host.isConnected)return;
-   const obstacles=[...document.querySelectorAll('button,a[href],[role="button"],input,textarea,[contenteditable="true"]')]
+   const obstacles=[...document.querySelectorAll(controls)]
     .filter(visible).map(node=>node.getBoundingClientRect());
    const {width,height}=button.getBoundingClientRect();
-   for(const top of [10,54,98]){
+   for(let top=10;top+height<=innerHeight;top+=Math.ceil(height)+10){
     for(const right of [10,innerWidth-width-10]){
      const left=innerWidth-right-width;
      if(obstacles.some(box=>box.right>left && box.left<left+width &&
        box.bottom>top && box.top<top+height))continue;
+     host.style.visibility='visible';
      host.style.right=right+'px';
      host.style.top=top+'px';
      return;
     }
    }
+   host.style.visibility='hidden';
   });
  }
  const layoutObserver=new MutationObserver(records=>{
-  if(records.some(({target,type})=>type==='childList'||target.matches('button,a,[role="button"],input,textarea,[contenteditable]'))){
+  if(records.some(({target,type})=>type==='childList'||target.matches(controls)||target.querySelector(controls))){
    positionToggle();
   }
  });
@@ -152,6 +177,7 @@
   if(message)timer=setTimeout(()=>{status.textContent='';},3500);
  }
  function stop(){
+  session?.gesture?.cancel();
   session?.controller.abort();
   session=null;
   inform('');
@@ -193,11 +219,22 @@
   if(!owner)return null;
   const start=scene();
   if(!start || start.key!==room)return null;
+  owner.gesture?.cancel();
+  const editor=owner.composer.editor();
+  if(!editor){
+   inform('제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.');
+   return null;
+  }
+  inform('');
+  const gesture=watchGesture(start);
+  owner.gesture=gesture;
   let finished=false;
-  const current=()=>session===owner && matches(start);
+  const current=()=>session===owner && gesture.valid() && matches(start) &&
+   owner.composer.editor()===editor;
   return {
    image:start.sprite.image,
    signal:owner.controller.signal,
+   cancel:gesture.cancel,
    async commit(action){
     if(finished)return false;
     finished=true;
@@ -205,8 +242,11 @@
      const result=await owner.composer.stage(action,current);
      return result.changed;
     }catch(error){
-     if(session===owner)inform(error.code && typeof error.code==='string'?error.message:'입력창을 확인해 주세요.');
+     if(session===owner && owner.gesture===gesture)inform(error.code && typeof error.code==='string'?error.message:'입력창을 확인해 주세요.');
      return false;
+    }finally{
+     gesture.cancel();
+     if(owner.gesture===gesture)owner.gesture=null;
     }
    }
   };

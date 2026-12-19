@@ -8,21 +8,32 @@ function fail(code, message) {
  throw Object.assign(new Error(message), {code});
 }
 
-function officialEditor(doc) {
+function writable(input) {
+ return input && !input.matches(':disabled') && !input.readOnly &&
+  input.getAttribute('aria-disabled') !== 'true' && input.getAttribute('aria-readonly') !== 'true';
+}
+
+function officialEditor(doc, previous) {
  const matches = [...doc.querySelectorAll(EDITORS)].filter(input => {
-  if (!input.isConnected || !input.getClientRects().length || input.disabled || input.readOnly ||
-      input.getAttribute('aria-disabled') === 'true' || input.getAttribute('aria-readonly') === 'true' ||
+  if (!input.isConnected || !input.getClientRects().length ||
       !input.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false;
   const hints = ['placeholder', 'data-placeholder', 'aria-label'].map(key => input.getAttribute(key) || '');
   // Rich text editors may put their empty-state prompt on a child paragraph.
   for (const child of input.querySelectorAll('[data-placeholder]')) hints.push(child.getAttribute('data-placeholder'));
-  return hints.some(hint => hint.includes(PROMPT));
+  return hints.some(hint => hint.includes(PROMPT)) ||
+   (input === previous && input.isContentEditable && !hints.some(Boolean));
  });
  return matches.length === 1 ? matches[0] : null;
 }
 
 function read(input) {
  if (input.tagName === 'TEXTAREA') return input.value;
+ // Chromium separates adjacent paragraphs with two newlines in innerText.
+ // Preserve explicit blank paragraphs while counting each boundary once.
+ const blocks = [...input.childNodes];
+ if (blocks.length && blocks.every(node => node.nodeName === 'P')) {
+  return blocks.map(p => !p.textContent && p.querySelectorAll('br').length === 1 ? '' : p.innerText).join('\n');
+ }
  // Browsers expose an empty rich editor's placeholder <br> as a newline.
  if (!input.textContent && input.querySelectorAll('br').length === 1) return '';
  return input.innerText.replace(/\r\n/g, '\n');
@@ -40,6 +51,16 @@ function appendAction(draft, action, limit = 5000) {
 }
 
 function createOfficialComposer({doc = document, signal}) {
+ // Remember only the verified node in this room, never its draft.
+ let previous = null;
+ function editor() {
+  previous = officialEditor(doc, previous);
+  return previous;
+ }
+ // Typing can remove the empty-state prompt before the first gesture.
+ doc.addEventListener('beforeinput', event => {
+  if (event.target.isContentEditable && event.target !== previous) editor();
+ }, {capture: true, signal});
  let composing = false;
  doc.addEventListener('compositionstart', event => {
   if (event.target.closest?.(EDITORS)) composing = event.target;
@@ -53,16 +74,17 @@ function createOfficialComposer({doc = document, signal}) {
  }
 
  return {
+  editor,
   async stage(action, isCurrent) {
    check(isCurrent);
-   const input = officialEditor(doc);
-   if (!input) fail('no_composer', '제타에서 답장 입력창을 연 뒤 다시 담아 주세요.');
+   const input = editor();
+   if (!writable(input)) fail('no_composer', '제타에서 답장을 입력할 수 있을 때 다시 담아 주세요.');
    const before = read(input);
    const text = appendAction(before, action, input.maxLength >= 0 ? input.maxLength : 5000);
    if (text === before) return {text, changed: false};
    input.focus({preventScroll: true});
    check(isCurrent);
-   if (officialEditor(doc) !== input || read(input) !== before) {
+   if (editor() !== input || !writable(input) || read(input) !== before) {
     fail('draft_changed', '입력 내용이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.');
    }
 
@@ -88,7 +110,7 @@ function createOfficialComposer({doc = document, signal}) {
    // React and rich text editors can reject an edit after the native input event.
    await new Promise(resolve => view.setTimeout(resolve, 80));
    check(isCurrent);
-   if (officialEditor(doc) !== input || read(input) !== text) {
+   if (editor() !== input || read(input) !== text) {
     fail('write_rejected', '입력창이 바뀌었어요. 담긴 문장을 직접 확인해 주세요.');
    }
    return {text, changed: true};

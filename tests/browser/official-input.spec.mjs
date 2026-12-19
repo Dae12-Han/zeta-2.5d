@@ -89,8 +89,8 @@ async function withTestInput(info){
   gesture=ZetaOfficialPlayer.begin();
   document.body.dataset.ready=String(!!gesture);
  });
- document.addEventListener('commit-test',async()=>{
-  document.body.dataset.result=String(await gesture?.commit('${action}'));
+ document.addEventListener('commit-test',async event=>{
+  document.body.dataset.result=String(await gesture?.commit(event.detail || '${action}'));
  });
  `);
  return open('',folder);
@@ -100,11 +100,11 @@ async function begin(page,ready=true){
  await page.evaluate(()=>document.dispatchEvent(new Event('begin-test')));
  await expect(page.locator('body')).toHaveAttribute('data-ready',String(ready));
 }
-async function commit(page,changed){
- await page.evaluate(()=>{
+async function commit(page,changed,text=action){
+ await page.evaluate(detail=>{
   delete document.body.dataset.result;
-  document.dispatchEvent(new Event('commit-test'));
- });
+  document.dispatchEvent(new CustomEvent('commit-test',{detail}));
+ },text);
  await expect(page.locator('body')).toHaveAttribute('data-result',String(changed));
  await expect(page.locator('body')).not.toHaveAttribute('data-sent','yes');
 }
@@ -160,5 +160,85 @@ for(const rich of [false,true])test('draft preservation, duplicate, stale scene 
   expect(await read()).toBe('다시 작성');
   await editor.evaluate(el=>el.after(el.cloneNode(true)));
   await begin(page,false);
+ }finally{await context.close();}
+});
+
+test('rich editor retains its identity after the empty paragraph loses its prompt',async({},info)=>{
+ const context=await withTestInput(info);
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  await expect(page.getByRole('button',toggle)).toBeVisible();
+  await page.locator('textarea').evaluate(el=>{
+   el.outerHTML='<div contenteditable="true" style="white-space:pre-wrap"><p data-placeholder="행동이나 대사를 입력하세요"><br></p></div>';
+   const editor=document.querySelector('[contenteditable]');
+   editor.oninput=()=>editor.querySelector('[data-placeholder]')?.removeAttribute('data-placeholder');
+  });
+  const editor=page.locator('[contenteditable]');
+  await begin(page);await commit(page,true);
+  await expect(editor.locator('[data-placeholder]')).toHaveCount(0);
+  const second='*볼을 부드럽게 쓰다듬는다.*';
+  await begin(page);await commit(page,true,second);
+  await expect(editor.locator('p')).toHaveText([action,second]);
+  await begin(page);await commit(page,false,second);
+  await expect(editor.locator('p')).toHaveText([action,second]);
+  await editor.evaluate(el=>el.replaceWith(el.cloneNode(true)));
+  await begin(page,false);
+ }finally{await context.close();}
+});
+
+test('T06: returning to the original line does not restore a stale press',async({},info)=>{
+ const context=await withTestInput(info);
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  await expect(page.getByRole('button',toggle)).toBeVisible();
+  await begin(page);
+  await page.locator('#line').evaluate(el=>{
+   el.textContent='다음 장면';
+   el.textContent='첫 장면';
+  });
+  await commit(page,false);
+  await expect(page.getByRole('textbox')).toHaveValue('');
+  await begin(page);await commit(page,true);
+ }finally{await context.close();}
+});
+
+test('T08: unavailable reply explains failure without queuing an edit',async({},info)=>{
+ const context=await withTestInput(info);
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  await expect(page.getByRole('button',toggle)).toBeVisible();
+  const editor=page.getByRole('textbox');
+  await editor.fill('원문');
+  for(const key of ['disabled','readOnly']){
+   await editor.evaluate((el,key)=>{el[key]=true;},key);
+   await begin(page);await commit(page,false);
+   await expect(page.locator('output')).toContainText('답장을 입력할 수 있을 때');
+   await editor.evaluate((el,key)=>{el[key]=false;},key);
+   await commit(page,false);
+   await expect(editor).toHaveValue('원문');
+  }
+ }finally{await context.close();}
+});
+
+test('UX-02: showing a menu via its parent preserves the native click target',async()=>{
+ const context=await open('');
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  const button=page.getByRole('button',toggle);
+  await expect(button).toBeVisible();
+  await page.evaluate(()=>{
+   const wrapper=document.createElement('div');
+   wrapper.style.display='none';
+   wrapper.innerHTML='<button id="menu" style="position:fixed;top:0;right:0;width:95px;height:50px">메뉴</button>';
+   document.body.append(wrapper);
+   return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  await page.locator('#menu').evaluate(el=>{el.parentElement.style.display='block';});
+  await expect.poll(()=>page.evaluate(()=>document.elementFromPoint(272,25).id)).toBe('menu');
+  await expect(button).toBeVisible();
  }finally{await context.close();}
 });
