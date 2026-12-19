@@ -104,7 +104,9 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
 | 방 전환, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
 | 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
-| 화면 좌표 변환과 호버 판정 | [official-hover.js](../src/zeta/official-hover.js) |
+| 타원 내부 판정 | [official-touch-math.js](../src/zeta/official-touch-math.js) |
+| 화면 좌표 변환과 단일 호버 대상 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
+| 이미지 측정, 가림 확인과 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
 | 이미지 서버·용량·해상도 제한 | [detect.mjs](../src/character/detect.mjs) |
 | SDK 실행 자산의 경로·URL·크기·해시 | [runtime-assets.json](../scripts/runtime-assets.json) |
 

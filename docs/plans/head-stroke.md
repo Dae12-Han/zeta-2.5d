@@ -54,7 +54,7 @@
 
 2026-12-19, Node.js 25.2.1, `1d16cf0` 루트에서 `node --test src/zeta/official-cheek.test.mjs src/zeta/official-cheek-pointer.test.mjs src/zeta/official-hover.test.mjs src/zeta/official-input.test.mjs` **15/15 통과**. 기존 회귀 검사다.
 
-[호버 시험 표본](../../src/zeta/official-hover.test.mjs)의 300×400 이미지에 `zonesForFace → project`를 직접 적용했다. 얼굴 너비 100, 높이 130, 상단 100에서 머리 중심 (150, 66.005), 반지름 (35, 20.735), 하단 86.74였다. 반으로 줄이면 임계값은 6에서 5.18375 CSS px로 작아진다. 볼 세션은 두 머리 모두 거절했다.
+[호버 시험 표본](../../src/zeta/official-hover-policy.test.mjs)의 300×400 이미지에 `zonesForFace → project`를 직접 적용했다. 얼굴 너비 100, 높이 130, 상단 100에서 머리 중심 (150, 66.005), 반지름 (35, 20.735), 하단 86.74였다. 반으로 줄이면 임계값은 6에서 5.18375 CSS px로 작아진다. 볼 세션은 두 머리 모두 거절했다.
 
 같은 표본의 얼굴과 기준점을 80px 위로 옮기자 머리 하단이 36, 얼굴 상단이 20이 됐다. **얼굴 영역과 16px 겹치므로 타원만으로 얼굴 고정을 보장할 수 없다.** 4절의 안전 조건을 추가한 이유다. 별도로 `appendAction`에 T38과 M2 → M9 → M2 문구를 전달해 각 줄의 순서와 중복 생략을 확인했다. DOM 쓰기와 실제 화면은 시험하지 않았다.
 
