@@ -417,13 +417,14 @@ test('release during move validation consumes the latest peak without a trailing
   for (const key of ['inputValid', 'viewValid']) {
     for (const dx of [0, 8]) {
       const options = {};
-      const {session, actions, frames} = fixture(options), t = target();
+      const {session, actions, frames, views, resets} = fixture(options), t = target();
       session.down(point(), t);
       let result;
       options[key] = () => {
         delete options[key];
         result = session.up(point(dx), t);
-        return true;
+        // The player may have closed the input handle inside the nested up.
+        return key !== 'inputValid';
       };
       session.move(point(8));
       session.up(point(dx), t);
@@ -431,6 +432,8 @@ test('release during move validation consumes the latest peak without a trailing
       assert.deepEqual(actions, ['M2']);
       assert.deepEqual(frames.map(f => f.phase), ['release']);
       assert.deepEqual(frames[0].peakPoint, {x: 158, y: 66});
+      assert.deepEqual(resets, []);
+      assert.equal(views[0].valid(), true);
     }
   }
 });

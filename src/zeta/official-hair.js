@@ -72,9 +72,12 @@
     // Recovery no longer depends on the input handle after release.
     function valid(press) {
       if (view !== press) return false;
-      const current = attempt(() => press.watch.valid() && view === press &&
-        (press.state === 'released' || press.handle.valid()));
-      if (!current) stop(press);
+      if (!attempt(() => press.watch.valid())) stop(press);
+      if (view === press && press.state !== 'released') {
+        const current = attempt(() => press.handle.valid());
+        // A nested up can close input while its release animation is still valid.
+        if (!current && press.state !== 'released') stop(press);
+      }
       return view === press;
     }
 
