@@ -445,28 +445,36 @@ test('T17/T26: bundled detector maps real illustration landmarks and releases ho
   for(const part of ['hair','left','right']){
    const box=await page.locator('[data-zone="'+part+'"]').boundingBox();
    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
-   await expect(actor).toHaveCSS('cursor','grab');
+   await expect(actor).toHaveCSS('cursor','none');
+   const hand=page.locator('[data-hand="open"]');
+   await expect(hand).toBeVisible();
+   await expect(hand).toHaveCSS('pointer-events','none');
+   const cursor=await hand.boundingBox();
+   expect(Math.abs(cursor.x+cursor.width/2-box.x-box.width/2)).toBeLessThan(1);
+   expect(Math.abs(cursor.y+cursor.height/2-box.y-box.height/2)).toBeLessThan(1);
    await expect(actor).toHaveAttribute('data-zeta-face-hover',part);
    await expect(page.locator('[data-zone="'+part+'"]')).toHaveAttribute('aria-label',/호버$/);
   }
   await page.mouse.down();
-  await expect(actor).toHaveCSS('cursor','grabbing');
+  await expect(page.locator('[data-hand="closed"] path').last()).toBeVisible();
   await page.mouse.up();
   await expect(page.getByRole('textbox')).toHaveValue('');
   await expect(page.locator('body')).not.toHaveAttribute('data-sent','yes');
   await page.mouse.move(10,15);
-  await expect(actor).not.toHaveCSS('cursor','grab');
+  await expect(page.locator('[data-hand]')).toHaveCount(0);
+  await expect(actor).not.toHaveCSS('cursor','none');
   await actor.evaluate(el=>{el.style.width='300px';});
   await expect.poll(()=>page.locator('[data-zone="hair"]').evaluate(el=>el.getBoundingClientRect().left)).toBeGreaterThan(135);
   await page.mouse.move(156,30);
-  await expect(actor).toHaveCSS('cursor','grab');
+  await expect(page.locator('[data-hand="open"]')).toBeVisible();
   await page.evaluate(()=>{
    const menu=document.createElement('button');
    menu.style.cssText='position:fixed;left:140px;top:20px;width:32px;height:25px';
    menu.textContent='메뉴';
    document.body.append(menu);
   });
-  await expect(actor).not.toHaveCSS('cursor','grab');
+  await expect(page.locator('[data-hand]')).toHaveCount(0);
+  await expect(actor).not.toHaveCSS('cursor','none');
   await page.getByRole('button',{name:'메뉴'}).evaluate(el=>el.remove());
   await page.route('**/empty.png',route=>route.fulfill({contentType:'image/png',body:Buffer.from(
    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}));
@@ -477,7 +485,7 @@ test('T17/T26: bundled detector maps real illustration landmarks and releases ho
   await expect(page.locator('[data-zone]')).toHaveCount(3);
   await button.click();
   await expect(page.locator('[data-zone]')).toHaveCount(0);
-  await expect(page.locator('[data-zeta-face-hover]')).toHaveCount(0);
+  await expect(page.locator('[data-zeta-face-hover],[data-hand]')).toHaveCount(0);
   await expect(page.locator('iframe')).toHaveCount(0);
  }finally{await context.close();}
 });
@@ -508,6 +516,39 @@ test('two actors have distinct hover zones and overlapping faces do not activate
   await expect.poll(async()=> (await hair.first().boundingBox()).x).toBeLessThan(110);
   const box=await hair.first().boundingBox();
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
-  await expect(page.locator('[data-zeta-face-hover]')).toHaveCount(0);
+  await expect(page.locator('[data-zeta-face-hover],[data-hand]')).toHaveCount(0);
+ }finally{await context.close();}
+});
+
+test('hand renders in the embedded player with debug off and an underlying custom cursor',async()=>{
+ const context=await open('');
+ try{
+  const page=context.pages()[0];
+  await page.goto('https://zeta-ai.io/ko/zeta-labs');
+  const player=page.frameLocator('iframe');
+  const actor=player.locator('main img');
+  await actor.evaluate(el=>el.style.setProperty('cursor','crosshair','important'));
+  await expect(player.getByRole('button',toggle)).toHaveAttribute('aria-description','머리와 양쪽 볼 인식 완료');
+  const toggleDebug=()=>player.getByRole('button',toggle).click({modifiers:['Shift']});
+  await toggleDebug();
+  const zone=player.locator('[data-zone="hair"]');
+  await expect(zone).toBeVisible();
+  const box=await zone.boundingBox();
+  await toggleDebug();
+  await expect(zone).toHaveCount(0);
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  const hand=player.locator('[data-hand]');
+  await expect(hand).toBeVisible();
+  await expect(hand.locator('path').first()).toBeVisible();
+  await expect(player.locator('[data-zone]')).toHaveCount(0);
+  const clip=await hand.boundingBox();
+  const openPixels=await page.screenshot({clip});
+  await page.mouse.down();
+  await expect(hand.locator('path').last()).toBeVisible();
+  expect((await page.screenshot({clip})).equals(openPixels)).toBe(false);
+  await page.mouse.up();
+  await page.mouse.move(315,490);
+  await expect(hand).toHaveCount(0);
+  await expect(actor).toHaveCSS('cursor','crosshair');
  }finally{await context.close();}
 });

@@ -32,12 +32,24 @@
   const setStatus=text=>toggle.setAttribute('aria-description',text);
   setStatus('캐릭터를 기다리는 중');
   const style=document.createElement('style');
-  style.textContent='[data-zeta-face-hover]{cursor:grab!important}[data-zeta-face-hover="down"]{cursor:grabbing!important}';
+  style.textContent='[data-zeta-face-hover]{cursor:none!important}';
+  // The player can draw its own pointer. Render the hand above the scene without
+  // taking pointer events away from the underlying player controls.
+  const hand=document.createElement('div');
+  hand.setAttribute('aria-hidden','true');
+  hand.style.cssText='position:fixed;left:0;top:0;width:30px;height:30px;pointer-events:none;visibility:visible;z-index:1;filter:drop-shadow(0 1px 2px #0007)';
+  hand.innerHTML=`
+   <svg viewBox="0 0 32 32" fill="white" stroke="#211d2b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 28c-1-4-4-6-7-11-2-3 1-5 3-3l4 4L7 7c-.7-3 3-4 4-1l3 8V4c0-3 4-3 4 0v10l2-9c.7-3 4.7-2 4 1l-2 9 3-5c1.5-2.5 5-.7 3.5 2l-2.5 6c-1 4-3 6-4 10Z"/>
+    <path d="M10 28c0-3-5-7-6-11-1-3 1-5 4-4v-2c0-4 4-5 6-3 1-3 5-3 6 0 2-2 5 0 5 3 3-1 4 2 3 6l-1 4-4 7ZM8 13l5 2c3 1 2 5-1 5l-3-1m5-11v4m6-4v5m5-2v4"/>
+   </svg>`;
+  const [openHand,closedHand]=hand.querySelectorAll('path');
   document.documentElement.append(style);
 
   function clearCursor(){
    marked?.removeAttribute('data-zeta-face-hover');
    marked=null;
+   hand.remove();
   }
   function paint(){
    paintFrame=0;
@@ -77,6 +89,14 @@
    if(part){
     marked=target;
     marked.dataset.zetaFaceHover=point.down?'down':part;
+    const state=point.down?'closed':'open';
+    if(hand.dataset.hand!==state){
+     hand.dataset.hand=state;
+     openHand.style.display=point.down?'none':'';
+     closedHand.style.display=point.down?'':'none';
+    }
+    hand.style.transform='translate3d('+(point.x-15)+'px,'+(point.y-15)+'px,0)';
+    if(!hand.isConnected)root.append(hand);
    }
   }
   function schedulePaint(){
@@ -166,7 +186,8 @@
    },options);
   }
   function leave(){point=null;clearCursor();if(debug)schedulePaint();}
-  window.addEventListener('blur',leave,options);
+  // Focus moving between player controls must not clear an active pointer.
+  window.addEventListener('blur',leave,{signal});
   document.addEventListener('pointerout',e=>{if(!e.relatedTarget)leave();},options);
   document.addEventListener('pointercancel',leave,options);
   document.addEventListener('visibilitychange',scheduleRefresh,options);
