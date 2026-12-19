@@ -35,24 +35,28 @@ export function checkLinks(files,read){
    for(const {name,value} of node.attrs??[]){
     if(name==='id'||(node.tagName==='a'&&name==='name'))ids.add(value);
     if((node.tagName==='a'&&name==='href')||(node.tagName==='img'&&name==='src')){
-     links.push([file,value]);
+     links.push([file,value,node.tagName==='img']);
     }
    }
    for(const child of node.childNodes??[])collectHtml(child);
   }
   if(/\.html$/i.test(file))collectHtml(parse(source));
   else marked.walkTokens(marked.lexer(source),token=>{
-   if(token.type==='link'||token.type==='image')links.push([file,token.href]);
+   if(token.type==='link'||token.type==='image')links.push([file,token.href,token.type==='image']);
    if(token.type==='html')collectHtml(parseFragment(token.text));
    if(token.type==='heading')ids.add(slugger.slug(token.tokens.map(t=>t.text??'').join('')));
   });
  }
- for(const [file,href] of links){
+ for(const [file,href,image] of links){
   if(/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href))continue;
-  const [url,hash]=href.split('#');
+  const separator=href.indexOf('#');
+  const url=separator<0?href:href.slice(0,separator);
+  const hash=separator<0?'':href.slice(separator+1);
   const local=decodeURIComponent(url.split('?')[0]);
   const target=local?path.posix.join(local.startsWith('/')?'.':path.posix.dirname(file),local).replace(/\/$/,''):file;
-  if(!files.has(target)&&!directories.has(target))errors.push(file+' → '+href+' (missing path)');
+  const isFile=files.has(target)&&!local.endsWith('/');
+  const isDirectory=!image&&directories.has(target);
+  if(!isFile&&!isDirectory)errors.push(file+' → '+href+' (missing path)');
   else if(hash&&anchors.has(target)&&!anchors.get(target).has(decodeURIComponent(hash)))errors.push(file+' → '+href+' (missing anchor)');
  }
  if(errors.length)throw new Error(errors.join('\n'));

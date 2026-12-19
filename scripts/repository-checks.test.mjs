@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {mkdtempSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {devNull,tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
@@ -56,16 +56,21 @@ test('embedded HTML checks links and images and distinguishes anchors from metad
 test('a push with no parent runs full checks, then only a docs-only push skips Chromium',t=>{
  const cwd=mkdtempSync(join(tmpdir(),'zeta-ci-'));
  t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ // A hook or IDE may export Git paths that override cwd, even for git init.
+ const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^GIT_/i.test(key)));
+ env.GIT_CONFIG_GLOBAL=devNull;
+ env.GIT_CONFIG_NOSYSTEM='1';
  const git=(...args)=>execFileSync('git',['-c','user.name=CI','-c','user.email=ci@example.invalid',
-  '-c','commit.gpgsign=false',...args],{cwd,encoding:'utf8'}).trim();
+  '-c','commit.gpgsign=false',...args],{cwd,env,encoding:'utf8'}).trim();
  const event=join(cwd,'event.json');
  const script=fileURLToPath(new URL('./check-repo.mjs',import.meta.url));
  function run(before){
   writeFileSync(event,JSON.stringify({before}));
   return execFileSync(process.execPath,[script,'--docs-only'],{cwd,encoding:'utf8',
-   env:{...process.env,GITHUB_EVENT_NAME:'push',GITHUB_EVENT_PATH:event}}).trim();
+   env:{...env,GITHUB_EVENT_NAME:'push',GITHUB_EVENT_PATH:event}}).trim();
  }
- git('init','-q');
+ git('init','-q','--template=');
+ assert.equal(realpathSync(git('rev-parse','--show-toplevel')),realpathSync(cwd));
  git('commit','-qm','root','--allow-empty');
  const root=git('rev-parse','HEAD');
  assert.equal(run('0'.repeat(40)),'docs_only=false');
@@ -74,4 +79,14 @@ test('a push with no parent runs full checks, then only a docs-only push skips C
  git('commit','-qm','docs');
  assert.equal(run(root),'docs_only=true');
  assert.equal(run('0'.repeat(40)),'docs_only=false');
+});
+
+test('a fragment keeps later hashes and image targets must be files',()=>{
+ const verify=source=>checkLinks(new Set(['README.md','docs/a.html','docs/demo.png']),
+  file=>file==='README.md'?source:'<section id="good"><a id="first#second"></a>');
+ verify('[docs](docs/) [section](docs/a.html#first#second) ![](docs/demo.png)');
+ assert.throws(()=>verify('[wrong](docs/a.html#good#wrong)'),/missing anchor/);
+ assert.throws(()=>verify('[wrong](docs/a.html/)'),/missing path/);
+ assert.throws(()=>verify('![](docs/)'),/missing path/);
+ assert.throws(()=>verify('<img src="docs">'),/missing path/);
 });
