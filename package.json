@@ -16,11 +16,14 @@
     "verify": "node scripts/verify.mjs",
     "verify:full": "node scripts/verify.mjs --full",
     "check:repo": "node scripts/check-repo.mjs",
+    "check:architecture": "node scripts/check-architecture.mjs",
     "check:build": "node scripts/check-build.mjs",
     "test:browser": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "acorn": "8.15.0",
+    "eslint-scope": "7.2.2",
     "github-slugger": "2.0.0",
     "marked": "15.0.12",
     "parse5": "7.3.0"

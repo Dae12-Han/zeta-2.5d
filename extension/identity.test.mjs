@@ -10,6 +10,8 @@ test('unpacked updates use a fixed public key and retain the extension storage o
  const id=[...createHash('sha256').update(bytes).digest('hex').slice(0,32)].map(c=>String.fromCharCode(97+parseInt(c,16))).join('');
  assert.equal(id,'pkifhdilgnbhmbbinobfhkhibcaojkel');
  assert.deepEqual(manifest.permissions,['storage']);
+ assert.deepEqual(manifest.optional_permissions ?? [],[]);
+ assert.deepEqual(manifest.optional_host_permissions ?? [],[]);
  for(const field of ['action','background','side_panel']){
   assert.equal(Object.hasOwn(manifest,field),false,field);
  }
