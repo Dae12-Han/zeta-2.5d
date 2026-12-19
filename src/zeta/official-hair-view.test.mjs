@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import hair from './official-hair.js';
+import hairView from './official-hair-view.js';
+
+const point = (x = 150, y = 66) => ({id: 1, x, y});
+const target = {token: Symbol(), zone: {
+  part: 'hair', x: 150, y: 66, rx: 35, ry: 20, faceWidth: 100, faceTop: 100,
+  source: {x: 0, y: 0, width: 300, height: 400}
+}};
+const peak = field => Math.max(...field.map(v => Math.hypot(v.x, v.y)));
+
+function fixture() {
+  let time = 0, key = 0;
+  const queue = new Map(), deadlines = new Map();
+  const frames = [], disposed = [], actions = [], invalidations = [];
+  const state = {offset: {x: 0, y: 0}, width: 72};
+  const view = hairView.createHairView({
+    now: () => time,
+    after(ms, fn) {
+      deadlines.set(fn, ms);
+      return () => deadlines.delete(fn);
+    },
+    request(callback) { queue.set(++key, callback); return key; },
+    cancel(id) { queue.delete(id); },
+    openSurface({generation, token, patch}) {
+      if (state.unavailable || token !== target.token) return null;
+      const texture = {width: state.width, height: patch.height};
+      return {
+        texture, ctx: {canvas: {...texture}, isContextLost: () => state.lost},
+        offset: () => state.offset, publish: () => !state.fail,
+        dispose() { disposed.push(generation); }
+      };
+    },
+    draw(surface, patch, mesh) {
+      if (state.error) throw new Error('draw failed');
+      frames.push(mesh.field);
+    }
+  });
+  const session = hair.createHairSession({
+    ...view,
+    begin: () => ({
+      valid: () => true, cancel() {}, commit(id) { actions.push(id); return false; },
+      watchView(id, invalidate) {
+        invalidations.push(invalidate);
+        return {valid: () => !state.stale, dispose() {}};
+      }
+    })
+  });
+  function tick(ms) {
+    time = ms;
+    const scheduled = [...queue.values()];
+    queue.clear();
+    for (const fn of scheduled) fn();
+  }
+  return {session, queue, deadlines, tick, frames, disposed, actions, state, invalidations};
+}
+
+test('coalesced edge return shows one peak frame, then follows the hand back to rest', () => {
+  const {session, frames, tick, actions, queue} = fixture();
+  assert.ok(session.down(point(184), target));
+  tick(5);
+  assert.equal(frames.length, 0);
+  session.move(point(184), [point(192)]);
+  session.move(point(184));
+  assert.equal(queue.size, 1);
+  tick(16);
+  assert.equal(frames.length, 1);
+  assert.ok(peak(frames[0]) > 2.5);
+  tick(32);
+  assert.equal(peak(frames[1]), 0);
+  session.up(point(184), target);
+  tick(48);
+  assert.deepEqual(actions, ['M2']);
+  assert.equal(peak(frames[2]), 0);
+  tick(262);
+  assert.equal(queue.size, 0);
+});
+
+test('release before first paint uses raw peak or final up once, timed from release', () => {
+  for (const returned of [true, false]) {
+    const {session, frames, tick, disposed, actions} = fixture();
+    session.down(point(142), target);
+    if (returned) session.move(point(142), [point(150)]);
+    session.up(point(returned ? 142 : 150), target);
+    assert.deepEqual(actions, ['M2']);
+    tick(115);
+    assert.ok(Math.abs(frames[0][60].x - .7) < 1e-10);
+    tick(229);
+    assert.ok(peak(frames[1]) < .001);
+    tick(230);
+    assert.deepEqual(disposed, [1]);
+  }
+});
+
+test('a tap moves down without committing and disappears after 130ms', () => {
+  const {session, frames, actions, tick, disposed} = fixture();
+  session.down(point(), target);
+  session.up(point(), target);
+  tick(0);
+  assert.deepEqual(frames[0][60], {x: 0, y: .5});
+  tick(65);
+  assert.deepEqual(frames[1][60], {x: 0, y: .125});
+  tick(130);
+  assert.deepEqual(actions, []);
+  assert.deepEqual(disposed, [1]);
+});
+
+test('translation moves the brush relative to the patch and a still hand avoids redraw', () => {
+  const {session, frames, state, tick} = fixture();
+  session.down(point(), target);
+  session.move(point(130));
+  session.move(point(171));
+  tick(16);
+  tick(32);
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0][63].x, 3);
+  state.offset = {x: 42, y: 0};
+  tick(48);
+  assert.equal(frames[1][57].x, 3);
+  assert.equal(frames[1][63].x, 0);
+  session.cancel();
+});
+
+test('re-grab preserves the displayed frame, interpolates and isolates old callbacks', () => {
+  const {session, tick, actions, frames, queue, disposed, invalidations} = fixture();
+  session.down(point(140), target);
+  session.up(point(), target);
+  tick(46);
+  const carry = frames.at(-1);
+  const [late] = queue.values();
+  session.down(point(160), target);
+  assert.deepEqual(frames.at(-1), carry);
+  invalidations[0]();
+  late();
+  session.move(point());
+  tick(86);
+  assert.ok(Math.abs(frames.at(-1)[60].x - (carry[60].x - 3) / 2) < 1e-10);
+  tick(126);
+  assert.equal(frames.at(-1)[60].x, -3);
+  session.up(point(), target);
+  tick(241);
+  assert.equal(frames.at(-1)[60].x, -.75);
+  assert.deepEqual(actions, ['M2', 'M2']);
+  invalidations[1]();
+  assert.deepEqual(disposed, [1, 2]);
+  assert.equal(queue.size, 0);
+});
+
+test('an outside release drops queued paint and cancels without input', () => {
+  const {session, tick, frames, queue, actions, disposed} = fixture();
+  session.down(point(184), target);
+  session.move(point(192));
+  const [late] = queue.values();
+  assert.equal(session.up(point(192), null), 'cancelled');
+  late();
+  tick(20);
+  assert.deepEqual(frames, []);
+  assert.deepEqual(actions, []);
+  assert.equal(queue.size, 0);
+  assert.deepEqual(disposed, [1]);
+});
+
+test('unsafe or unavailable surfaces are rejected and acquired resources released', () => {
+  for (const issue of [{unavailable: true}, {lost: true}, {width: 1025}, {offset: null}]) {
+    const {session, state, queue, disposed} = fixture();
+    Object.assign(state, issue);
+    assert.equal(session.down(point(), target), false);
+    assert.deepEqual(disposed, issue.unavailable ? [] : [1]);
+    assert.equal(queue.size, 0);
+  }
+});
+
+test('view failure only prevents commits before release and never leaks frames', () => {
+  for (const issue of [{fail: true}, {error: true}, {stale: true}, {lost: true}, {offset: null}]) {
+    for (const released of [false, true]) {
+      const {session, queue, actions, state, disposed, tick} = fixture();
+      session.down(point(), target);
+      session.move(point(160));
+      if (released) session.up(point(160), target);
+      Object.assign(state, issue);
+      tick(16);
+      session.up(point(160), target);
+      assert.deepEqual(actions, released ? ['M2'] : []);
+      assert.deepEqual(disposed, [1]);
+      assert.equal(queue.size, 0);
+    }
+  }
+});
+
+test('the cleanup deadline survives a missed frame but cannot stop a re-grab', () => {
+  const {session, deadlines, frames, tick, queue, disposed} = fixture();
+  session.down(point(), target);
+  session.up(point(), target);
+  tick(10);
+  const [[late, tap]] = deadlines;
+  assert.equal(tap, 130);
+  session.down(point(140), target);
+  assert.equal(deadlines.size, 0);
+  session.up(point(), target);
+  const [[expire, drag]] = deadlines;
+  assert.equal(drag, 230);
+  late();
+  assert.deepEqual(disposed, [1]);
+  tick(20);
+  assert.ok(peak(frames.at(-1)) > 2);
+  expire();
+  assert.deepEqual(disposed, [1, 2]);
+  assert.equal(queue.size, 0);
+  assert.equal(deadlines.size, 0);
+});

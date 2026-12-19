@@ -463,3 +463,75 @@ test('throwing commit or tap cancellation closes the view without retrying the a
     assert.equal(frames.at(-1).phase, 'release');
   }
 });
+
+const {hairField, hairMesh, blendHair, recoverHair, hairPatch} = hair;
+const length = v => Math.hypot(v.x, v.y);
+const strongest = field => field.map(length).indexOf(Math.max(...field.map(length)));
+
+test('M2: the brush follows the hand, fixes neighboring boundary cells and caps vector length', () => {
+  const {zone} = target({y: 66.005});
+  const {cy, ...patch} = hairPatch(zone);
+  assert.deepEqual(patch, {left: 114, top: 45, width: 72, height: 43, cx: 36});
+  assert.ok(Math.abs(cy - 21.005) < 1e-12);
+  for (const sign of [-1, 1]) {
+    const field = hairField(zone, {...zone, x: zone.x + sign * 20}, {x: 12, y: 16});
+    assert.equal(field.length, 121);
+    assert.equal(strongest(field), 60 + sign * 3);
+    assert.ok(Math.abs(length(field[strongest(field)]) - 2.976) < .001);
+    for (const [i, v] of field.entries()) {
+      const u = i % 11 - 5, w = Math.floor(i / 11) - 5;
+      if (Math.hypot(Math.abs(u) + 1, Math.abs(w) + 1) > 5 || u * sign <= 0) {
+        assert.equal(length(v), 0);
+      }
+      assert.ok(length(v) <= 3 + 1e-12);
+    }
+  }
+});
+
+test('M2: 35% follow, radial cap, tap and raw excursion beyond the edge', () => {
+  const {zone} = target();
+  assert.equal(hairField(zone, zone, {x: 8, y: 0})[60].x, 2.8);
+  const center = hairField(zone, zone, {x: -30, y: 40})[60];
+  assert.ok(Math.abs(center.x + 1.8) < 1e-12 && Math.abs(center.y - 2.4) < 1e-12);
+  assert.deepEqual(hairField(zone, zone, {x: 3, y: -1}, true)[60], {x: 0, y: .5});
+  const delta = {x: 8, y: 0};
+  const outside = hairField(zone, point(42), delta);
+  assert.deepEqual(outside, hairField(zone, point(35), delta));
+  assert.ok(Math.max(...outside.map(length)) > 2.5);
+});
+
+test('M2: halve displacement on unsafe triangles and abort beyond 1/16', () => {
+  for (const [ry, expected] of [[20, 3], [4, 1.5], [.5, .1875], [.1, null]]) {
+    const {zone} = target({ry});
+    const field = hairField(zone, zone, {x: 0, y: 20});
+    const mesh = hairMesh(zone, field);
+    if (!expected) {
+      assert.equal(mesh, null);
+      continue;
+    }
+    assert.equal(mesh.triangles.length, 200);
+    assert.equal(mesh.field[60].y, expected);
+    for (const {p, q, r} of mesh.triangles) {
+      const area = (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+      assert.ok(area > .02 * (zone.rx * zone.ry / 25));
+      if (p.y !== p.Y) assert.ok(Math.hypot(p.X / zone.rx, p.Y / zone.ry) <= 1);
+    }
+  }
+});
+
+test('M2: re-grab blends over 80ms and recovery is monotone without rebound', () => {
+  const start = [{x: -2, y: 4}], end = [{x: 4, y: 0}];
+  assert.deepEqual(blendHair(start, end, 0), start);
+  assert.deepEqual(blendHair(start, end, 40), [{x: 1, y: 2}]);
+  assert.deepEqual(blendHair(start, end, 80), end);
+  for (const [tap, duration] of [[false, 230], [true, 130]]) {
+    let previous = Infinity;
+    for (let ms = 0; ms < duration; ms++) {
+      const [v] = recoverHair(start, ms, tap);
+      assert.ok(v.x < 0 && v.y > 0 && length(v) < previous);
+      if (ms === duration / 2) assert.deepEqual(v, {x: -.5, y: 1});
+      previous = length(v);
+    }
+    assert.equal(recoverHair(start, duration, tap), null);
+  }
+});

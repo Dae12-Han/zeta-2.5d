@@ -9,14 +9,16 @@
   }
 
   // The adapter checks element bounds and compositing. Reject unsafe image patches here.
-  function usable(zone) {
-    if (zone?.part !== 'hair' || !zone.source) return false;
+  function hairPatch(zone) {
+    if (zone?.part !== 'hair' || !zone.source) return null;
     const {x, y, rx, ry, faceWidth, faceTop, source} = zone;
     if (![x, y, rx, ry, faceWidth, faceTop, source.x, source.y, source.width, source.height].every(finite) ||
-        rx <= 0 || ry <= 0 || faceWidth <= 0) return false;
-    return Math.floor(x - rx) - 1 >= source.x && Math.floor(y - ry) - 1 >= source.y &&
-      Math.ceil(x + rx) + 1 <= source.x + source.width &&
-      Math.ceil(y + ry) + 1 <= Math.min(faceTop, source.y + source.height);
+        rx <= 0 || ry <= 0 || faceWidth <= 0) return null;
+    const left = Math.floor(x - rx) - 1, top = Math.floor(y - ry) - 1;
+    const right = Math.ceil(x + rx) + 1, bottom = Math.ceil(y + ry) + 1;
+    if (left < source.x || top < source.y || right > source.x + source.width ||
+        bottom > Math.min(faceTop, source.y + source.height)) return null;
+    return {left, top, width: right - left, height: bottom - top, cx: x - left, cy: y - top};
   }
 
   function sameScale(a, b) {
@@ -47,7 +49,7 @@
 
   function resolveStroke(press, point, target, sample) {
     if (!finite(point.x) || !finite(point.y) || target?.token !== press.token ||
-        !usable(target.zone) || !sameScale(press.zone, target.zone) ||
+        !hairPatch(target.zone) || !sameScale(press.zone, target.zone) ||
         !inside(press.zone, point) || !inside(target.zone, point)) return 'cancelled';
     return sample.dragging ? 'M2' : null;
   }
@@ -110,7 +112,7 @@
       const previous = view;
       const zone = target?.zone;
       const eligible = target?.token && finite(point.id) && finite(point.x) && finite(point.y) &&
-        usable(zone) && inside(zone, point);
+        hairPatch(zone) && inside(zone, point);
       let carry = null;
       if (previous) {
         if (eligible && previous.token === target.token && sameScale(previous.zone, zone) &&
@@ -213,7 +215,81 @@
     return {down, move, up, cancel};
   }
 
-  const api = {createHairSession};
+  const hairTiming = Object.freeze({blend: 80, tap: 130, release: 230});
+  const cells = 10;
+  const stride = cells + 1;
+  const clamp = value => Math.max(0, Math.min(1, value));
+  const grid = Array.from({length: stride ** 2}, (_, i) => {
+    const x = i % stride - cells / 2, y = Math.floor(i / stride) - cells / 2;
+    // The farthest corner bounds all four adjacent cells, including their diagonals.
+    const fixed = (Math.abs(x) + 1) ** 2 + (Math.abs(y) + 1) ** 2 > (cells / 2) ** 2;
+    return {u: x * 2 / cells, v: y * 2 / cells, fixed};
+  });
+
+  // Project the brush center only. The motion vector stays in raw CSS pixels.
+  function hairField(zone, point, delta, tap = false) {
+    const x = (point.x - zone.x) / zone.rx, y = (point.y - zone.y) / zone.ry;
+    const radius = Math.max(1, Math.hypot(x, y) / .7);
+    const a = x / radius, b = y / radius;
+    const scale = Math.min(.35, .03 * zone.faceWidth / (Math.hypot(delta.x, delta.y) || 1));
+    const dx = tap ? 0 : delta.x * scale;
+    const dy = tap ? .005 * zone.faceWidth : delta.y * scale;
+    return grid.map(({u, v, fixed}) => {
+      const q = ((u - a) / .45) ** 2 + ((v - b) / .80) ** 2;
+      if (fixed || q >= 1) return {x: 0, y: 0};
+      const weight = (1 - q) ** 2 * clamp((1 - Math.hypot(u, v)) / .30);
+      return {x: dx * weight, y: dy * weight};
+    });
+  }
+
+  function blendHair(from, to, elapsed) {
+    if (!from || elapsed >= hairTiming.blend) return to;
+    const t = clamp(elapsed / hairTiming.blend);
+    return from.map(({x, y}, i) => ({
+      x: x * (1 - t) + to[i].x * t,
+      y: y * (1 - t) + to[i].y * t
+    }));
+  }
+
+  function recoverHair(field, elapsed, tap = false) {
+    const remaining = 1 - clamp(elapsed / (tap ? hairTiming.tap : hairTiming.release));
+    if (!remaining) return null;
+    return field.map(({x, y}) => ({x: x * remaining ** 2, y: y * remaining ** 2}));
+  }
+
+  // Coordinates are relative to the original ellipse center. Check the actual
+  // interpolated field as well as the two endpoints before handing it to Canvas.
+  function hairMesh({rx, ry}, field) {
+    const width = 2 * rx / cells, height = 2 * ry / cells;
+    for (let strength = 1; strength >= 1 / 16; strength /= 2) {
+      const offsets = field.map(({x, y}) => ({x: x * strength, y: y * strength}));
+      const points = grid.map(({u, v}, i) => {
+        const x = u * rx, y = v * ry;
+        return {x, y, X: x + offsets[i].x, Y: y + offsets[i].y};
+      });
+      if (points.some(({X, Y}, i) => !grid[i].fixed && (X / rx) ** 2 + (Y / ry) ** 2 > 1)) continue;
+      const triangles = [];
+      function add(p, q, r, sign) {
+        const a = (q.X - p.X) / (sign * width), b = (q.Y - p.Y) / (sign * width);
+        const c = (r.X - p.X) / (sign * height), d = (r.Y - p.Y) / (sign * height);
+        if (!(a * d - b * c > .02)) return false;
+        triangles.push({p, q, r, a, b, c, d});
+        return true;
+      }
+      for (let j = 0; j < cells; j++) {
+        for (let i = 0; i < cells; i++) {
+          const k = j * stride + i;
+          const right = points[k + 1], below = points[k + stride];
+          if (!add(points[k], right, below, 1) ||
+              !add(points[k + stride + 1], below, right, -1)) break;
+        }
+      }
+      if (triangles.length === cells * cells * 2) return {field: offsets, triangles};
+    }
+    return null;
+  }
+
+  const api = {createHairSession, hairPatch, hairField, blendHair, recoverHair, hairMesh, hairTiming};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialHair = Object.freeze(api);
 })();
