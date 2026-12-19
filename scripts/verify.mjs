@@ -9,7 +9,7 @@ if (!npm || args.length > 1 || (args.length && !full)) {
   process.exit(2);
 }
 
-const checks = ['check:repo'];
+const checks = ['check:repo', 'check:architecture'];
 if (full) {
   checks.push('assets:verify', 'test', 'build', 'check:build', 'build:pages', 'test:browser');
 } else {

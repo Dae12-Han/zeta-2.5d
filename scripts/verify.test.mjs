@@ -33,7 +33,7 @@ function verify(t, args, fail = '') {
 test('basic checks skip asset preparation, extension builds and Chromium', t => {
   const result = verify(t, []);
   assert.equal(result.status, 0);
-  assert.deepEqual(result.ran, ['check:repo', 'test:unit']);
+  assert.deepEqual(result.ran, ['check:repo', 'check:architecture', 'test:unit']);
   assert.match(result.stdout, /기본 통과/);
 });
 
@@ -41,7 +41,7 @@ test('full verification checks the freshly built extension before opening Chromi
   const result = verify(t, ['--full']);
   assert.equal(result.status, 0);
   assert.deepEqual(result.ran, [
-    'check:repo', 'assets:verify', 'test', 'build', 'check:build', 'build:pages', 'test:browser',
+    'check:repo', 'check:architecture', 'assets:verify', 'test', 'build', 'check:build', 'build:pages', 'test:browser',
   ]);
   assert.match(result.stdout, /전체 통과/);
 });
@@ -49,7 +49,7 @@ test('full verification checks the freshly built extension before opening Chromi
 test('a failed build preserves diagnostics and prevents testing stale files', t => {
   const result = verify(t, ['--full'], 'build');
   assert.equal(result.status, 7);
-  assert.deepEqual(result.ran, ['check:repo', 'assets:verify', 'test', 'build']);
+  assert.deepEqual(result.ran, ['check:repo', 'check:architecture', 'assets:verify', 'test', 'build']);
   assert.match(result.stderr, /fixture failure/);
   assert.match(result.stderr, /\[FAIL\] npm run build/);
   assert.match(result.stderr, /미실행.*check:build.*test:browser/);
