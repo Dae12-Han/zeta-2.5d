@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {zonesForFace} from '../character/official-zones.mjs';
+import hover from './official-hover.js';
+import hair from './official-hair.js';
+import cheek from './official-cheek.js';
+import router from './official-touch-router.js';
+
+const token = Symbol();
+const start = {id: 1, x: 150, y: 66};
+const end = {...start, x: 158};
+const zone = {x: 150, y: 66, rx: 35, ry: 20, faceWidth: 100, faceTop: 100,
+  source: {x: 0, y: 0, width: 300, height: 400}};
+const top = {token, zone: {...zone, part: 'hair'}};
+const side = {token, zone: {...zone, part: 'left'}};
+
+test('hair projection rejects forehead overlap, cropped source and a clipped element', () => {
+  const project = y => hover.project(zonesForFace({
+    bounds: {x: 100, y, width: 100, height: 130},
+    anchors: [[130, y + 50], [170, y + 50], [150, y + 95]]
+  }, 300, 400), {left: 0, top: 0, width: 300, height: 400})[0];
+  const safe = project(100);
+  const bounds = {left: 0, top: 0, right: 300, bottom: 400};
+  assert.ok(hair.hairPatch(safe, bounds));
+  assert.equal(hair.hairPatch(project(20), bounds), null);
+  assert.equal(hair.hairPatch({...safe, y: 12}, bounds), null);
+  assert.equal(hair.hairPatch(safe, {...bounds, top: 50}), null);
+});
+
+function fixture() {
+  const actions = [], views = [], resets = [];
+  function adapter(kind) {
+    return {
+      begin: () => ({
+        valid: () => true, cancel() {}, commit(id) { actions.push(id); },
+        watchView: () => ({valid: () => true, dispose() {}})
+      }),
+      prepare(view) { views.push(view); return true; },
+      present: () => true, reset(id) { resets.push([kind, id]); }
+    };
+  }
+  const session = router.createTouchRouter({
+    hair: hair.createHairSession(adapter('hair')),
+    cheek: cheek.createCheekSession(adapter('cheek'))
+  });
+  return {session, actions, views, resets};
+}
+
+test('one owner per pointer, even with equal generation numbers and a late stop', () => {
+  const {session, actions, views, resets} = fixture();
+  assert.ok(session.down(start, top));
+  assert.equal(session.down(start, side), false);
+  session.move(start, [end]);
+  session.up({...start, id: 2}, side);
+  assert.equal(session.up(start, top), 'handled');
+  assert.ok(session.down(start, side));
+  assert.deepEqual(resets, [['hair', 1]]);
+  views[0].stop();
+  session.up(start, side);
+  assert.ok(session.down(start, top));
+  views[1].stop();
+  session.up(end, top);
+  session.cancel();
+  assert.deepEqual(actions, ['M2', 'M9', 'M2']);
+  assert.deepEqual(resets, [['hair', 1], ['cheek', 1], ['hair', 2]]);
+});
+
+test('cross-part release and rejected starts never fall through or retain a patch', () => {
+  const {session, actions, resets} = fixture();
+  assert.ok(session.down(start, top));
+  assert.equal(session.up(end, side), 'cancelled');
+  assert.ok(session.down(start, side));
+  session.up(end, top);
+  assert.ok(session.down(start, side));
+  session.up(end, side);
+  assert.equal(session.down(start, {...top, zone: {...top.zone, faceTop: 50}}), false);
+  assert.equal(session.down(start, {token, zone: {part: 'eye'}}), false);
+  session.up(end, top);
+  assert.deepEqual(actions, ['M10']);
+  assert.deepEqual(resets, [['hair', 1], ['cheek', 1], ['cheek', 2]]);
+});

@@ -4,12 +4,11 @@
   const finite = Number.isFinite;
   const position = ({x, y}) => ({x, y});
 
-  function inside({x, y, rx, ry}, point) {
-    return ((point.x - x) / rx) ** 2 + ((point.y - y) / ry) ** 2 <= 1;
-  }
+  const {inside, threshold, measureStroke, triangulate} =
+    typeof module === 'object' && module.exports ? require('./official-touch-math.js') : globalThis.ZetaOfficialTouchMath;
 
   // The adapter checks element bounds and compositing. Reject unsafe image patches here.
-  function hairPatch(zone) {
+  function hairPatch(zone, bounds) {
     if (zone?.part !== 'hair' || !zone.source) return null;
     const {x, y, rx, ry, faceWidth, faceTop, source} = zone;
     if (![x, y, rx, ry, faceWidth, faceTop, source.x, source.y, source.width, source.height].every(finite) ||
@@ -18,33 +17,14 @@
     const right = Math.ceil(x + rx) + 1, bottom = Math.ceil(y + ry) + 1;
     if (left < source.x || top < source.y || right > source.x + source.width ||
         bottom > Math.min(faceTop, source.y + source.height)) return null;
+    if (bounds && (left < bounds.left || top < bounds.top ||
+        right > bounds.right || bottom > bounds.bottom)) return null;
     return {left, top, width: right - left, height: bottom - top, cx: x - left, cy: y - top};
   }
 
   function sameScale(a, b) {
     return a.rx === b.rx && a.ry === b.ry && a.faceWidth === b.faceWidth &&
       a.source.width === b.source.width && a.source.height === b.source.height;
-  }
-
-  // Travel is retained for the entire press. The pending extreme expires when its stroke is shown.
-  function measureStroke(press, point, history = []) {
-    const {start} = press;
-    const delta = {x: point.x - start.x, y: point.y - start.y};
-    let distance = Math.hypot(delta.x, delta.y);
-    let peakPoint = position(point);
-    if (press.pending && press.pending.distance > distance) {
-      ({distance, peakPoint} = press.pending);
-    }
-    for (const sample of history) {
-      if (sample.id !== start.id || !finite(sample.x) || !finite(sample.y)) continue;
-      const travel = Math.hypot(sample.x - start.x, sample.y - start.y);
-      if (travel > distance) {
-        distance = travel;
-        peakPoint = position(sample);
-      }
-    }
-    const peak = Math.max(press.peak, distance);
-    return {delta, peak, pending: {distance, peakPoint}, dragging: peak >= press.threshold};
   }
 
   function resolveStroke(press, point, target, sample) {
@@ -54,7 +34,7 @@
     return sample.dragging ? 'M2' : null;
   }
 
-  function createHairSession({begin, prepare, present, reset, now}) {
+  function createHairSession({begin, prepare, present, canRelease, reset, now}) {
     let generation = 0;
     let view = null;
     let starting = null;
@@ -124,7 +104,7 @@
       const press = {
         state: 'preparing', start: {...point}, token: target.token, zone: {...zone, source: {...zone.source}},
         generation: ++generation, peak: 0, pending: null,
-        threshold: Math.min(6, Math.min(zone.rx, zone.ry) / 2)
+        threshold: threshold(zone)
       };
       // A watcher may report invalidation synchronously while it is being installed.
       function invalidate() {
@@ -195,7 +175,8 @@
       const releasedAt = now && attempt(now);
       const sample = measureStroke(press, point);
       const action = resolveStroke(press, point, target, sample);
-      if (action === 'cancelled' || !valid(press)) {
+      if (action === 'cancelled' || !valid(press) ||
+          (canRelease && !attempt(() => canRelease(press.generation))) || view !== press) {
         stop(press);
         return 'cancelled';
       }
@@ -275,23 +256,8 @@
         return {x, y, X: x + offsets[i].x, Y: y + offsets[i].y};
       });
       if (points.some(({X, Y}, i) => !grid[i].fixed && (X / rx) ** 2 + (Y / ry) ** 2 > 1)) continue;
-      const triangles = [];
-      function add(p, q, r, sign) {
-        const a = (q.X - p.X) / (sign * width), b = (q.Y - p.Y) / (sign * width);
-        const c = (r.X - p.X) / (sign * height), d = (r.Y - p.Y) / (sign * height);
-        if (!(a * d - b * c > .02)) return false;
-        triangles.push({p, q, r, a, b, c, d});
-        return true;
-      }
-      for (let j = 0; j < cells; j++) {
-        for (let i = 0; i < cells; i++) {
-          const k = j * stride + i;
-          const right = points[k + 1], below = points[k + stride];
-          if (!add(points[k], right, below, 1) ||
-              !add(points[k + stride + 1], below, right, -1)) break;
-        }
-      }
-      if (triangles.length === cells * cells * 2) return {field: offsets, triangles};
+      const triangles = triangulate(points, cells, width, height);
+      if (triangles) return {field: offsets, triangles};
     }
     return null;
   }
