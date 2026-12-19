@@ -110,7 +110,7 @@ pointerdown → gotpointercapture
 
 **이후 기준.** 소스 파일의 링크 존재뿐 아니라 사용자가 문서를 여는 환경에서 도움말 → 설치 안내 → 사용법 복귀까지 실제 클릭한다. 문서도 제품 동작의 일부로 검증한다.
 
-근거: [현재 HTML의 설치 섹션·도움말](USER_GUIDE.html#install), [배포 복사 목록](../scripts/build.mjs).
+근거: [현재 HTML의 설치 섹션·도움말](USER_GUIDE.html#start), [배포 복사 목록](../scripts/build.mjs).
 
 ## 원인이 남아 있지 않은 피드백도 미완료로 보관한다
 

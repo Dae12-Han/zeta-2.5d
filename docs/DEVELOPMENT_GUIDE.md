@@ -23,6 +23,7 @@
 
 ```sh
 npm ci
+npm run check:repo
 npm run assets
 npm run assets:verify
 npm test
@@ -34,6 +35,18 @@ npm run test:browser
 ```
 
 [빌드](../scripts/build.mjs)는 자산을 확인하고 필요한 파일만 `dist/extension`에 복사합니다. 브라우저 테스트는 이 폴더를 로드하므로 소스를 수정하면 먼저 다시 빌드하세요. Chrome에 이미 설치했다면 확장을 새로고침한 뒤 작성하던 문장을 보관하고 제타 탭도 새로고침하세요.
+
+## GitHub Actions에서 검증한 확장 설치하기
+
+1. **Actions → Extension CI**에서 신뢰할 수 있는 브랜치의 성공한 실행을 엽니다. 배포용으로는 `master` 실행을 선택하세요.
+2. **Artifacts**에서 `zeta-2.5d-extension-<실행 SHA>` ZIP을 받습니다. 보관 기간은 7일입니다.
+3. ZIP을 풀고 [설치 안내](INSTALLATION.md)에 따라 `manifest.json`이 있는 폴더를 Chrome에 로드합니다.
+
+PR과 `master` 푸시에서 버전 일치, 문서 링크, 단위 테스트, 확장 및 사용법 빌드를 검사합니다. `npm run check:repo`는 Git에서 추적하는 Markdown의 상대 링크와 이미지 경로, Markdown 제목과 HTML ID를 검사합니다. 외부 URL에는 접속하지 않습니다.
+
+README, docs 아래 Markdown, 사용법 HTML과 문서 이미지만 변경되면 Chromium 검사와 ZIP 업로드를 생략합니다. 확장에 동봉하는 설치 안내와 서드파티 고지는 전체 검사를 실행합니다. 비교 기준이 불확실하거나 ZIP이 필요한 경우 **Extension CI → Run workflow**로 전체 검사를 실행할 수 있습니다.
+
+사용법 배포는 **Publish usage guide → Run workflow**에서 수동으로 실행합니다. 먼저 저장소의 **Settings → Pages**에서 GitHub Actions 배포를 활성화해야 합니다. Pages가 꺼져 있어도 CI에서 사용법 빌드를 검증합니다.
 
 ## 검증 현황
 
