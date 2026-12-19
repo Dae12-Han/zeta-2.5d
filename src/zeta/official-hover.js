@@ -69,24 +69,43 @@
    marked=null;
    hand.remove();
   }
+  // Let Chrome resolve stacking contexts and clipping when an overlapping
+  // sprite is skipped by elementFromPoint. Never edit the actors' inline styles.
+  const hitTestSheet=new CSSStyleSheet();
+  hitTestSheet.replaceSync('img[alt]{pointer-events:auto!important}');
+  function frontImage(point,layers,target){
+   const passive=layers.filter(image=>getComputedStyle(image).pointerEvents==='none');
+   if(!passive.length)return target;
+   if(layers.length===1)return target.contains(passive[0])?passive[0]:null;
+   const sheets=document.adoptedStyleSheets;
+   sheets.push(hitTestSheet);
+   try{
+    // An inline !important rule can prevent the browser from testing a layer.
+    if(passive.some(image=>getComputedStyle(image).pointerEvents==='none'))return null;
+    return document.elementFromPoint(point.x,point.y);
+   }finally{
+    sheets.pop();
+   }
+  }
   function locate(point){
    const target=point && document.elementFromPoint(point.x,point.y);
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
-   const zones=[],hits=[];
+   const zones=[],hits=[],layers=[];
    for(const {image,face,token} of actors){
-    if(!face||!image.isConnected||document.hidden)continue;
+    if(!image.isConnected||document.hidden)continue;
     const rect=image.getBoundingClientRect();
-    const style=getComputedStyle(image);
-    const projected=project(face,rect,style.objectPosition);
+    const under=!blocked&&point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top&&point.y<rect.bottom;
+    // A sprite can cover a cheek even if its own face has not been detected.
+    if(under)layers.push(image);
+    if(!face)continue;
+    const projected=project(face,rect,getComputedStyle(image).objectPosition);
     zones.push(...projected);
-    if(blocked||point.x<rect.left||point.x>=rect.right||point.y<rect.top||point.y>=rect.bottom)continue;
-    // A non-interactive sprite can pass the pointer through to its container.
-    // Count covered hits too so overlapping faces remain ambiguous.
-    const exposed=target===image||(style.pointerEvents==='none'&&target.contains(image));
-    for(const zone of hitsAt(projected,point.x,point.y))hits.push(exposed?{token,zone}:null);
+    if(under)for(const zone of hitsAt(projected,point.x,point.y))hits.push({image,token,zone});
    }
-   return {target,zones,hit:unique(hits)??null};
+   const match=unique(hits);
+   const exposed=match&&frontImage(point,layers,target)===match.image;
+   return {target,zones,hit:exposed?{token:match.token,zone:match.zone}:null};
   }
   registerPick?.({
    pick(x,y){

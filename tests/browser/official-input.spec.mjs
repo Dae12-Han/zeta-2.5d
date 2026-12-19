@@ -817,7 +817,46 @@ for (const embedded of [false, true]) test('T40: leaving the viewport cancels ca
   } finally { await context.close(); }
 });
 
-for (const cover of ['menu', 'actor']) test('FR-07: occlusion by ' + cover + ' blocks a cheek on press and release', async ({}, info) => {
+test('FR-07: packaged hover respects a passive foreground and preserves page styles', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const box = await page.locator('[data-zone="left"]').boundingBox();
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(0);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const hand = page.locator('[data-hand]');
+    await expect(hand).toBeVisible();
+    await page.locator('main img').evaluate(img => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('#foreground {pointer-events:none}');
+      document.adoptedStyleSheets.push(sheet);
+      const layer = img.cloneNode();
+      layer.id = 'foreground';
+      layer.alt = '앞 인물';
+      layer.style.cssText = 'position:fixed;left:8px;top:-110px;object-fit:contain;background:black;z-index:50';
+      img.after(layer);
+    });
+    const layer = page.locator('#foreground');
+    await expect(hand).toHaveCount(0);
+    await expect(layer).toHaveCSS('pointer-events', 'none');
+    // A stronger inline rule makes the visual order uncertain. Stay inactive.
+    await layer.evaluate(el => el.style.setProperty('pointer-events', 'none', 'important'));
+    await page.mouse.move(box.x + box.width / 2 + 1, box.y + box.height / 2);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(hand).toHaveCount(0);
+    expect(await layer.evaluate(el => el.style.getPropertyPriority('pointer-events'))).toBe('important');
+    expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(1);
+    await layer.evaluate(el => el.remove());
+    await expect(hand).toBeVisible();
+  } finally { await context.close(); }
+});
+
+for (const [cover, back, front] of [
+  ['menu', 'auto', 'auto'],
+  ['actor', 'auto', 'auto'], ['actor', 'auto', 'none'],
+  ['actor', 'none', 'auto'], ['actor', 'none', 'none']
+]) test(`FR-07: occlusion by ${cover}, pointer-events back=${back} front=${front}`, async ({}, info) => {
   const context = await withCheeks(info);
   try {
     const page = await prepareCheeks(context);
@@ -825,7 +864,8 @@ for (const cover of ['menu', 'actor']) test('FR-07: occlusion by ' + cover + ' b
     const cheeks = page.locator('[data-zone="left"]');
     const box = await cheeks.first().boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    await page.locator('main img').evaluate((img, {cover, x, y}) => {
+    await page.locator('main img').evaluate((img, {cover, back, front, x, y}) => {
+      img.style.pointerEvents = back;
       const layer = cover === 'actor' ? img.cloneNode() : document.createElement('div');
       if (cover === 'actor') {
         // The front image covers the back cheek, but its own face is higher.
@@ -837,11 +877,11 @@ for (const cover of ['menu', 'actor']) test('FR-07: occlusion by ' + cover + ' b
         layer.style.cssText = 'left:' + (x - 3) + 'px;top:' + (y - 3) + 'px;background:white';
       }
       layer.id = 'cover';
-      Object.assign(layer.style, {position: 'fixed', zIndex: '50', transform: 'translateX(-100%)'});
+      Object.assign(layer.style, {position: 'fixed', zIndex: '50', pointerEvents: front, transform: 'translateX(-100%)'});
       document.body.dataset.coverClicks = '0';
       layer.addEventListener('click', () => document.body.dataset.coverClicks++);
       img.after(layer);
-    }, {cover, x, y});
+    }, {cover, back, front, x, y});
     if (cover === 'actor') await expect(cheeks).toHaveCount(2);
     const layer = page.locator('#cover');
     await page.mouse.move(x, y);
@@ -849,19 +889,29 @@ for (const cover of ['menu', 'actor']) test('FR-07: occlusion by ' + cover + ' b
     await page.mouse.down();
     await expect(body).toHaveAttribute('data-pressed', '인물');
     await layer.evaluate(el => { el.style.transform = 'none'; });
-    expect(await layer.evaluate((el, {x, y}) => el.contains(document.elementFromPoint(x, y)), {x, y})).toBe(true);
+    const rect = await layer.boundingBox();
+    expect(x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height).toBe(true);
     await page.mouse.up();
     await page.mouse.click(x, y);
     expect(await body.getAttribute('data-actions')).toBe('');
-    await expect(body).toHaveAttribute('data-cover-clicks', '1');
+    await expect(body).toHaveAttribute('data-cover-clicks', front === 'none' ? '0' : '1');
     await expect(page.locator('[data-hand]')).toHaveCount(0);
+    expect(await layer.evaluate((el, {x, y}) => el.contains(document.elementFromPoint(x, y)), {x, y})).toBe(front === 'auto');
     await layer.evaluate(el => { el.style.transform = 'translateX(-100%)'; });
-    if (cover === 'menu') {
-      // Some sprites leave pointer handling to the player container.
-      await page.locator('main img').evaluate(img => { img.style.pointerEvents = 'none'; });
-    }
+    await expect(page.locator('[data-hand]')).toBeVisible();
     await page.mouse.click(x, y);
     await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+    if (cover === 'actor' && back === 'auto' && front === 'none') {
+      // Changing the stacking order alone must expose the cheek again.
+      await layer.evaluate(el => { el.style.transform = 'none'; });
+      await expect(page.locator('[data-hand]')).toHaveCount(0);
+      await page.locator('main img').first().evaluate(el => {
+        Object.assign(el.style, {position: 'relative', zIndex: '51'});
+      });
+      await expect(page.locator('[data-hand]')).toBeVisible();
+      await page.mouse.click(x, y);
+      await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M9:인물:left,');
+    }
   } finally { await context.close(); }
 });
 
