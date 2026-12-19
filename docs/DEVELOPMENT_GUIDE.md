@@ -4,7 +4,18 @@
 
 코드 작성·중앙화·검증·커밋 규칙은 [개발·커밋 컨벤션](CONVENTIONS.md)을 따릅니다.
 
-## 서비스 아키텍처
+## 현재 배포 구조
+
+`npm run build`는 `extension/manifest.json`에 등록한 두 콘텐츠 스크립트와 설치 안내를 `dist/extension`에 복사합니다. `npm run check:build`로 경로를 확인합니다. 기본 빌드는 MediaPipe 다운로드가 필요 없습니다.
+
+- `official-player.js`가 공식 플레이 방에 토글을 표시하고 프레임과 방 전환을 처리합니다.
+- `official-input.js`는 제스처 확정 시 호출할 초안 처리 모듈입니다. 제스처 호출은 아직 테스트 환경에서만 연결합니다.
+- 전체 회귀 검사는 `npm ci`, `npm run assets`, `npm test`, `npm run build`, `npx playwright install chromium`, `npm run test:browser` 순서로 실행합니다. 과거 패널 검사는 별도 `dist/legacy` 빌드를 사용합니다.
+- 이전 외형을 백업하는 방법은 [백업 안내](LEGACY_INSTALLATION.md)를 참고하세요. 기존 프로필의 저장소를 삭제하거나 새 형식으로 변환하지 않습니다.
+
+## 이전 버전의 아키텍처와 검증 기록
+
+이하 내용은 사이드 패널을 사용하던 버전의 개발 기록입니다. 현재 설치와 조작은 [사용법](USER_GUIDE.md)을 따르세요.
 
 Chrome Manifest V3 확장이 사용자 브라우저에서 동작합니다. 사이드 패널과 제타 탭을 채우는 전체 화면은 같은 장면 UI를 사용합니다. [README의 구성도](../README.md#서비스-아키텍처) · [확장 Manifest](../extension/manifest.json)
 
