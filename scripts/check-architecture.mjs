@@ -109,8 +109,9 @@ export function checkArchitecture(sources, scripts) {
       }
       if (!globals.has(node)) return;
       if (isBrowserGlobal(node)) {
+        const assignment = parent.type === 'AssignmentExpression' || parent.type === 'AssignmentPattern';
         const pattern = parent.type === 'VariableDeclarator' ? parent.id :
-          parent.type === 'AssignmentExpression' && parent.right === node ? parent.left : null;
+          assignment && parent.right === node ? parent.left : null;
         if (pattern?.type === 'ObjectPattern') {
           let onlyApis = pattern.properties.length > 0;
           for (const property of pattern.properties) {

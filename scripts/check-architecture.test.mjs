@@ -115,6 +115,7 @@ test('policies may destructure only named policy APIs from globalThis', () => {
   for (const read of [
     'const {ZetaOfficialCheek: api} = globalThis',
     'let api; ({[`ZetaOfficialCheek`]: api} = globalThis)',
+    'function init({ZetaOfficialCheek: api} = globalThis) { return api; } init();',
   ]) {
     assert.deepEqual(check({...files, [hair]: read}, [cheek, hair]), []);
     assert.match(check({...files, [hair]: read}, [hair, cheek])[0], /먼저 로드/);
@@ -142,6 +143,8 @@ test('direct browser global reads check the provider and manifest order across s
     'globalThis[`ZetaOfficialCheek`]',
     'const {ZetaOfficialCheek: api} = globalThis',
     'let api; ({["ZetaOfficialCheek"]: api} = window)',
+    'function init({ZetaOfficialCheek: api} = globalThis) { return api; } init();',
+    'const init = ({["ZetaOfficialCheek"]: api} = self) => api; init();',
   ]) {
     const files = {[view]: read, [cheek]: 'globalThis.ZetaOfficialCheek = {}'};
     assert.deepEqual(check(files, [cheek, view]), []);
@@ -150,6 +153,7 @@ test('direct browser global reads check the provider and manifest order across s
   }
   const local = 'function read(window, self, globalThis) { const {ZetaOfficialX} = self; return window.ZetaOfficialY || globalThis.ZetaOfficialZ; }';
   assert.deepEqual(check({[cheek]: local}), []);
+  assert.deepEqual(check({[view]: 'function init(window, {ZetaOfficialX} = window) { return ZetaOfficialX; }'}), []);
 });
 
 test('browser globals share a provider registry and dependency graph', () => {
