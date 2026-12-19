@@ -78,6 +78,7 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
 
  return {
   editor,
+  isComposing: () => Boolean(composing?.isConnected),
   async stage(action, isCurrent) {
    check(isCurrent);
    const input = editor();

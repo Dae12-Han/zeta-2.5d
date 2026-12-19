@@ -8,12 +8,18 @@
   const y=rect.top+offset(py,rect.height-face.height*scale);
   return face.zones.map(z=>({part:z.part,x:x+z.x*scale,y:y+z.y*scale,rx:z.rx*scale,ry:z.ry*scale}));
  }
- function hit(zones,x,y){
-  return zones.find(z=>((x-z.x)/z.rx)**2+((y-z.y)/z.ry)**2<=1)?.part;
+ function hitsAt(zones,x,y){
+  return zones.filter(z=>((x-z.x)/z.rx)**2+((y-z.y)/z.ry)**2<=1);
  }
- if(typeof module==='object' && module.exports){module.exports={project,hit};return;}
+ function unique(hits){
+  if(hits.length===1)return hits[0];
+ }
+ if(typeof module==='object' && module.exports){
+  module.exports={project,hit:(zones,x,y)=>unique(hitsAt(zones,x,y))?.part};
+  return;
+ }
 
- function start({root,signal,resolve,notify}){
+ function start({root,signal,resolve,notify,registerPick}){
   const cache=new Map();
   const frame=document.createElement('iframe');
   frame.hidden=true;
@@ -63,6 +69,64 @@
    marked=null;
    hand.remove();
   }
+  // Address exactly the skipped sprites without tagging page nodes or enabling
+  // unrelated images. Recompute the path if the player reorders its children.
+  function imageSelector(image){
+   const path=[];
+   for(let node=image;node.parentElement;node=node.parentElement){
+    const index=Array.prototype.indexOf.call(node.parentElement.children,node);
+    path.push(':nth-child('+(index+1)+')');
+   }
+   return ':root>'+path.reverse().join('>');
+  }
+  const hitTestSheet=new CSSStyleSheet();
+  let lastSelector='';
+  function frontImage(point,layers,target){
+   const passive=layers.filter(image=>getComputedStyle(image).pointerEvents==='none');
+   if(!passive.length)return target;
+   // Even a lone image can be clipped inside its bounding rectangle.
+   const selector=passive.map(imageSelector).join(',');
+   if(selector!==lastSelector){
+    hitTestSheet.replaceSync(selector+'{pointer-events:auto!important}');
+    lastSelector=selector;
+   }
+   const sheets=document.adoptedStyleSheets;
+   sheets.push(hitTestSheet);
+   try{
+    // An inline !important rule can prevent the browser from testing a layer.
+    if(passive.some(image=>getComputedStyle(image).pointerEvents==='none'))return null;
+    return document.elementFromPoint(point.x,point.y);
+   }finally{
+    sheets.pop();
+   }
+  }
+  function locate(point){
+   const target=point && document.elementFromPoint(point.x,point.y);
+   const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
+    target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
+   const zones=[],hits=[],layers=[];
+   for(const {image,face,token} of actors){
+    if(!image.isConnected||document.hidden)continue;
+    const rect=image.getBoundingClientRect();
+    const under=!blocked&&point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top&&point.y<rect.bottom;
+    // A sprite can cover a cheek even if its own face has not been detected.
+    if(under)layers.push(image);
+    if(!face)continue;
+    const projected=project(face,rect,getComputedStyle(image).objectPosition);
+    zones.push(...projected);
+    if(under)for(const zone of hitsAt(projected,point.x,point.y))hits.push({image,token,zone});
+   }
+   const match=unique(hits);
+   const exposed=match&&frontImage(point,layers,target)===match.image;
+   return {target,zones,hit:exposed?{token:match.token,zone:match.zone}:null};
+  }
+  registerPick?.({
+   pick(x,y){
+    if(signal.aborted||document.hidden||pending||!sameScene(resolve()))return null;
+    return locate({x,y}).hit;
+   },
+   actorFor(token){return actors.find(actor=>actor.token===token);}
+  });
   function paint(){
    paintFrame=0;
    if(signal.aborted)return;
@@ -73,20 +137,8 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const target=point && document.elementFromPoint(point.x,point.y);
-   const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
-    target.closest('button,[role="button"],[role="dialog"],a,input,textarea,select,[contenteditable],video');
-   const zones=[],hits=[];
-   for(const {image,face} of actors){
-    if(!face||!image.isConnected||document.hidden)continue;
-    const rect=image.getBoundingClientRect();
-    const projected=project(face,rect,getComputedStyle(image).objectPosition);
-    zones.push(...projected);
-    if(blocked||point.x<rect.left||point.x>=rect.right||point.y<rect.top||point.y>=rect.bottom)continue;
-    const part=hit(projected,point.x,point.y);
-    if(part)hits.push(projected.find(zone=>zone.part===part));
-   }
-   const active=hits.length===1?hits[0]:null;
+   const {target,zones,hit:selection}=locate(point);
+   const active=selection?.zone;
    const part=active?.part;
    while(markers.length>(debug?zones.length:0))markers.pop().remove();
    if(debug){
@@ -184,6 +236,7 @@
     if(actors.length&&!actors.some(actor=>actor.face)&&!pending)notify('');
     actors=next;
     for(const actor of actors){
+     actor.token=Symbol();
      resize.observe(actor.image);
      actor.face=cache.get(actor.url);
     }

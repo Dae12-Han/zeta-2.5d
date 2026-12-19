@@ -5,6 +5,10 @@ import {zonesForFace} from '../character/official-zones.mjs';
 
 const sample={bounds:{x:100,y:100,width:100,height:130},anchors:[[130,150],[170,150],[150,195]]};
 const face=zonesForFace(sample,300,400);
+test('two projected zones under the same pointer are ambiguous',()=>{
+ const zone={x:10,y:10,rx:6,ry:7};
+ assert.equal(hover.hit([{...zone,part:'left'},{...zone,x:15,part:'right'}],12,10),undefined);
+});
 test('only hair and cheeks match, even when the image is letterboxed',()=>{
  const zones=hover.project(face,{left:10,top:20,width:500,height:400});
  assert.equal(hover.hit(zones,260,66+20),'hair');
