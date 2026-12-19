@@ -745,6 +745,20 @@ test('T22: composing on a cheek keeps focus and suppresses only that click', asy
   } finally { await context.close(); }
 });
 
+// Hold the editor's timers until the keystroke has reached the page.
+async function editDuringConfirmation(page, cdp, edit) {
+  await page.mouse.down();
+  await cdp.send('Emulation.setVirtualTimePolicy', {policy: 'pause'});
+  try {
+    await page.mouse.up();
+    await edit();
+  } finally {
+    const elapsed = new Promise(resolve => cdp.once('Emulation.virtualTimeBudgetExpired', resolve));
+    await cdp.send('Emulation.setVirtualTimePolicy', {policy: 'advance', budget: 250});
+    await elapsed;
+  }
+}
+
 test('T22: typing during the 80ms confirmation does not prompt another insertion', async () => {
   const context = await open('');
   try {
@@ -755,20 +769,46 @@ test('T22: typing during the 80ms confirmation does not prompt another insertion
     for (const ime of [true, false]) {
       await editor.fill('원문');
       await page.mouse.move(x, y);
-      await page.mouse.down();
-      await cdp.send('Emulation.setVirtualTimePolicy', {policy: 'pause'});
-      try {
-        await page.mouse.up();
+      await editDuringConfirmation(page, cdp, async () => {
         if (ime) await cdp.send('Input.imeSetComposition', {text: '나', selectionStart: 1, selectionEnd: 1});
-        else await page.keyboard.type('!');
-      } finally {
-        const elapsed = new Promise(resolve => cdp.once('Emulation.virtualTimeBudgetExpired', resolve));
-        await cdp.send('Emulation.setVirtualTimePolicy', {policy: 'advance', budget: 250});
-        await elapsed;
-      }
-      await expect(editor).toHaveValue('원문\n' + action + (ime ? '나' : '!'));
+        else await page.keyboard.type('!?');
+      });
+      await expect(editor).toHaveValue('원문\n' + action + (ime ? '나' : '!?'));
       await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toBeEmpty({timeout: 500});
       if (ime) await cdp.send('Input.insertText', {text: '나'});
+    }
+  } finally { await context.close(); }
+});
+
+test('FR-04: a keystroke cannot hide a rejected cheek insertion during confirmation', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const editor = page.locator('textarea');
+    const status = page.locator('[data-zeta-official-touch] output[role=status]');
+    const cdp = await context.newCDPSession(page);
+    const draft = '원문\n' + action;
+    for (const mode of ['maxlength', 'cancel', 'accepted']) {
+      await editor.evaluate((el, {mode, limit}) => {
+        el.value = '원문';
+        el.maxLength = mode === 'maxlength' ? limit : 5000;
+        el.onbeforeinput = event => {
+          if (mode === 'cancel') event.preventDefault();
+        };
+        // The controlled editor rejects the extension write after the keystroke.
+        el.addEventListener('input', () => {
+          setTimeout(() => { el.value = '원문'; }, 40);
+        }, {once: true});
+      }, {mode, limit: draft.length});
+      await page.mouse.move(x, y);
+      await editDuringConfirmation(page, cdp, async () => {
+        expect(await editor.inputValue()).toBe(draft);
+        await page.keyboard.type('!');
+        expect(await editor.inputValue()).toBe(mode === 'accepted' ? draft + '!' : draft);
+      });
+      expect(await editor.inputValue()).toBe('원문');
+      expect.soft(await status.textContent(), mode).toContain('담긴 문장을 직접 확인');
     }
   } finally { await context.close(); }
 });

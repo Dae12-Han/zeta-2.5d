@@ -79,24 +79,28 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
  }, {capture: true, signal});
  doc.addEventListener('compositionend', () => { composing = false; }, {capture: true, signal});
 
- function check(isCurrent, editing = false) {
+ function checkCurrent(isCurrent) {
   if (signal?.aborted || !isCurrent()) fail('room_changed', '장면이 바뀌었어요. 지금 인물에게 다시 터치해 주세요.');
   if (doc.visibilityState === 'hidden') fail('inactive_tab', '제타 플레이 화면을 열고 다시 담아 주세요.');
-  if (!editing && composing?.isConnected) fail('composing', '글자 입력을 마친 뒤 다시 담아 주세요.');
+ }
+
+ function checkBeforeWrite(isCurrent) {
+  checkCurrent(isCurrent);
+  if (composing?.isConnected) fail('composing', '글자 입력을 마친 뒤 다시 담아 주세요.');
  }
 
  return {
   editor,
   isComposing: () => Boolean(composing?.isConnected),
   async stage(action, isCurrent) {
-   check(isCurrent);
+   checkBeforeWrite(isCurrent);
    const input = editor();
    if (!writable(input)) fail('no_composer', '제타에서 답장을 입력할 수 있을 때 다시 담아 주세요.');
    const before = read(input);
    const text = appendAction(before, action, input.maxLength >= 0 ? input.maxLength : 5000);
    if (text === before) return {text, changed: false};
    input.focus({preventScroll: true});
-   check(isCurrent);
+   checkBeforeWrite(isCurrent);
    if (editor() !== input || !writable(input) || read(input) !== before) {
     fail('draft_changed', '입력 내용이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.');
    }
@@ -120,22 +124,26 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
     }
    }
 
-   // A controlled editor may roll back the write. If the user resumes typing
-   // first, verify the draft just before that edit changes it.
-   let editing = false;
-   function onEdit(event) {
-    if (event.isTrusted && read(input) === text) editing = true;
+   // A cancelled or length-limited beforeinput may have no matching input.
+   // Follow edits only while they start from the last confirmed draft.
+   let expected = text, pending;
+   function beforeEdit(event) {
+    pending = event.isTrusted && read(input) === expected ? event : null;
    }
-   input.addEventListener('beforeinput', onEdit, true);
-   input.addEventListener('compositionstart', onEdit, true);
+   function afterEdit(event) {
+    if (event.isTrusted && pending && !pending.defaultPrevented) expected = read(input);
+    pending = null;
+   }
+   input.addEventListener('beforeinput', beforeEdit, true);
+   input.addEventListener('input', afterEdit, true);
    try {
     await new Promise(resolve => view.setTimeout(resolve, 80));
    } finally {
-    input.removeEventListener('beforeinput', onEdit, true);
-    input.removeEventListener('compositionstart', onEdit, true);
+    input.removeEventListener('beforeinput', beforeEdit, true);
+    input.removeEventListener('input', afterEdit, true);
    }
-   check(isCurrent, editing);
-   if (editor() !== input || (!editing && read(input) !== text)) {
+   checkCurrent(isCurrent);
+   if (editor() !== input || read(input) !== expected) {
     fail('write_rejected', '입력창이 바뀌었어요. 담긴 문장을 직접 확인해 주세요.');
    }
    return {text, changed: true};
