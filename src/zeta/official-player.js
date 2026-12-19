@@ -4,6 +4,10 @@
  const assetOrigin='https://assets-labs.zeta-ai.io';
  const roomPath=/^\/[^/]+\/vn\/rooms\/[^/]+\/?$/;
  const setting = 'officialTouchEnabled';
+ const cheekActions = {
+  M9: '*볼을 손가락으로 콕 찌른다.*',
+  M10: '*볼을 살짝 잡아당긴다.*'
+ };
 
  const roomKey=()=>location.origin===playerOrigin&&roomPath.test(location.pathname)?
   playerOrigin+location.pathname.replace(/\/$/,''):null;
@@ -259,6 +263,20 @@
   layoutFrame=0;
   host.remove();
  }
+ function mountCheeks({targets,controller}){
+  const cheeks=globalThis.ZetaOfficialCheek.createCheekSession({
+   ...globalThis.ZetaOfficialCheekView.createCheekView(),
+   begin(target,invalidate){
+    const handle=begin(target,invalidate);
+    if(!handle)return null;
+    return {...handle,commit:id=>handle.commit(cheekActions[id])};
+   }
+  });
+  globalThis.ZetaOfficialCheekPointer.mount({
+   pick:targets.pick,session:cheeks,signal:controller.signal,
+   isEditorScroll:target=>target===binding.node
+  });
+ }
  function sync(){
   const next=roomKey();
   if(next!==room){
@@ -289,6 +307,8 @@
       .map(sprite=>({...sprite,dialogue}));
     }
    });
+   // Register after hover so its passive listener sees captured presses too.
+   if(session.targets)mountCheeks(session);
   }
   button.textContent=enabled?'터치 켜짐':'터치 꺼짐';
   button.title='캐릭터 터치 '+(enabled?'끄기':'켜기');

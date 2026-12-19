@@ -1,11 +1,12 @@
 import {test,expect,chromium} from '@playwright/test';
-import {mkdir,readFile,writeFile,copyFile,cp} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
 import path from 'node:path';
 
 const extension=path.resolve('dist/extension');
 const room='https://labs.zeta-ai.io/ko/vn/rooms/test';
 const toggle={name:'캐릭터 터치'};
 const action='*볼을 손가락으로 콕 찌른다.*';
+const pullAction='*볼을 살짝 잡아당긴다.*';
 const html=`<!doctype html><meta charset=utf-8>
 <main><img alt="인물" width="230" height="300" style="object-fit:contain"
  src="https://assets-labs.zeta-ai.io/assets/actor.webp">
@@ -77,7 +78,7 @@ test('T15/T29/T30/T32: packaged toggle follows route, other rooms and browser re
  }finally{await context.close();}
 });
 
-// A test-only consumer exercises the same isolated-world API as the next gesture PR.
+// Composer-only tests isolate editor transactions from gesture detection.
 // No event bridge or synthetic gesture is included in the distributed extension.
 async function withTestInput(info){
  const folder=info.outputPath('fixture');
@@ -462,8 +463,9 @@ test('T17/T26: bundled detector maps real illustration landmarks and releases ho
   }
   await page.mouse.down();
   await expect(page.locator('[data-hand="closed"] path').last()).toBeVisible();
-  await page.mouse.up();
   await expect(page.getByRole('textbox')).toHaveValue('');
+  await page.mouse.up();
+  await expect(page.getByRole('textbox')).toHaveValue(action,{timeout:2000});
   await expect(page.locator('body')).not.toHaveAttribute('data-sent','yes');
   await page.mouse.move(10,15);
   await expect(page.locator('[data-hand]')).toHaveCount(0);
@@ -595,46 +597,7 @@ test('stationary pointer follows a moving actor without another mouse event',asy
  }finally{await context.close();}
 });
 
-// Phase 1: real packaged detector, picker and pointer events. Only the test copy
-// loads the gesture scripts. Record action IDs instead of writing to the editor.
-async function withCheeks(info, scale = 1, reaction = false) {
-  const folder = info.outputPath('gesture');
-  await cp(extension, folder, {recursive: true});
-  const manifest = JSON.parse(await readFile(path.join(folder, 'manifest.json'), 'utf8'));
-  const scripts = manifest.content_scripts[0].js;
-  for (const file of ['official-cheek.js', 'official-cheek-pointer.js', 'official-cheek-view.js']) {
-    const src = 'src/zeta/' + file;
-    await copyFile(src, path.join(folder, src));
-    scripts.push(src);
-  }
-  scripts.push('capture.js');
-  await writeFile(path.join(folder, 'manifest.json'), JSON.stringify(manifest));
-  await writeFile(path.join(folder, 'capture.js'), `
-    const player = ZetaOfficialPlayer;
-    const log = document.body.dataset;
-    log.actions = '';
-    const session = ZetaOfficialCheek.createCheekSession({
-      begin(target, invalidate) {
-        const handle = player.begin(target, invalidate);
-        if (!handle) return null;
-        log.pressed = handle.image.alt;
-        return {...handle, commit(action) {
-          log.actions += action + ':' + handle.image.alt + ':' + target.zone.part + ',';
-          if (log.checkDraft) return handle.commit('${action}');
-          handle.cancel();
-        }};
-      },
-      present(frame) { log.frame = String(frame.generation); return true; },
-      reset() { delete log.frame; delete log.pressed; },
-      ...(${reaction} ? ZetaOfficialCheekView.createCheekView() : {})
-    });
-    ZetaOfficialCheekPointer.mount({
-      pick: player.pick, session, signal: new AbortController().signal
-    });
-  `);
-  return open('', folder, scale);
-}
-
+// Pointer tests use the unchanged extension from dist, including its player mount.
 async function prepareCheeks(context) {
   const page = context.pages()[0];
   await page.setViewportSize({width: 1000, height: 900});
@@ -642,6 +605,7 @@ async function prepareCheeks(context) {
   await page.locator('main img').evaluate(img => {
     img.width = 760;
     img.height = 680;
+    window.addEventListener('pointerdown', event => { window.lastPress = event; }, true);
     document.body.dataset.progress = '0';
     img.addEventListener('click', () => document.body.dataset.progress++);
     document.querySelector('button').addEventListener('click', () => {
@@ -653,8 +617,194 @@ async function prepareCheeks(context) {
   return page;
 }
 
-for (const scale of [1, 2]) test('T12/T19: click ownership and chord release, scale ' + scale, async ({}, info) => {
-  const context = await withCheeks(info, scale);
+async function cheekCenter(page, part) {
+  const box = await page.locator('[data-zone="' + part + '"]').boundingBox();
+  return {x: box.x + box.width / 2, y: box.y + box.height / 2};
+}
+
+for (const rich of [false, true]) test('T01/T04/T27: packaged cheek demo preserves selected text, rich=' + rich, async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const left = await cheekCenter(page, 'left'), right = await cheekCenter(page, 'right');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    if (rich) await page.locator('textarea').evaluate(el => {
+      el.outerHTML = '<div role="textbox" contenteditable="true" style="white-space:pre-wrap" aria-label="행동이나 대사를 입력하세요"><b>괜찮아?</b></div>';
+    });
+    const editor = page.getByRole('textbox'), canvas = page.locator('main canvas');
+    const read = () => rich ? editor.innerText() : editor.inputValue();
+    if (!rich) await editor.fill('괜찮아?');
+    await editor.selectText();
+    await editor.evaluate(el => {
+      const log = document.body.dataset;
+      log.edits = log.effects = '0';
+      // A rich editor may emit separate events for the newline and its text.
+      el.addEventListener('input', () => log.edits++);
+      new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node.nodeName === 'CANVAS') log.effects++;
+        }
+      }).observe(document.querySelector('main'), {childList: true, subtree: true});
+    });
+    const body = page.locator('body');
+    let firstEdits;
+    for (const count of [1, 2]) {
+      await page.mouse.move(left.x, left.y);
+      await page.mouse.down();
+      expect(await read()).toBe(count === 1 ? '괜찮아?' : '괜찮아?\n' + action);
+      await page.mouse.up();
+      await expect(body).toHaveAttribute('data-effects', String(count));
+      await expect(canvas).toHaveCount(0);
+      expect(await read()).toBe('괜찮아?\n' + action);
+      if (count === 1) firstEdits = Number(await body.getAttribute('data-edits'));
+      expect(firstEdits).toBeGreaterThan(0);
+      await expect(body).toHaveAttribute('data-edits', String(firstEdits));
+    }
+    await page.mouse.move(right.x, right.y);
+    await page.mouse.down();
+    await page.mouse.move(right.x + 4, right.y);
+    await expect(canvas).toBeVisible();
+    expect(await read()).toBe('괜찮아?\n' + action);
+    await page.mouse.up();
+    await expect(canvas).toHaveCount(0);
+    expect(await read()).toBe(['괜찮아?', action, pullAction].join('\n'));
+    if (rich) await expect(editor.locator('b').first()).toHaveText('괜찮아?');
+    expect(Number(await body.getAttribute('data-edits'))).toBeGreaterThan(firstEdits);
+    await expect(body).toHaveAttribute('data-effects', '3');
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await editor.selectText();
+    await page.keyboard.press('Backspace');
+    // Chromium leaves a placeholder <br> in an empty contenteditable.
+    expect(rich ? await editor.textContent() : await editor.inputValue()).toBe('');
+    await page.mouse.click(left.x, left.y);
+    expect(await read()).toBe(action);
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T08/T22/T30/T31: packaged cheek input never queues a blocked or disabled action', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea'), body = page.locator('body');
+    const {x, y} = await cheekCenter(page, 'left');
+    const status = page.locator('[data-zeta-official-touch] output[role="status"]');
+    await editor.fill('원문');
+    for (const [attribute, value, reason] of [
+      ['readonly', '', '답장을 입력'], ['maxlength', '4', '입력 한도']
+    ]) {
+      await editor.evaluate((el, pair) => el.setAttribute(...pair), [attribute, value]);
+      await page.mouse.click(x, y);
+      await expect(status).toContainText(reason);
+      await editor.evaluate((el, attr) => el.removeAttribute(attr), attribute);
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await expect(editor).toHaveValue('원문');
+    }
+    await editor.dispatchEvent('compositionstart');
+    await page.mouse.click(x, y);
+    await expect(status).toContainText('글자 입력');
+    await editor.dispatchEvent('compositionend');
+    await expect(editor).toHaveValue('원문');
+    await page.mouse.click(x, y);
+    await expect(editor).toHaveValue('원문\n' + action);
+    const button = page.getByRole('button', toggle);
+    await button.press('Space');
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    const clicks = Number(await body.getAttribute('data-progress'));
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-progress', String(clicks + 1));
+    await page.mouse.down();
+    await page.mouse.move(x + 4, y);
+    await page.mouse.up();
+    await expect(page.locator('main canvas,[data-hand]')).toHaveCount(0);
+    await expect(editor).toHaveValue('원문\n' + action);
+    await editor.fill('');
+    await button.press('Space');
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    await expect(editor).toHaveValue('');
+    await page.mouse.click(x, y);
+    await expect(editor).toHaveValue(action);
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T40: scrolling a long draft keeps the pull, scrolling the scene cancels it', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea'), scene = page.locator('main');
+    const canvas = scene.locator('canvas');
+    await scene.evaluate(el => { el.style.cssText = 'height:650px;overflow:auto'; });
+    const {x, y} = await cheekCenter(page, 'left');
+    const draft = '첫 줄\n둘째 줄\n셋째 줄\n마지막 줄';
+    await editor.evaluate((el, text) => { el.value = text; }, draft);
+    const scroll = locator => locator.evaluate(el => new Promise(resolve => {
+      el.addEventListener('scroll', () => resolve(el.scrollTop), {once: true});
+      el.scrollTop = 2;
+    }));
+    for (const target of [editor, scene]) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 4, y);
+      await expect(canvas).toBeVisible();
+      expect(await scroll(target)).toBeGreaterThan(0);
+      if (target === editor) await expect(canvas).toBeVisible({timeout: 1500});
+      else await expect(canvas).toHaveCount(0);
+      await page.mouse.up();
+      await expect(editor).toHaveValue(target === editor ? draft + '\n' + pullAction : draft);
+      await expect(canvas).toHaveCount(0);
+      await editor.evaluate((el, text) => { el.value = text; }, draft);
+    }
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('NFR-01: packaged cheek releases write once within the input budget', async ({}, info) => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const editor = page.locator('textarea');
+    const requests = [];
+    context.on('request', request => requests.push(request.method()));
+    await editor.evaluate(el => {
+      window.addEventListener('pointerup', () => {
+        const start = performance.now();
+        const times = [];
+        window.result = new Promise(resolve => setTimeout(() => {
+          el.oninput = null;
+          resolve({times, value: el.value});
+        }, 90));
+        el.oninput = () => times.push(performance.now() - start);
+      }, true);
+    });
+    const measurements = {};
+    for (const [id, delta, expected] of [['M9', 0, action], ['M10', 4, pullAction]]) {
+      const samples = [];
+      for (let i = 0; i < 20; i++) {
+        await editor.fill('');
+        await page.evaluate(() => { window.result = null; });
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        if (delta) await page.mouse.move(x + delta, y);
+        await expect(editor).toHaveValue('');
+        await page.mouse.up();
+        const {times, value} = await page.evaluate(() => window.result);
+        expect(times).toHaveLength(1);
+        expect(value).toBe(expected);
+        samples.push(times[0]);
+      }
+      measurements[id] = samples;
+      expect(samples.filter(ms => ms <= 200).length).toBeGreaterThanOrEqual(19);
+    }
+    await writeFile(info.outputPath('reply-ms.json'), JSON.stringify(measurements));
+    expect(requests).toEqual([]);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+for (const scale of [1, 2]) test('T12/T19: click ownership and chord release, scale ' + scale, async () => {
+  const context = await open('', extension, scale);
   try {
     const page = await prepareCheeks(context);
     const body = page.locator('body');
@@ -668,11 +818,13 @@ for (const scale of [1, 2]) test('T12/T19: click ownership and chord release, sc
     }).toBeGreaterThanOrEqual(24);
     const box = await left.boundingBox();
     const cx = Math.floor(box.x + box.width / 2), cy = Math.floor(box.y + box.height / 2);
-    let expected = '', menus = 0;
-    for (const [fraction, delta, action, order] of [
-      [0, 0, 'M9'], [0, 6, 'M10'], [.625, 0, 'M9'], [.625, 6, 'M10'], [.625, 5.625, 'M9'],
-      [.625, 0, null, 'left'], [.625, 0, null, 'right'], [0, 8, 'M10', 'return']
+    const editor = page.locator('textarea');
+    let menus = 0;
+    for (const [fraction, delta, expected, order] of [
+      [0, 0, action], [0, 5, action], [0, 6, pullAction], [.625, 0, action], [.625, 6, pullAction], [.625, 5.625, action],
+      [.625, 0, null, 'left'], [.625, 0, null, 'right'], [0, 8, pullAction, 'return']
     ]) {
+      await editor.fill('');
       const x = cx + fraction, y = cy + fraction;
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -680,52 +832,52 @@ for (const scale of [1, 2]) test('T12/T19: click ownership and chord release, sc
       if (order === 'return') await page.mouse.move(x, y);
       if (order === 'left' || order === 'right') await page.mouse.down({button: 'right'});
       if (order === 'right') await page.mouse.up({button: 'right'});
-      await expect(body).toHaveAttribute('data-actions', expected);
+      await expect(editor).toHaveValue('');
       await page.mouse.up();
       if (order === 'left') await page.mouse.up({button: 'right'});
-      if (action) expected += action + ':인물:left,';
-      else await expect(body).not.toHaveAttribute('data-frame', /.+/);
-      await expect(body).toHaveAttribute('data-actions', expected);
+      await expect(editor).toHaveValue(expected ?? '');
+      if (!expected) await expect(page.locator('main canvas')).toHaveCount(0);
       await expect(body).toHaveAttribute('data-progress', '0');
       await page.getByRole('button', {name: '신고'}).click();
       await expect(body).toHaveAttribute('data-menu', String(++menus));
     }
-    await expect(page.locator('textarea')).toHaveValue('');
     await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
 
-test('T17/T19: holding still in the embedded player and losing the detected face', async ({}, info) => {
-  const context = await withCheeks(info);
+test('T17/T19: holding still in the embedded player and losing the detected face', async () => {
+  const context = await open('');
   try {
     const page = context.pages()[0];
     await mockEmptyImage(page);
     await page.goto('https://zeta-ai.io/ko/zeta-labs');
     const player = page.frameLocator('iframe');
-    const body = player.locator('body'), button = player.getByRole('button', toggle);
+    const editor = player.locator('textarea'), button = player.getByRole('button', toggle);
     await button.click({modifiers: ['Shift']});
     const cheek = player.locator('[data-zone="left"]');
     await expect(cheek).toBeVisible();
     const box = await cheek.boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+    await expect(editor).toHaveValue(action);
+    await editor.fill('');
     await page.mouse.click(x, y, {delay: 1000});
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M9:인물:left,');
+    await expect(editor).toHaveValue(action);
+    await editor.fill('');
     await player.locator('main img').evaluate(img => { img.src = 'https://assets-labs.zeta-ai.io/assets/empty.png'; });
     await expect(button).toHaveAttribute('aria-description', '얼굴을 찾지 못했어요.');
     await expect(cheek).toHaveCount(0);
     await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M9:인물:left,');
-    await expect(body).not.toHaveAttribute('data-frame', /.+/);
+    await expect(editor).toHaveValue('');
+    await expect(player.locator('main canvas')).toHaveCount(0);
   } finally { await context.close(); }
 });
 
-test('T42: small cheeks use a proportional threshold and disabling cancels a drag', async ({}, info) => {
-  const context = await withCheeks(info);
+test('T42: small cheeks use a proportional threshold and disabling cancels a drag', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
-    const body = page.locator('body'), button = page.getByRole('button', toggle);
+    const editor = page.locator('textarea'), button = page.getByRole('button', toggle);
     const box = await page.locator('[data-zone="left"]').boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     const diameter = Math.min(box.width, box.height);
@@ -736,33 +888,34 @@ test('T42: small cheeks use a proportional threshold and disabling cancels a dra
       await page.mouse.down();
       await page.mouse.move(x + delta, y);
       if (disable) {
-        await expect(body).toHaveAttribute('data-frame', /.+/);
+        await expect(page.locator('main canvas')).toBeVisible();
         await button.press('Space');
         await expect(button).toHaveAttribute('aria-pressed', 'false');
-        await expect(body).not.toHaveAttribute('data-frame', /.+/);
+        await expect(page.locator('main canvas')).toHaveCount(0);
       }
       await page.mouse.up();
     }
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M10:인물:left,');
+    await expect(editor).toHaveValue(action + '\n' + pullAction);
     await button.press('Space');
     await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
     await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M10:인물:left,M9:인물:left,');
+    await expect(editor).toHaveValue([action, pullAction, action].join('\n'));
   } finally { await context.close(); }
 });
 
-test('T28/T40: cancellation, composition and scene replacement leave the next gesture usable', async ({}, info) => {
-  const context = await withCheeks(info);
+test('T28/T40: cancellation, composition and scene replacement leave the next gesture usable', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
-    const body = page.locator('body'), editor = page.locator('textarea');
+    const editor = page.locator('textarea');
     const box = await page.locator('[data-zone="right"]').boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await editor.fill('원문');
     await editor.dispatchEvent('compositionstart');
     await page.mouse.click(x, y);
     await editor.dispatchEvent('compositionend');
-    await expect(body).not.toHaveAttribute('data-pressed', /.+/);
+    await expect(page.locator('[data-zeta-official-touch] output[role="status"]')).toContainText('글자 입력');
+    await expect(editor).toHaveValue('원문');
     for (const cancel of [
       () => page.mouse.move(10, 10),
       () => page.keyboard.press('Escape'),
@@ -776,46 +929,49 @@ test('T28/T40: cancellation, composition and scene replacement leave the next ge
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 7, y);
-      await expect(body).toHaveAttribute('data-frame', /.+/);
+      await expect(page.locator('main canvas')).toBeVisible();
       await cancel();
       await page.mouse.up();
-      await expect(body).not.toHaveAttribute('data-frame', /.+/);
-      await expect(body).toHaveAttribute('data-actions', '');
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await expect(editor).toHaveValue('원문');
     }
     await expect(page.getByRole('button', toggle)).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
     await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:right,');
-    await expect(body).toHaveAttribute('data-frame', /.+/);
+    await expect(editor).toHaveValue('원문\n' + action);
     await page.locator('#line').evaluate(line => line.textContent = '다음 장면');
-    await expect(body).not.toHaveAttribute('data-frame', /.+/);
-    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    await expect(editor).toHaveValue('원문\n' + action);
   } finally { await context.close(); }
 });
 
-for (const embedded of [false, true]) test('T40: leaving the viewport cancels capture, embedded=' + embedded, async ({}, info) => {
-  const context = await withCheeks(info);
+for (const embedded of [false, true]) test('T40: leaving the viewport cancels capture, embedded=' + embedded, async () => {
+  const context = await open('');
   try {
     const page = context.pages()[0];
     await page.goto(embedded ? 'https://zeta-ai.io/ko/zeta-labs' : room);
     const player = embedded ? page.frameLocator('iframe') : page;
-    const body = player.locator('body');
-    await player.getByRole('button', toggle).click({modifiers: ['Shift']});
+    const editor = player.locator('textarea');
+    const button = player.getByRole('button', toggle);
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    await button.click({modifiers: ['Shift']});
     const cheek = player.locator('[data-zone="left"]');
     await expect(cheek).toBeVisible();
     const box = await cheek.boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
+    // Wait for the player frame to receive the pointer before testing its exit.
+    await page.mouse.move(x, y, {steps: 4});
+    await expect(cheek).toHaveAttribute('aria-label', /호버$/);
     await page.mouse.down();
     await page.mouse.move(x + 4, y);
-    await expect(body).toHaveAttribute('data-frame', /.+/);
+    await expect(player.locator('main canvas')).toBeVisible();
     // In the embedded case the mouse stays inside the outer page.
     await page.mouse.move(embedded ? 3 : -40, y);
-    await expect(body).not.toHaveAttribute('data-frame', /.+/, {timeout: 1500});
+    await expect(player.locator('main canvas')).toHaveCount(0, {timeout: 1500});
     await page.mouse.move(x, y);
     await page.mouse.up();
-    await expect(body).toHaveAttribute('data-actions', '');
+    await expect(editor).toHaveValue('');
     await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+    await expect(editor).toHaveValue(action);
   } finally { await context.close(); }
 });
 
@@ -854,8 +1010,8 @@ test('FR-07: packaged hover respects a passive foreground and preserves page sty
   } finally { await context.close(); }
 });
 
-test('FR-07: transparent decoration cannot block an exposed cheek', async ({}, info) => {
-  const context = await withCheeks(info);
+test('FR-07: transparent decoration cannot block an exposed cheek', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const cheeks = page.locator('[data-zone="left"]');
@@ -879,34 +1035,35 @@ test('FR-07: transparent decoration cannot block an exposed cheek', async ({}, i
       if (count === 2) await decor.evaluate(el => el.removeAttribute('alt'));
       if (count === 3) await decor.evaluate(el => el.remove());
       await page.mouse.click(x, y);
-      expect(await page.locator('body').getAttribute('data-actions')).toBe('M9:인물:left,'.repeat(count));
+      await expect(page.locator('textarea')).toHaveValue(action);
+      await page.locator('textarea').fill('');
       await expect(page.locator('[data-hand]')).toBeVisible();
     }
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
   } finally { await context.close(); }
 });
 
-test('FR-07: a single passive sprite must expose the cheek on press and release', async ({}, info) => {
-  const context = await withCheeks(info);
+test('FR-07: a single passive sprite must expose the cheek on press and release', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
-    const actor = page.locator('main img'), body = page.locator('body');
+    const actor = page.locator('main img');
     const box = await page.locator('[data-zone="left"]').boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await actor.evaluate(img => { img.style.pointerEvents = 'none'; });
     await page.mouse.move(x, y);
     await expect(page.locator('[data-hand]')).toBeVisible();
     await page.mouse.down();
-    await expect(body).toHaveAttribute('data-pressed', '인물');
+    expect(await page.evaluate(() => window.lastPress.defaultPrevented)).toBe(true);
     await actor.evaluate(img => { img.style.clipPath = 'inset(40% 0 0 0)'; });
     await page.mouse.up();
     await page.mouse.click(x, y);
-    expect(await body.getAttribute('data-actions')).toBe('');
+    await expect(page.locator('textarea')).toHaveValue('');
     await expect(page.locator('[data-hand]')).toHaveCount(0);
     await actor.evaluate(img => { img.style.clipPath = 'none'; });
     await expect(page.locator('[data-hand]')).toBeVisible();
     await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+    await expect(page.locator('textarea')).toHaveValue(action);
     await expect(actor).toHaveCSS('pointer-events', 'none');
   } finally { await context.close(); }
 });
@@ -915,8 +1072,8 @@ for (const [cover, back, front] of [
   ['menu', 'auto', 'auto'],
   ['actor', 'auto', 'auto'], ['actor', 'auto', 'none'],
   ['actor', 'none', 'auto'], ['actor', 'none', 'none']
-]) test(`FR-07: occlusion by ${cover}, pointer-events back=${back} front=${front}`, async ({}, info) => {
-  const context = await withCheeks(info);
+]) test(`FR-07: occlusion by ${cover}, pointer-events back=${back} front=${front}`, async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const body = page.locator('body');
@@ -946,21 +1103,22 @@ for (const [cover, back, front] of [
     await page.mouse.move(x, y);
     await expect(page.locator('[data-hand]')).toBeVisible();
     await page.mouse.down();
-    await expect(body).toHaveAttribute('data-pressed', '인물');
+    expect(await page.evaluate(() => window.lastPress.defaultPrevented)).toBe(true);
     await layer.evaluate(el => { el.style.transform = 'none'; });
     const rect = await layer.boundingBox();
     expect(x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height).toBe(true);
     await page.mouse.up();
     await page.mouse.click(x, y);
-    expect(await body.getAttribute('data-actions')).toBe('');
+    await expect(page.locator('textarea')).toHaveValue('');
     await expect(body).toHaveAttribute('data-cover-clicks', front === 'none' ? '0' : '1');
     await expect(page.locator('[data-hand]')).toHaveCount(0);
     expect(await layer.evaluate((el, {x, y}) => el.contains(document.elementFromPoint(x, y)), {x, y})).toBe(front === 'auto');
     await layer.evaluate(el => { el.style.transform = 'translateX(-100%)'; });
     await expect(page.locator('[data-hand]')).toBeVisible();
     await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+    await expect(page.locator('textarea')).toHaveValue(action);
     if (cover === 'actor' && back === 'auto' && front === 'none') {
+      await page.locator('textarea').fill('');
       // Changing the stacking order alone must expose the cheek again.
       await layer.evaluate(el => { el.style.transform = 'none'; });
       await expect(page.locator('[data-hand]')).toHaveCount(0);
@@ -969,13 +1127,13 @@ for (const [cover, back, front] of [
       });
       await expect(page.locator('[data-hand]')).toBeVisible();
       await page.mouse.click(x, y);
-      await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M9:인물:left,');
+      await expect(page.locator('textarea')).toHaveValue(action);
     }
   } finally { await context.close(); }
 });
 
-test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignored', async ({}, info) => {
-  const context = await withCheeks(info);
+test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignored', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const body = page.locator('body');
@@ -991,8 +1149,15 @@ test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignore
     await expect(cheeks).toHaveCount(2);
     const box = await cheeks.last().boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M9:둘째:left,');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 3, y);
+    await expect(page.locator('img[alt="둘째"] + canvas')).toBeVisible();
+    await page.mouse.up();
+    await expect(page.locator('textarea')).toHaveValue(pullAction);
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    await page.locator('textarea').fill('');
+    await page.mouse.move(x, y);
     await page.mouse.down();
     await page.locator('main img').last().evaluate(img => img.replaceWith(img.cloneNode()));
     await page.mouse.up();
@@ -1007,7 +1172,7 @@ test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignore
     await expect.poll(async () => (await cheeks.last().boundingBox()).x).toBeLessThan(300);
     const overlap = await cheeks.first().boundingBox();
     await page.mouse.click(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
-    await expect(body).toHaveAttribute('data-actions', 'M9:둘째:left,');
+    await expect(page.locator('textarea')).toHaveValue('');
   } finally { await context.close(); }
 });
 
@@ -1060,7 +1225,7 @@ async function changes(page, before, after, clip, patch) {
 }
 
 test('T27: only the selected cheek moves, follows its image and returns to the original', async ({}, info) => {
-  const context = await withCheeks(info, 1, true);
+  const context = await open('');
   try {
     const {page, image, canvas, a, b} = await reactionScene(context);
     const body = page.locator('body');
@@ -1082,7 +1247,7 @@ test('T27: only the selected cheek moves, follows its image and returns to the o
     await expect.poll(async () => (await canvas.boundingBox())?.x).toBe(patch.x + 2);
     await image.evaluate(img => img.style.transform = '');
     await page.mouse.up();
-    await expect(body).toHaveAttribute('data-actions', 'M10:인물:left,');
+    await expect(page.locator('textarea')).toHaveValue(pullAction);
     await expect(canvas).toHaveCount(0);
     expect(await image.evaluate(img => img.style.maskImage)).toBe('');
     expect(await changes(page, before, await capture('restored'), clip, patch)).toEqual({inside: 0, outside: 0});
@@ -1097,7 +1262,7 @@ test('T27: only the selected cheek moves, follows its image and returns to the o
       observer.observe(document.querySelector('main'), {childList: true});
     });
     await page.mouse.click(b.x, b.y);
-    await expect(body).toHaveAttribute('data-actions', 'M10:인물:left,M9:인물:right,');
+    await expect(page.locator('textarea')).toHaveValue(pullAction + '\n' + action);
     await expect(body).toHaveAttribute('data-poke', /.+/);
     expect(Number(await body.getAttribute('data-poke'))).toBeGreaterThan(a.x);
     await expect(canvas).toHaveCount(0);
@@ -1106,7 +1271,7 @@ test('T27: only the selected cheek moves, follows its image and returns to the o
 });
 
 test('T27: a partially clipped cheek stays inside its static container during a pull', async ({}, info) => {
-  const context = await withCheeks(info, 1, true);
+  const context = await open('');
   try {
     const {page, image, canvas, a} = await reactionScene(context);
     const edge = Math.floor(a.x) + 4;
@@ -1137,14 +1302,14 @@ test('T27: a partially clipped cheek stays inside its static container during a 
     const exposed = await changes(page, before, await page.screenshot({clip}), clip, revealed);
     expect(exposed.inside).toBeGreaterThan(10);
     await page.mouse.up();
-    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M10:인물:left,');
+    await expect(page.locator('textarea')).toHaveValue(pullAction);
     await expect(canvas).toHaveCount(0);
     expect(await image.evaluate(img => img.style.maskImage)).toBe('');
   } finally { await context.close(); }
 });
 
 test('T27: a cheek crossing a rounded corner matches native overflow clipping', async ({}, info) => {
-  const context = await withCheeks(info, 1, true);
+  const context = await open('');
   try {
     const {page, image, canvas, a} = await reactionScene(context);
     const right = Math.floor(a.x) + 14, bottom = Math.floor(a.y) + 14;
@@ -1180,7 +1345,7 @@ test('T27: a cheek crossing a rounded corner matches native overflow clipping', 
     await positionFrame('static');
     expect(await changes(page, native, await capture('static'), clip, clip)).toEqual({inside: 0, outside: 0});
     await page.mouse.up();
-    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M10:인물:left,');
+    await expect(page.locator('textarea')).toHaveValue(pullAction);
     await expect(canvas).toHaveCount(0);
     expect(await image.evaluate(img => img.parentElement.childElementCount)).toBe(1);
     expect(await image.evaluate(img => img.style.maskImage)).toBe('');
@@ -1230,11 +1395,11 @@ test(`T27: translucent sprite has no doubled patch or mesh seams, software=${sof
   } finally { await context.close(); }
 });
 
-test('T28/T40/T42: small cheeks, cancellation, page styles and re-grabbing', async ({}, info) => {
-  const context = await withCheeks(info, 2, true);
+test('T28/T40/T42: small cheeks, cancellation, page styles and re-grabbing', async () => {
+  const context = await open('', extension, 2);
   try {
     const page = await prepareCheeks(context);
-    const image = page.locator('main img'), canvas = page.locator('main canvas'), body = page.locator('body');
+    const image = page.locator('main img'), canvas = page.locator('main canvas');
     const box = await page.locator('[data-zone="left"]').boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     const pull = async () => {
@@ -1261,7 +1426,7 @@ test('T28/T40/T42: small cheeks, cancellation, page styles and re-grabbing', asy
     await page.mouse.up();
     await page.mouse.click(x, y);
     expect(await image.evaluate(img => img.style.maskImage)).toContain('linear-gradient');
-    await expect(body).toHaveAttribute('data-actions', 'M10:인물:left,');
+    await expect(page.locator('textarea')).toHaveValue(pullAction);
     await image.evaluate(img => img.style.maskImage = '');
     await pull();
     const button = page.getByRole('button', toggle);
@@ -1272,13 +1437,13 @@ test('T28/T40/T42: small cheeks, cancellation, page styles and re-grabbing', asy
     await button.press('Space');
     await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
     await page.mouse.click(x, y);
-    await expect(body).toHaveAttribute('data-actions', 'M10:인물:left,M9:인물:left,');
+    await expect(page.locator('textarea')).toHaveValue(pullAction + '\n' + action);
     await expect(canvas).toHaveCount(0);
   } finally { await context.close(); }
 });
 
-test('T27: replacing a line or image during recovery preserves the committed draft', async ({}, info) => {
-  const context = await withCheeks(info, 1, true);
+test('T27: replacing a line or image during recovery preserves the committed draft', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const body = page.locator('body'), editor = page.locator('textarea');
@@ -1296,10 +1461,8 @@ test('T27: replacing a line or image during recovery preserves the committed dra
         await expect(left).toHaveAttribute('aria-label', /호버$/);
         await page.evaluate(({delay, replaceImage}) => {
           const log = document.body.dataset;
-          log.checkDraft = 'true';
           delete log.replaced;
-          const observer = new MutationObserver(() => {
-            observer.disconnect();
+          window.addEventListener('pointerup', () => {
             setTimeout(() => {
               const image = document.querySelector('main img');
               const shown = !!document.querySelector('main canvas') && !!image.style.maskImage;
@@ -1312,15 +1475,13 @@ test('T27: replacing a line or image during recovery preserves the committed dra
                 log.replaced = JSON.stringify({shown, cleared: !image.style.maskImage && !document.querySelector('main canvas')});
               });
             }, delay);
-          });
-          observer.observe(document.body, {attributeFilter: ['data-actions']});
+          }, {capture: true, once: true});
         }, {delay, replaceImage});
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await expect(body).toHaveAttribute('data-replaced', JSON.stringify({shown: true, cleared: true}), {timeout: 2000});
         await expect(editor).toHaveValue(expected);
       }
     }
-    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,'.repeat(4));
     await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });

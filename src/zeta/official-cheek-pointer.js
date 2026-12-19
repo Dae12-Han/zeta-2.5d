@@ -15,7 +15,7 @@
     return null;
   }
 
-  function mount({doc = document, signal, pick, session}) {
+  function mount({doc = document, signal, pick, session, isEditorScroll}) {
     const win = doc.defaultView;
     const options = {capture: true, signal};
     let pointer = null;
@@ -109,9 +109,11 @@
       if (pointer?.id === event.pointerId && !event.relatedTarget) cancel();
     }, options);
     doc.addEventListener('visibilitychange', cancel, options);
-    for (const type of ['blur', 'resize', 'scroll']) {
-      win.addEventListener(type, cancel, {signal, capture: type === 'scroll'});
-    }
+    for (const type of ['blur', 'resize']) win.addEventListener(type, cancel, {signal});
+    // Following the caret in the reply box doesn't move the portrait.
+    win.addEventListener('scroll', event => {
+      if (!isEditorScroll?.(event.target)) cancel();
+    }, options);
     signal.addEventListener('abort', cancel, {once: true});
   }
 
