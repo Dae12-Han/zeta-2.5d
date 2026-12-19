@@ -16,9 +16,11 @@
   }
 
   function expectedClick({id, element}, event) {
+    // The page can capture a hair press on a different layer. A captured
+    // release clicks that layer even when it is not an ancestor of the image.
     return {
       id, x: Math.floor(event.clientX), y: Math.floor(event.clientY),
-      target: element.hasPointerCapture(id) ? element : clickTarget(element, event.target)
+      target: event.target.hasPointerCapture(id) ? event.target : clickTarget(element, event.target)
     };
   }
 
