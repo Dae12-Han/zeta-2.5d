@@ -682,6 +682,97 @@ for (const rich of [false, true]) test('T01/T04/T27: packaged cheek demo preserv
   } finally { await context.close(); }
 });
 
+test('T04: rich drafts distinguish a terminal caret break from an intentional blank line', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    await page.setViewportSize({width: 1000, height: 1100});
+    await page.locator('textarea').evaluate(el => {
+      el.outerHTML = '<div contenteditable="true" style="white-space:pre-wrap" aria-label="행동이나 대사를 입력하세요"></div>';
+    });
+    const editor = page.locator('[contenteditable]');
+    for (const keys of [['Shift+Enter', 'Backspace'], ['Shift+Enter'], ['Enter', 'Enter'], []]) {
+      await editor.evaluate((el, useBreak) => {
+        el.innerHTML = useBreak ? '<p>원문<br></p>' : '<p><br></p>';
+        el.focus();
+      }, !keys.length);
+      if (keys.length) await page.keyboard.insertText('원문');
+      for (const key of keys) await page.keyboard.press(key);
+      const {x, y} = await cheekCenter(page, 'left');
+      for (let n = 0; n < 2; n++) {
+        await page.mouse.click(x, y);
+        await expect(page.locator('main canvas')).toHaveCount(0);
+        const lines = await editor.evaluate(el => [...el.children].map(p => p.innerText.trimEnd()).join('\n'));
+        expect(lines).toBe('원문' + (keys[0] === 'Enter' ? '\n\n' : '\n') + action);
+        expect(await page.locator('[data-zeta-official-touch] output[role=status]').textContent()).toBe('');
+      }
+    }
+    await editor.evaluate(el => { el.innerHTML = '<b>굵게</b><br>끝<br>'; });
+    const {x, y} = await cheekCenter(page, 'left');
+    for (let n = 0; n < 2; n++) {
+      await page.mouse.click(x, y);
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await expect(editor.locator('b')).toHaveText('굵게');
+      await expect(editor.locator('div')).toHaveText([action]);
+      expect(await editor.textContent()).toBe('굵게끝' + action);
+      expect(await page.locator('[data-zeta-official-touch] output[role=status]').textContent()).toBe('');
+    }
+  } finally { await context.close(); }
+});
+
+test('T22: composing on a cheek keeps focus and suppresses only that click', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const editor = page.locator('textarea'), body = page.locator('body');
+    const cdp = await context.newCDPSession(page);
+    await editor.fill('원문');
+    await editor.evaluate(el => el.addEventListener('compositionend', () => document.body.dataset.ended = 'yes'));
+    await cdp.send('Input.imeSetComposition', {text: '한', selectionStart: 1, selectionEnd: 1});
+    await page.mouse.click(x, y);
+    expect(await body.getAttribute('data-progress')).toBe('0');
+    await expect(editor).toBeFocused();
+    await expect(body).not.toHaveAttribute('data-ended', 'yes');
+    await expect(editor).toHaveValue('원문한');
+    await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toContainText('글자 입력');
+    await cdp.send('Input.insertText', {text: '한'});
+    await expect(body).toHaveAttribute('data-ended', 'yes');
+    await page.mouse.click(x, y);
+    await expect(editor).toHaveValue('원문한\n' + action);
+    await page.locator('main img').click({position: {x: 10, y: 10}});
+    await expect(body).toHaveAttribute('data-progress', '1');
+  } finally { await context.close(); }
+});
+
+test('T22: typing during the 80ms confirmation does not prompt another insertion', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const editor = page.locator('textarea');
+    const cdp = await context.newCDPSession(page);
+    for (const ime of [true, false]) {
+      await editor.fill('원문');
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await cdp.send('Emulation.setVirtualTimePolicy', {policy: 'pause'});
+      try {
+        await page.mouse.up();
+        if (ime) await cdp.send('Input.imeSetComposition', {text: '나', selectionStart: 1, selectionEnd: 1});
+        else await page.keyboard.type('!');
+      } finally {
+        const elapsed = new Promise(resolve => cdp.once('Emulation.virtualTimeBudgetExpired', resolve));
+        await cdp.send('Emulation.setVirtualTimePolicy', {policy: 'advance', budget: 250});
+        await elapsed;
+      }
+      await expect(editor).toHaveValue('원문\n' + action + (ime ? '나' : '!'));
+      await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toBeEmpty({timeout: 500});
+      if (ime) await cdp.send('Input.insertText', {text: '나'});
+    }
+  } finally { await context.close(); }
+});
+
 test('T08/T22/T30/T31: packaged cheek input never queues a blocked or disabled action', async () => {
   const context = await open('');
   try {
@@ -1486,12 +1577,29 @@ test('T27: replacing a line or image during recovery preserves the committed dra
   } finally { await context.close(); }
 });
 
-test('T27: mesh moves a landmark and a failed draw cancels only the unfinished gesture', async () => {
+for (const prefixed of [false, true])
+test('T27: mesh movement and draw failure recovery, prefixed masks=' + prefixed, async () => {
   const context = await open('');
   try {
     const page = context.pages()[0];
     await page.setContent('<body><img style="object-fit:contain"></body>');
     await page.addScriptTag({path: 'src/zeta/official-cheek.js'});
+    // Reproduce Chrome 116 computed styles in this standalone renderer fixture.
+    // Chromium still implements -webkit-mask-image, so painting and cleanup are real.
+    if (prefixed) await page.evaluate(() => {
+      const supports = CSS.supports.bind(CSS);
+      CSS.supports = (key, value) => key !== 'mask-mode' && supports(key, value);
+      const computed = window.getComputedStyle;
+      window.getComputedStyle = el => new Proxy(computed(el), {
+        get(style, key) {
+          if (key === 'zoom' && el === document.documentElement) return '2';
+          if (key === 'webkitMaskComposite') return 'source-over';
+          if (key === 'getPropertyValue') return name => name.startsWith('mask-') ? '' : style.getPropertyValue(name);
+          if (typeof key === 'string' && key.startsWith('mask')) return undefined;
+          return style[key];
+        }
+      });
+    });
     await page.addScriptTag({path: 'src/zeta/official-cheek-view.js'});
     const result = await page.evaluate(async () => {
       const image = document.querySelector('img');
@@ -1512,11 +1620,12 @@ test('T27: mesh moves a landmark and a failed draw cancels only the unfinished g
       });
       const start = {id: 1, x: 108, y: 108}, end = {...start, x: 128};
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-      const clean = () => !image.style.maskImage && !document.querySelector('canvas');
+      const clean = () => !image.style.webkitMaskImage && !document.querySelector('canvas');
       session.down(start, target);
       session.move(end);
       await frame();
       const canvas = document.querySelector('canvas');
+      if (!image.style.webkitMaskImage) throw new Error('Missing portrait mask');
       // Only the synthetic same-origin dot has readable pixels.
       const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
       let mass = 0, moment = 0;

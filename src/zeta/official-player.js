@@ -263,12 +263,15 @@
   layoutFrame=0;
   host.remove();
  }
- function mountCheeks({targets,controller}){
+ function mountCheeks({targets,controller,composer}){
   const cheeks=globalThis.ZetaOfficialCheek.createCheekSession({
    ...globalThis.ZetaOfficialCheekView.createCheekView(),
    begin(target,invalidate){
     const handle=begin(target,invalidate);
-    if(!handle)return null;
+    if(!handle){
+     // Leave unrelated editors and ambiguous reply boxes to the page.
+     return composer.isComposing() && composer.editor()===document.activeElement?{deferred:true}:null;
+    }
     return {...handle,commit:id=>handle.commit(cheekActions[id])};
    }
   });
