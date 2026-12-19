@@ -14,6 +14,9 @@ function writable(input) {
 }
 
 function officialEditor(doc, binding = {}) {
+ // Keep proof of each rich editor's prompt within this room. An ambiguous
+ // lookup must not make a still-visible draft disappear from the next count.
+ const richLabels = binding.richLabels ??= new WeakMap();
  const matches = [...doc.querySelectorAll(EDITORS)].filter(input => {
   if (!input.isConnected || !input.getClientRects().length ||
       !input.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false;
@@ -21,10 +24,14 @@ function officialEditor(doc, binding = {}) {
   const hints = ['placeholder', 'data-placeholder'].map(key => input.getAttribute(key) || '');
   // Rich text editors may put their empty-state prompt on a child paragraph.
   for (const child of input.querySelectorAll('[data-placeholder]')) hints.push(child.getAttribute('data-placeholder'));
-  if (label.includes(PROMPT) || hints.some(hint => hint.includes(PROMPT))) return true;
+  if (label.includes(PROMPT) || hints.some(hint => hint.includes(PROMPT))) {
+   if (input.isContentEditable) richLabels.set(input, label);
+   return true;
+  }
   // Only the empty-state prompt may disappear. Never trust the label alone.
-  return input === binding.node && input.isContentEditable &&
-   label === binding.label && !hints.some(Boolean);
+  if (input.isContentEditable && richLabels.get(input) === label && !hints.some(Boolean)) return true;
+  richLabels.delete(input);
+  return false;
  });
  return matches.length === 1 ? matches[0] : null;
 }
@@ -66,7 +73,6 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
  function editor() {
   const node = officialEditor(doc, binding);
   binding.node = node;
-  binding.label = node?.getAttribute('aria-label') || '';
   return node;
  }
  // Typing can remove the empty-state prompt before the first gesture.
