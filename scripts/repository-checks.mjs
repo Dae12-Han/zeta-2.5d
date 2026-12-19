@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {parse,parseFragment} from 'parse5';
 import {marked} from 'marked';
 import GithubSlugger from 'github-slugger';
 
@@ -30,13 +31,19 @@ export function checkLinks(files,read){
   if(!/\.(md|html)$/i.test(file))continue;
   const ids=new Set(),source=read(file),slugger=new GithubSlugger();
   anchors.set(file,ids);
-  function collectIds(html){
-   for(const match of html.matchAll(/<[\w-]+\b[^>]*?\s(?:id|name)=["']([^"']+)["']/gi))ids.add(match[1]);
+  function collectHtml(node){
+   for(const {name,value} of node.attrs??[]){
+    if(name==='id'||(node.tagName==='a'&&name==='name'))ids.add(value);
+    if((node.tagName==='a'&&name==='href')||(node.tagName==='img'&&name==='src')){
+     links.push([file,value]);
+    }
+   }
+   for(const child of node.childNodes??[])collectHtml(child);
   }
-  if(file.endsWith('.html'))collectIds(source);
+  if(/\.html$/i.test(file))collectHtml(parse(source));
   else marked.walkTokens(marked.lexer(source),token=>{
    if(token.type==='link'||token.type==='image')links.push([file,token.href]);
-   if(token.type==='html')collectIds(token.text);
+   if(token.type==='html')collectHtml(parseFragment(token.text));
    if(token.type==='heading')ids.add(slugger.slug(token.tokens.map(t=>t.text??'').join('')));
   });
  }

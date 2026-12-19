@@ -1,3 +1,8 @@
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checkLinks,checkVersions,docsOnly} from './repository-checks.mjs';
@@ -36,4 +41,37 @@ test('local Markdown links resolve relative paths, heading fragments and explici
  assert.throws(()=>verify('[a](docs/a.md#missing)'),/missing anchor/);
  assert.throws(()=>verify('[a](docs/guide.html#install)'),/missing anchor/);
  assert.throws(()=>verify('![lost](docs/missing.jpg)'),/missing path/);
+});
+
+test('embedded HTML checks links and images and distinguishes anchors from metadata',()=>{
+ const verify=source=>checkLinks(new Set(['README.md','guide.html']),file=>file==='README.md'?source:
+  '<meta name="description"><!-- <p id="fake"> --><a name="legacy"></a><section id=start></section>');
+ verify('<a href="guide.html#legacy">guide</a> [start](guide.html#start)');
+ verify('`<img src="missing.jpg">`');
+ assert.throws(()=>verify('<img src="missing.jpg">'),/missing path/);
+ assert.throws(()=>verify('See <a href="missing.md">here</a>'),/missing path/);
+ for(const id of ['description','fake'])assert.throws(()=>verify('[guide](guide.html#'+id+')'),/missing anchor/);
+});
+
+test('a push with no parent runs full checks, then only a docs-only push skips Chromium',t=>{
+ const cwd=mkdtempSync(join(tmpdir(),'zeta-ci-'));
+ t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ const git=(...args)=>execFileSync('git',['-c','user.name=CI','-c','user.email=ci@example.invalid',
+  '-c','commit.gpgsign=false',...args],{cwd,encoding:'utf8'}).trim();
+ const event=join(cwd,'event.json');
+ const script=fileURLToPath(new URL('./check-repo.mjs',import.meta.url));
+ function run(before){
+  writeFileSync(event,JSON.stringify({before}));
+  return execFileSync(process.execPath,[script,'--docs-only'],{cwd,encoding:'utf8',
+   env:{...process.env,GITHUB_EVENT_NAME:'push',GITHUB_EVENT_PATH:event}}).trim();
+ }
+ git('init','-q');
+ git('commit','-qm','root','--allow-empty');
+ const root=git('rev-parse','HEAD');
+ assert.equal(run('0'.repeat(40)),'docs_only=false');
+ writeFileSync(join(cwd,'README.md'),'# Guide');
+ git('add','README.md');
+ git('commit','-qm','docs');
+ assert.equal(run(root),'docs_only=true');
+ assert.equal(run('0'.repeat(40)),'docs_only=false');
 });

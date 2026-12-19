@@ -12,7 +12,8 @@ if(process.argv[2]==='--docs-only'){
  if(GITHUB_EVENT_NAME==='pull_request'||GITHUB_EVENT_NAME==='push'){
   const event=JSON.parse(read(GITHUB_EVENT_PATH));
   const base=event.pull_request?.base.sha??event.before;
-  if(/^[0-9a-f]{40}$/.test(base)&&git('rev-parse','HEAD^1')[0].trim()===base){
+  const parent=git('log','-1','--format=%P')[0].trim().split(' ')[0];
+  if(/^[0-9a-f]{40}$/.test(base)&&parent===base){
    skip=docsOnly(git('diff','--no-renames','--name-only','-z',base,'HEAD','--'));
   }
  }
