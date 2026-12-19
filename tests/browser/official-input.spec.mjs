@@ -790,6 +790,81 @@ test('T28/T40: cancellation, composition and scene replacement leave the next ge
   } finally { await context.close(); }
 });
 
+for (const embedded of [false, true]) test('T40: leaving the viewport cancels capture, embedded=' + embedded, async ({}, info) => {
+  const context = await withCheeks(info);
+  try {
+    const page = context.pages()[0];
+    await page.goto(embedded ? 'https://zeta-ai.io/ko/zeta-labs' : room);
+    const player = embedded ? page.frameLocator('iframe') : page;
+    const body = player.locator('body');
+    await player.getByRole('button', toggle).click({modifiers: ['Shift']});
+    const cheek = player.locator('[data-zone="left"]');
+    await expect(cheek).toBeVisible();
+    const box = await cheek.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 4, y);
+    await expect(body).toHaveAttribute('data-frame', /.+/);
+    // In the embedded case the mouse stays inside the outer page.
+    await page.mouse.move(embedded ? 3 : -40, y);
+    await expect(body).not.toHaveAttribute('data-frame', /.+/, {timeout: 1500});
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    await expect(body).toHaveAttribute('data-actions', '');
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+  } finally { await context.close(); }
+});
+
+for (const cover of ['menu', 'actor']) test('FR-07: occlusion by ' + cover + ' blocks a cheek on press and release', async ({}, info) => {
+  const context = await withCheeks(info);
+  try {
+    const page = await prepareCheeks(context);
+    const body = page.locator('body');
+    const cheeks = page.locator('[data-zone="left"]');
+    const box = await cheeks.first().boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.locator('main img').evaluate((img, {cover, x, y}) => {
+      const layer = cover === 'actor' ? img.cloneNode() : document.createElement('div');
+      if (cover === 'actor') {
+        // The front image covers the back cheek, but its own face is higher.
+        layer.alt = '앞 인물';
+        layer.style.cssText = 'object-fit:contain;left:8px;top:-110px;background:black';
+      } else {
+        layer.role = 'menu';
+        layer.innerHTML = '<div role="menuitem" tabindex="0">설정</div>';
+        layer.style.cssText = 'left:' + (x - 3) + 'px;top:' + (y - 3) + 'px;background:white';
+      }
+      layer.id = 'cover';
+      Object.assign(layer.style, {position: 'fixed', zIndex: '50', transform: 'translateX(-100%)'});
+      document.body.dataset.coverClicks = '0';
+      layer.addEventListener('click', () => document.body.dataset.coverClicks++);
+      img.after(layer);
+    }, {cover, x, y});
+    if (cover === 'actor') await expect(cheeks).toHaveCount(2);
+    const layer = page.locator('#cover');
+    await page.mouse.move(x, y);
+    await expect(page.locator('[data-hand]')).toBeVisible();
+    await page.mouse.down();
+    await expect(body).toHaveAttribute('data-pressed', '인물');
+    await layer.evaluate(el => { el.style.transform = 'none'; });
+    expect(await layer.evaluate((el, {x, y}) => el.contains(document.elementFromPoint(x, y)), {x, y})).toBe(true);
+    await page.mouse.up();
+    await page.mouse.click(x, y);
+    expect(await body.getAttribute('data-actions')).toBe('');
+    await expect(body).toHaveAttribute('data-cover-clicks', '1');
+    await expect(page.locator('[data-hand]')).toHaveCount(0);
+    await layer.evaluate(el => { el.style.transform = 'translateX(-100%)'; });
+    if (cover === 'menu') {
+      // Some sprites leave pointer handling to the player container.
+      await page.locator('main img').evaluate(img => { img.style.pointerEvents = 'none'; });
+    }
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+  } finally { await context.close(); }
+});
+
 test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignored', async ({}, info) => {
   const context = await withCheeks(info);
   try {

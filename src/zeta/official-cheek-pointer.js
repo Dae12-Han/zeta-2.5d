@@ -53,6 +53,13 @@
     function track(event) {
       const held = pointer;
       if (!held || !mouse(event) || held.id !== event.pointerId) return;
+      // Capture can keep delivering moves outside this frame without pointerout.
+      const point = sample(event);
+      const history = event.getCoalescedEvents?.().map(sample) ?? [];
+      const width = win.innerWidth, height = win.innerHeight;
+      const outside = ({id, x, y}) => id === held.id && (x < 0 || y < 0 || x >= width || y >= height);
+      if (outside(point) || history.some(outside)) return cancel();
+
       // Extra buttons cancel the action. Track only the pending primary click.
       if (!held.chord && (event.buttons & ~1)) {
         held.chord = true;
@@ -61,14 +68,14 @@
       if (event.buttons & 1) {
         if (held.chord) return;
         // Measure every intermediate position, but present only the latest one.
-        session.move(sample(event), event.getCoalescedEvents?.().map(sample));
+        session.move(point, history);
         consume(event);
         return;
       }
 
       // The primary button may go up during pointermove, before the last button.
       if (event.button !== 0) return cancel();
-      const {x, y} = sample(event);
+      const {x, y} = point;
       click = {
         id: held.id, x: Math.floor(x), y: Math.floor(y),
         target: held.element.hasPointerCapture(held.id) ? held.element : clickTarget(held.element, event.target)
@@ -76,7 +83,7 @@
       release();
       if (held.chord) return;
       consume(event);
-      if (event.type === 'pointerup') session.up(sample(event), pick(x, y));
+      if (event.type === 'pointerup') session.up(point, pick(x, y));
       else session.cancel();
     }
 

@@ -72,15 +72,19 @@
   function locate(point){
    const target=point && document.elementFromPoint(point.x,point.y);
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
-    target.closest('button,[role="button"],[role="dialog"],a,input,textarea,select,[contenteditable],video');
+    target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
    const zones=[],hits=[];
    for(const {image,face,token} of actors){
     if(!face||!image.isConnected||document.hidden)continue;
     const rect=image.getBoundingClientRect();
-    const projected=project(face,rect,getComputedStyle(image).objectPosition);
+    const style=getComputedStyle(image);
+    const projected=project(face,rect,style.objectPosition);
     zones.push(...projected);
     if(blocked||point.x<rect.left||point.x>=rect.right||point.y<rect.top||point.y>=rect.bottom)continue;
-    for(const zone of hitsAt(projected,point.x,point.y))hits.push({token,zone});
+    // A non-interactive sprite can pass the pointer through to its container.
+    // Count covered hits too so overlapping faces remain ambiguous.
+    const exposed=target===image||(style.pointerEvents==='none'&&target.contains(image));
+    for(const zone of hitsAt(projected,point.x,point.y))hits.push(exposed?{token,zone}:null);
    }
    return {target,zones,hit:unique(hits)??null};
   }
