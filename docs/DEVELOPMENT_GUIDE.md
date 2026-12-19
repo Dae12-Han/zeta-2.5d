@@ -4,13 +4,14 @@
 
 ## 로컬 구현 구조
 
-[Manifest](../extension/manifest.json)가 입력, 호버, 볼 판정, 포인터, 볼 표시, 터치 설정, 플레이어 순으로 스크립트를 로드합니다. 방 진입과 이탈, 허용된 상위 프레임은 플레이어에서 다시 확인합니다.
+[Manifest](../extension/manifest.json)가 초안 합성, 입력, 호버, 볼 판정, 포인터, 볼 표시, 터치 설정, 플레이어 순으로 스크립트를 로드합니다. 방 진입과 이탈, 허용된 상위 프레임은 플레이어에서 다시 확인합니다.
 
 | 변경하려는 동작 | 시작할 파일 |
 | --- | --- |
 | 터치 설정의 기본값, 복원과 저장 실패 처리 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
 | 방 전환, 저장소 연결, 캐릭터 선택, 메뉴와 버튼의 겹침 방지 | [official-player.js](../src/zeta/official-player.js) |
-| 작성 중인 문장 보존, 중복 지문과 길이 제한, 입력창 변경 감지 | [official-input.js](../src/zeta/official-input.js) |
+| 원문과 지문 합성, 중복 지문과 길이 제한 | [official-draft.js](../src/zeta/official-draft.js) |
+| 입력창 탐색과 변경 감지, 한글 조합 보호, 편집과 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 인식 요청 취소, 방별 좌표 캐시, 화면 좌표 변환, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
 | 볼 클릭과 당김 판정, 조작 취소, 복원과 재잡기 | [official-cheek.js](../src/zeta/official-cheek.js) |
 | 마우스 캡처와 후속 클릭 처리, 볼 변형과 정리 | [official-cheek-pointer.js](../src/zeta/official-cheek-pointer.js)와 [official-cheek-view.js](../src/zeta/official-cheek-view.js) |

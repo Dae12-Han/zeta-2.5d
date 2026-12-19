@@ -1,6 +1,8 @@
 // Classic script in Chrome's isolated world. No page messaging or send capability.
 (() => {
 'use strict';
+const {composeDraft} = typeof module === 'object' && module.exports
+ ? require('./official-draft.js') : globalThis.ZetaOfficialDraft;
 const EDITORS = 'textarea,[contenteditable="true"],[contenteditable="plaintext-only"]';
 const PROMPT = '행동이나 대사를 입력하세요';
 
@@ -58,15 +60,11 @@ function read(input) {
  return lines.join('\n');
 }
 
-function appendAction(draft, action, limit = 5000) {
- if (typeof action !== 'string' || !action.trim() || /[\r\n]/.test(action)) {
-  fail('invalid_action', '한 줄의 행동 지문이 필요해요.');
- }
- const last = draft.split(/\r?\n/).findLast(line => line.trim());
- if (last === action) return draft;
- const next = draft + (draft && !draft.endsWith('\n') ? '\n' : '') + action;
- if (next.length > limit) fail('too_long', '입력 한도를 넘어요. 글을 줄여 주세요.');
- return next;
+function appendAction(draft, action, limit) {
+ const result = composeDraft(draft, action, limit);
+ if (result.error === 'invalid_action') fail(result.error, '한 줄의 행동 지문이 필요해요.');
+ if (result.error === 'too_long') fail(result.error, '입력 한도를 넘어요. 글을 줄여 주세요.');
+ return result.text;
 }
 
 function createOfficialComposer({doc = document, signal, binding = {}}) {
@@ -104,7 +102,7 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
    if (!writable(input)) fail('no_composer', '제타에서 답장을 입력할 수 있을 때 다시 담아 주세요.');
    if (initialEditor && input !== initialEditor) fail('draft_changed', '답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.');
    const before = read(input);
-   const text = appendAction(before, action, input.maxLength >= 0 ? input.maxLength : 5000);
+   const text = appendAction(before, action, input.maxLength >= 0 ? input.maxLength : undefined);
    if (text === before) return {text, changed: false};
    input.focus({preventScroll: true});
    checkBeforeWrite(isCurrent);

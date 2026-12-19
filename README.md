@@ -23,7 +23,7 @@ npm run check:build
 
 ## 서비스 아키텍처
 
-[플레이어](src/zeta/official-player.js)가 방과 터치 설정에 따라 [얼굴 인식과 손 표시](src/zeta/official-hover.js), [볼 조작 판정](src/zeta/official-cheek.js), [시각 효과](src/zeta/official-cheek-view.js)를 연결합니다. [입력 모듈](src/zeta/official-input.js)은 초안의 마지막 내용 줄과 같은 지문을 건너뜁니다. Chrome 로컬 저장소에는 터치 설정만 저장합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
+[플레이어](src/zeta/official-player.js)가 방과 터치 설정에 따라 [얼굴 인식과 손 표시](src/zeta/official-hover.js), [볼 조작 판정](src/zeta/official-cheek.js), [시각 효과](src/zeta/official-cheek-view.js)를 연결합니다. [초안 모듈](src/zeta/official-draft.js)은 마지막 내용 줄과 같은 지문을 건너뛰고, [입력 모듈](src/zeta/official-input.js)은 기존 글을 보존하며 입력창에 지문을 추가합니다. Chrome 로컬 저장소에는 터치 설정만 저장합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
 
 ## AI 기반 개발 및 검증
 

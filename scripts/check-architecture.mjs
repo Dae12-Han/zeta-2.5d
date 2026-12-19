@@ -8,6 +8,7 @@ const layers = new Map([
   ['src/character/face-geometry.mjs', 'policy'],
   ['src/character/official-zones.mjs', 'policy'],
   ['src/zeta/official-cheek.js', 'policy'],
+  ['src/zeta/official-draft.js', 'policy'],
   ['src/zeta/official-hair.js', 'policy'],
   ['src/zeta/official-touch-settings.js', 'policy'],
   ['src/character/face-auto.mjs', 'adapter'],
