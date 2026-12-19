@@ -364,3 +364,46 @@ test('UX-02: scrolling a native menu under the toggle preserves menu clicks',asy
   await expect(button).toHaveAttribute('aria-pressed','true');
  }finally{await context.close();}
 });
+
+test('UX-02/FR-14: toggle remains operable between side controls and restores its position',async()=>{
+ const context=await open('');
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  const button=page.getByRole('button',toggle);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','false');
+  await page.evaluate(()=>{
+   for(const side of ['left','right']){
+    const rail=document.createElement('button');
+    rail.className='rail';
+    rail.style.cssText='position:fixed;top:0;'+side+':0;width:42px;height:100vh';
+    document.body.append(rail);
+   }
+  });
+  const centered=()=>button.evaluate(el=>{
+   const box=el.getBoundingClientRect();
+   return Math.abs(box.left+box.width/2-innerWidth/2)<1;
+  });
+  await expect.poll(centered).toBe(true);
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','true');
+  await button.press('Space');
+  await expect(button).toHaveAttribute('aria-pressed','false');
+  await button.focus();
+  // Leave a 52px gap, too narrow for the full label.
+  await page.locator('.rail').evaluateAll(rails=>rails.forEach(el=>{el.style.width='134px';}));
+  await expect.poll(()=>button.evaluate(el=>el.getBoundingClientRect().width)).toBeLessThanOrEqual(52);
+  await expect.poll(centered).toBe(true);
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(button).toHaveAttribute('aria-pressed','true');
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','false');
+  await page.locator('.rail').evaluateAll(rails=>rails.forEach(el=>el.remove()));
+  await expect.poll(()=>button.evaluate(el=>el.getBoundingClientRect().right)).toBe(310);
+  await expect.poll(()=>button.evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThan(52);
+  await expect(button).toHaveText('터치 꺼짐');
+ }finally{await context.close();}
+});
