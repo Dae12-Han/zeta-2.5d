@@ -19,6 +19,7 @@ const layers = new Map([
   ['src/character/detect.mjs', 'entry'],
   ['src/zeta/official-player.js', 'entry'],
 ]);
+const browserGlobals = new Set(['globalThis', 'window', 'self']);
 const environment = new Set([
   'window', 'document', 'chrome', 'browser', 'self', 'navigator', 'location', 'history',
   'localStorage', 'sessionStorage', 'indexedDB', 'fetch', 'XMLHttpRequest', 'WebSocket',
@@ -42,6 +43,13 @@ function modulePath(file, source) {
   const specifier = source.value;
   if (!specifier.startsWith('./') && !specifier.startsWith('../')) return null;
   return posix.join(posix.dirname(file), specifier);
+}
+
+function apiName(key, computed) {
+  if (!key) return;
+  let name = !computed && key.type === 'Identifier' ? key.name : key.value;
+  if (key.type === 'TemplateLiteral' && !key.expressions.length) name = key.quasis[0].value.cooked;
+  if (typeof name === 'string' && name.startsWith('ZetaOfficial')) return name;
 }
 
 // Content scripts publish globals rather than ES exports. Resolve consumers only
@@ -71,6 +79,7 @@ export function checkArchitecture(sources, scripts) {
     // the local parameter for pointer samples in both gesture policies.
     const scopes = analyze(tree, {sourceType, ecmaVersion: 2022, optimistic: true});
     const globals = new Set(scopes.globalScope.through.map(ref => ref.identifier));
+    const isBrowserGlobal = node => globals.has(node) && browserGlobals.has(node.name);
     walk(tree, (node, parent) => {
       const requireCall = node.type === 'CallExpression' && globals.has(node.callee) && node.callee.name === 'require';
       if (requireCall || node.source) {
@@ -81,18 +90,28 @@ export function checkArchitecture(sources, scripts) {
         } else references.push({file, node, target});
       }
 
-      if (node.type === 'MemberExpression' && globals.has(node.object) && node.object.name === 'globalThis') {
-        const name = node.computed ? node.property.value : node.property.name;
-        if (typeof name === 'string' && name.startsWith('ZetaOfficial')) {
+      if (node.type === 'MemberExpression' && isBrowserGlobal(node.object)) {
+        const name = apiName(node.property, node.computed);
+        if (name) {
           if (parent.type === 'AssignmentExpression' && parent.left === node && parent.operator === '=') {
             if (providers.has(name)) report(file, node, `${name} 등록이 중복됩니다. 소유 모듈을 하나만 두세요.`);
             providers.set(name, file);
           } else references.push({file, node, name});
-        } else if (layer === 'policy') {
+        } else if (layer === 'policy' && node.object.name === 'globalThis') {
           report(file, node, 'globalThis 직접 접근을 제거하고 환경 값은 인자로 전달하세요.');
         }
       }
       if (!globals.has(node)) return;
+      if (isBrowserGlobal(node)) {
+        const pattern = parent.type === 'VariableDeclarator' ? parent.id :
+          parent.type === 'AssignmentExpression' && parent.right === node ? parent.left : null;
+        if (pattern?.type === 'ObjectPattern') {
+          for (const property of pattern.properties) {
+            const name = apiName(property.key, property.computed);
+            if (name) references.push({file, node: property, name});
+          }
+        }
+      }
       if (node.name === 'globalThis' && parent.object === node) return;
       if (node.name.startsWith('ZetaOfficial')) {
         references.push({file, node, name: node.name});

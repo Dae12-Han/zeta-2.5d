@@ -51,6 +51,34 @@ test('even valid layer dependencies cannot form a cycle', () => {
   assert.match(check(files)[0], /순환 의존 .*face-geometry.*official-zones.*face-geometry/);
 });
 
+test('direct browser global reads check the provider and manifest order across spellings', () => {
+  for (const read of [
+    'window.ZetaOfficialCheek',
+    'self["ZetaOfficialCheek"]',
+    'globalThis[`ZetaOfficialCheek`]',
+    'const {ZetaOfficialCheek: api} = globalThis',
+    'let api; ({["ZetaOfficialCheek"]: api} = window)',
+  ]) {
+    const files = {[view]: read, [cheek]: 'globalThis.ZetaOfficialCheek = {}'};
+    assert.deepEqual(check(files, [cheek, view]), []);
+    assert.match(check(files, [view, cheek])[0], /먼저 로드/, read);
+    assert.match(check({[view]: read})[0], /제공 모듈/, read);
+  }
+  const local = 'function read(window, self, globalThis) { const {ZetaOfficialX} = self; return window.ZetaOfficialY || globalThis.ZetaOfficialZ; }';
+  assert.deepEqual(check({[cheek]: local}), []);
+});
+
+test('browser globals share a provider registry and dependency graph', () => {
+  const files = {
+    [view]: 'window.ZetaOfficialView = self.ZetaOfficialPlayer',
+    [player]: 'self.ZetaOfficialPlayer = globalThis.ZetaOfficialView',
+  };
+  const errors = check(files);
+  assert.ok(errors.some(message => message.includes('역방향')));
+  assert.ok(errors.some(message => message.includes('순환')));
+  assert.match(check({...files, [cheek]: 'globalThis.ZetaOfficialView = {}'})[0], /중복/);
+});
+
 test('classic scripts register each API once, before its packaged consumers', () => {
   const files = {
     [view]: 'globalThis.ZetaOfficialCheekView = globalThis["ZetaOfficialCheek"]',
