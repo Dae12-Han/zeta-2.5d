@@ -249,9 +249,9 @@
     });
   }
 
-  function blendHair(from, to, elapsed) {
-    if (!from || elapsed >= hairTiming.blend) return to;
-    const t = clamp(elapsed / hairTiming.blend);
+  function blendHair(from, to, elapsed, duration = hairTiming.blend) {
+    if (!from || elapsed >= duration) return to;
+    const t = clamp(elapsed / duration);
     return from.map(({x, y}, i) => ({
       x: x * (1 - t) + to[i].x * t,
       y: y * (1 - t) + to[i].y * t

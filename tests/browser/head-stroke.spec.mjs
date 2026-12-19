@@ -254,6 +254,55 @@ for (const scale of [1, 2]) {
       });
     }
 
+    test('a reversed re-grab settles without bouncing back to the old side', async ({page}) => {
+      await stage(page, 'small');
+      const shifts = await page.evaluate(() => {
+        const {session, p, target, tick, compare} = window.fixture;
+        session.down(p(-8), target);
+        session.up(p(), target);
+        tick(48);
+        const start = compare().shift;
+        session.down(p(8), target);
+        session.move(p(8), [p()]);
+        return [start, ...[64, 80, 96, 112, 128].map(ms => { tick(ms); return compare().shift; })];
+      });
+      expect(shifts[0]).toBeGreaterThan(.4);
+      expect(shifts[1]).toBeLessThan(-.4);
+      for (const shift of shifts.slice(2)) expect(shift).toBeLessThanOrEqual(.01);
+      expect(shifts.at(-1)).toBeCloseTo(0);
+    });
+
+    test('a split edge return during re-grab is visible once', async ({page}) => {
+      await stage(page);
+      const result = await page.evaluate(() => {
+        const {session, p, target, tick, compare, log} = window.fixture;
+        session.down(p(), target);
+        session.up(p(36), target);
+        tick(48);
+        session.down(p(-59), target);
+        session.move(p(-67));
+        tick(49);
+        const outward = compare();
+        session.move(p(-59));
+        tick(80);
+        const back = compare();
+        tick(96);
+        const held = compare();
+        session.up(p(-59), target);
+        tick(112);
+        const released = compare();
+        tick(326);
+        return {outward, back, held, released, restored: compare(), log};
+      });
+      const {outward, back, held, released, restored, log} = result;
+      expect([outward, back, held, released].filter(frame => frame.left > 0)).toHaveLength(1);
+      expect(Math.max(outward.left, back.left)).toBeGreaterThan(100);
+      expect(back.right).toBeGreaterThan(0);
+      expect(back.outside).toBe(0);
+      expect(restored.max).toBeLessThanOrEqual(2);
+      expect(log).toMatchObject({actions: ['M2', 'M2'], closed: 2});
+    });
+
     for (const kind of ['translucent', 'small']) {
       test(kind + ' patch preserves alpha and recovers', async ({page}) => {
         await stage(page, kind);

@@ -113,15 +113,29 @@
         }
         return recoverHair(effect.origin, time - effect.release, frame.phase === 'tap');
       }
-      const elapsed = time - effect.start;
-      if (frame && !firstReturn(effect)) return blendHair(carry, pose(effect, offset), elapsed);
-      // A coalesced excursion has just one frame, even at the start of a re-grab.
-      const rest = blendHair(carry, hairField(zone, zone, {x: 0, y: 0}), elapsed);
-      return frame ? pose(effect, offset, rest) : rest;
+      const from = effect.blendStart ?? effect.start;
+      const elapsed = time - from, duration = effect.start + hairTiming.blend - from;
+      const returned = firstReturn(effect);
+      const target = frame && !returned ? pose(effect, offset) : hairField(zone, zone, {x: 0, y: 0});
+      if (carry && frame && !returned && !effect.dragPainted && elapsed < duration) {
+        // Keep the peak pending until the new stroke contributes a quarter pixel.
+        const {canvas} = effect.surface.ctx;
+        const sx = canvas.width / effect.patch.width, sy = canvas.height / effect.patch.height;
+        if (!target.some(v => Math.hypot(v.x * sx, v.y * sy) * elapsed / duration >= .25)) return;
+      }
+      const field = blendHair(carry, target, elapsed, duration);
+      return returned ? pose(effect, offset, field) : field;
     }
 
     function validOffset(offset) {
       return offset && Number.isFinite(offset.x) && Number.isFinite(offset.y);
+    }
+
+    function publish(effect, offset) {
+      if (current !== effect || !effect.surface.publish(offset) || current !== effect) return false;
+      effect.x = offset.x;
+      effect.y = offset.y;
+      return true;
     }
 
     function paint(effect, field, offset) {
@@ -129,7 +143,7 @@
       const mesh = hairMesh(zone, field);
       if (!mesh || surface.ctx.isContextLost()) return false;
       draw(surface, patch, mesh);
-      if (current !== effect || !surface.publish(offset) || current !== effect) return false;
+      if (!publish(effect, offset)) return false;
       effect.last = mesh.field;
       effect.painted(mesh.field);
       return true;
@@ -147,13 +161,25 @@
         const frame = effect.frame;
         if ((frame || effect.carry) && (moved || frame !== effect.drawn || effect.release != null)) {
           const field = nextField(effect, offset, time);
+          if (field === undefined) {
+            // Only reposition the existing patch. painted() would consume the peak.
+            if (moved && !publish(effect, offset)) return effect.stop();
+            return schedule(effect);
+          }
           if (!field || !paint(effect, field, offset)) return effect.stop();
           const blending = effect.carry && time - effect.start < hairTiming.blend;
           const returned = firstReturn(effect);
-          if (frame?.phase === 'drag') effect.dragPainted = true;
+          if (frame?.phase === 'drag') {
+            effect.dragPainted = true;
+            if (blending) {
+              // Continue from the published mesh until the original blend deadline.
+              // A one-frame peak on previously still hair must not linger.
+              effect.carry = returned ? effect.carry.map((v, i) =>
+                v.x || v.y ? effect.last[i] : v) : effect.last;
+              effect.blendStart = time;
+            }
+          }
           effect.drawn = blending || returned ? null : frame;
-          effect.x = offset.x;
-          effect.y = offset.y;
         }
         schedule(effect);
       } catch {
@@ -167,7 +193,7 @@
       if (!patch || Math.max(patch.width, patch.height) > 1024) return false;
       const surface = openSurface({token: view.token, generation: view.generation, zone: view.zone, patch});
       if (!surface) return false;
-      const effect = {...view, surface, patch};
+      const effect = {...view, surface, patch, drawn: null};
       current = effect;
       try {
         effect.start = now();

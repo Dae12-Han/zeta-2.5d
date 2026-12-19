@@ -289,3 +289,65 @@ test('recovery and cleanup count synchronous input work from pointer release', (
     }
   }
 });
+
+test('reversing a re-grab never brings the original direction back', () => {
+  for (const coalesced of [true, false]) {
+    const {session, tick, frames, actions} = fixture();
+    session.down(point(140), target);
+    session.up(point(), target);
+    tick(48);
+    const x = () => frames.at(-1)[60].x;
+    assert.ok(x() > 0);
+    session.down(point(160), target);
+    if (coalesced) session.move(point(160), [point()]);
+    else session.move(point());
+    tick(coalesced ? 64 : 96);
+    assert.ok(x() < 0);
+    if (!coalesced) session.move(point(160));
+    let previous = x();
+    for (const ms of [104, 112, 128]) {
+      tick(ms);
+      assert.ok(x() >= previous && x() <= 0);
+      previous = x();
+    }
+    assert.equal(x(), 0);
+    session.up(point(160), target);
+    tick(144);
+    assert.equal(x(), 0);
+    assert.deepEqual(actions, ['M2', 'M2']);
+  }
+});
+
+test('an unpainted re-grab peak survives until release but not cancellation', () => {
+  for (const cancel of [false, true]) {
+    const {session, tick, frames, actions, queue} = fixture();
+    session.down(point(), target);
+    session.up(point(171), target);
+    tick(48);
+    session.down(point(116), target);
+    session.move(point(108));
+    tick(49);
+    if (cancel) session.cancel();
+    else session.up(point(116), target);
+    tick(65);
+    if (cancel) assert.equal(frames.at(-1)[57].x, 0);
+    else assert.ok(frames.at(-1)[57].x < -2);
+    tick(279);
+    assert.equal(queue.size, 0);
+    assert.deepEqual(actions, cancel ? ['M2'] : ['M2', 'M2']);
+  }
+});
+
+test('holding still after re-grab fades the old field over the original 80ms', () => {
+  const {session, tick, frames} = fixture();
+  session.down(point(140), target);
+  session.up(point(), target);
+  tick(48);
+  const start = peak(frames.at(-1));
+  session.down(point(160), target);
+  tick(88);
+  assert.equal(peak(frames.at(-1)), start / 2);
+  tick(128);
+  assert.equal(peak(frames.at(-1)), 0);
+  session.cancel();
+});
