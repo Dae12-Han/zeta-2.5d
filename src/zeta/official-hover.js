@@ -9,7 +9,8 @@
   const source={x,y,width:face.width*scale,height:face.height*scale};
   return face.zones.map(z=>({
    ...z,x:x+z.x*scale,y:y+z.y*scale,rx:z.rx*scale,ry:z.ry*scale,
-   ...(z.part==='hair'?{}:{source,faceWidth:face.faceWidth*scale})
+   source,faceWidth:face.faceWidth*scale,
+   ...(z.part==='hair'?{faceTop:y+face.faceTop*scale}:{})
   }));
  }
  function hitsAt(zones,x,y){
@@ -23,7 +24,7 @@
   return;
  }
 
- function start({root,signal,resolve,notify,registerPick}){
+ function start({root,signal,resolve,notify,registerPick,acceptHair}){
   const cache=new Map();
   const frame=document.createElement('iframe');
   frame.hidden=true;
@@ -116,7 +117,8 @@
     // A sprite can cover a cheek even if its own face has not been detected.
     if(under)layers.push(image);
     if(!face)continue;
-    const projected=project(face,rect,getComputedStyle(image).objectPosition);
+    const projected=project(face,rect,getComputedStyle(image).objectPosition)
+     .filter(zone=>zone.part!=='hair'||!acceptHair||acceptHair(zone,rect));
     zones.push(...projected);
     if(under)for(const zone of hitsAt(projected,point.x,point.y))hits.push({image,token,zone});
    }

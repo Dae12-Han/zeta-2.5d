@@ -229,6 +229,18 @@ test('view failure only prevents commits before release and never leaks frames',
   }
 });
 
+test('a lost surface cancels a release even before the next frame', () => {
+  for (const issue of [{lost: true}, {offset: null}]) {
+    const {session, queue, actions, state, disposed} = fixture();
+    session.down(point(), target);
+    Object.assign(state, issue);
+    assert.equal(session.up(point(160), target), 'cancelled');
+    assert.deepEqual(actions, []);
+    assert.deepEqual(disposed, [1]);
+    assert.equal(queue.size, 0);
+  }
+});
+
 test('the cleanup deadline survives a missed frame but cannot stop a re-grab', () => {
   const {session, deadlines, frames, tick, queue, disposed} = fixture();
   session.down(point(), target);

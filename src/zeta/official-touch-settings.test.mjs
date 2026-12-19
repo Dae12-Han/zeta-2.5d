@@ -91,3 +91,23 @@ test('an older read cannot overwrite a change or a more recent restore', async (
     }
   }
 });
+
+test('an earlier read is ignored even if it settles while a newer restore is pending', async () => {
+  for (const outcome of ['resolve', 'reject']) {
+    const first = deferred();
+    const latest = deferred();
+    const reads = [first.promise, latest.promise];
+    const {settings, events} = setup({read: () => reads.shift()});
+    const older = settings.load();
+    const newer = settings.load();
+
+    first[outcome](false);
+    await older;
+    assert.deepEqual(events, []);
+
+    latest.resolve(true);
+    await newer;
+    assert.deepEqual(events, [true]);
+    assert.equal(settings.enabled, true);
+  }
+});

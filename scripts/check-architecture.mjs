@@ -12,6 +12,8 @@ const layers = new Map([
   ['src/zeta/official-hair.js', 'policy'],
   ['src/zeta/official-scene.js', 'policy'],
   ['src/zeta/official-toggle-layout.js', 'policy'],
+  ['src/zeta/official-touch-math.js', 'policy'],
+  ['src/zeta/official-touch-router.js', 'policy'],
   ['src/zeta/official-touch-settings.js', 'policy'],
   ['src/character/face-auto.mjs', 'adapter'],
   ['src/zeta/official-input.js', 'adapter'],
@@ -21,6 +23,7 @@ const layers = new Map([
   ['src/zeta/official-hair-view.js', 'adapter'],
   ['src/zeta/official-player-dom.js', 'adapter'],
   ['src/zeta/official-toggle-view.js', 'adapter'],
+  ['src/zeta/official-touch-surface.js', 'adapter'],
   ['src/character/detect.mjs', 'entry'],
   ['src/zeta/official-player.js', 'entry'],
 ]);
