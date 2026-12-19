@@ -4,7 +4,7 @@
 
 ## 로컬 구현 구조
 
-[Manifest](../extension/manifest.json)가 초안 합성, 입력, 호버, 볼 판정, 포인터, 볼 표시, 터치 설정, 플레이어 순으로 스크립트를 로드합니다. 방 진입과 이탈, 허용된 상위 프레임은 플레이어에서 다시 확인합니다.
+[Manifest](../extension/manifest.json)가 초안 합성, 입력, 호버, 공통 계산과 합성, 볼 판정, 포인터, 볼 표시, 터치 설정, 플레이어 순으로 스크립트를 로드합니다. 방 진입과 이탈, 허용된 상위 프레임은 플레이어에서 다시 확인합니다.
 
 | 변경하려는 동작 | 시작할 파일 |
 | --- | --- |
@@ -13,6 +13,8 @@
 | 원문과 지문 합성, 중복 지문과 길이 제한 | [official-draft.js](../src/zeta/official-draft.js) |
 | 입력창 탐색과 변경 감지, 한글 조합 보호, 편집과 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 인식 요청 취소, 방별 좌표 캐시, 화면 좌표 변환, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
+| 타원 판정, 최대 이동 거리와 격자 계산, Canvas 패치와 원본 마스크 관리 | [official-touch-math.js](../src/zeta/official-touch-math.js)와 [official-touch-surface.js](../src/zeta/official-touch-surface.js) |
+| 시험 사본의 머리와 볼 전환, 머리 판정과 복원 | [official-touch-router.js](../src/zeta/official-touch-router.js), [official-hair.js](../src/zeta/official-hair.js), [official-hair-view.js](../src/zeta/official-hair-view.js) |
 | 볼 클릭과 당김 판정, 조작 취소, 복원과 재잡기 | [official-cheek.js](../src/zeta/official-cheek.js) |
 | 마우스 캡처와 후속 클릭 처리, 볼 변형과 정리 | [official-cheek-pointer.js](../src/zeta/official-cheek-pointer.js)와 [official-cheek-view.js](../src/zeta/official-cheek-view.js) |
 | 이미지 서버 제한, 다운로드, 디코딩, 프레임 통신 | [detect.html](../src/character/detect.html)과 [detect.mjs](../src/character/detect.mjs) |
@@ -55,6 +57,7 @@ README, docs 아래 Markdown, 사용법 HTML과 문서 이미지만 변경되면
 
 - 단위 검사는 얼굴 위치와 영역 판정, 지문 합성, 확장 ID와 권한, 잘못된 빌드 경로와 교체 실패 시 복원을 확인합니다.
 - [Chromium 검사](../tests/browser/official-input.spec.mjs)는 모의 제타 화면에서 번들 모델과 샘플 일러스트를 사용합니다. 볼 조작 검사는 빌드된 확장을 그대로 로드하고 마우스 입력부터 초안과 화면 복원까지 확인합니다. 편집기 단독 검사에는 별도 테스트 호출부를 사용합니다. 실제 서버 답변이나 개인 프로필 복원은 검사하지 않습니다.
+- `npm run test:browser -- --grep "stage 3"`로 [머리 쓰다듬기 3단계](plans/head-stroke.md)를 확인합니다. 배포본은 볼 지문 M9·M10과 머리 호버를 유지합니다. 시험용 확장 사본에서만 머리와 볼을 포인터 하나에 연결하고 M2 발생을 기록합니다. M2 초안 입력은 4단계에서 연결합니다.
 - `npm run test:browser -- --grep NFR-01`로 클릭과 당김을 각각 20회 측정할 수 있습니다. 테스트 결과 폴더의 `reply-ms.json`에 버튼 해제부터 입력 이벤트까지의 시간을 밀리초로 남깁니다.
 - 실제 플레이 화면에서는 터치를 켜고 Shift를 누른 채 터치 버튼을 클릭하면 인식 영역이 표시됩니다. 녹색은 현재 손이 닿은 부위입니다. 같은 조작으로 숨길 수 있습니다. 인물 이동, 메뉴 겹침, 터치 끄기에도 손이 남지 않는지 확인하세요.
 

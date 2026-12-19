@@ -6,7 +6,9 @@ import {readFile} from 'node:fs/promises';
 async function stage(page, kind = 'sample', realtime = false) {
   const url = 'data:image/webp;base64,' + await readFile('assets/characters/base.webp', 'base64');
   await page.setContent('<style>body{margin:0;background:#334155}</style><canvas></canvas>');
+  await page.addScriptTag({path: 'src/zeta/official-touch-math.js'});
   await page.addScriptTag({path: 'src/zeta/official-hair.js'});
+  await page.addScriptTag({path: 'src/zeta/official-touch-surface.js'});
   await page.addScriptTag({path: 'src/zeta/official-hair-view.js'});
   await page.evaluate(async ({url, kind, realtime}) => {
     const image = new Image();

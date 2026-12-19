@@ -15,7 +15,47 @@
     return null;
   }
 
-  function mount({doc = document, signal, pick, session, isEditorScroll}) {
+  function expectedClick({id, element}, event) {
+    // The page can capture a hair press on a different layer. A captured
+    // release clicks that layer even when it is not an ancestor of the image.
+    return {
+      id, x: Math.floor(event.clientX), y: Math.floor(event.clientY),
+      target: event.target.hasPointerCapture(id) ? event.target : clickTarget(element, event.target)
+    };
+  }
+
+  function matchClick(expected, event) {
+    if (!event.isTrusted || event.pointerType !== 'mouse' || event.button !== 0) return false;
+    if (expected.id === event.pointerId && expected.target === event.target &&
+        expected.x === Math.floor(event.clientX) && expected.y === Math.floor(event.clientY)) consume(event);
+    return true; // The first primary click expires the expectation even on mismatch.
+  }
+
+  // Cancelling a native image drag makes Chromium emit an extra click. The
+  // original press can outlive the whole mount (e.g. the toggle was turned off).
+  // Keep only its origin, never the gesture, player or rendering callbacks.
+  function guardDragClick(win, {id, element}) {
+    const lifetime = new AbortController();
+    const options = {capture: true, signal: lifetime.signal};
+    const stop = () => lifetime.abort();
+    let expected = null;
+    function trackRelease(event) {
+      if (!mouse(event) || event.pointerId !== id || (event.buttons & 1)) return;
+      if (event.button !== 0) return stop();
+      expected = expectedClick({id, element}, event);
+    }
+    // Observe release before the mounted handler can consume a handled stroke.
+    win.addEventListener('pointermove', trackRelease, options);
+    win.addEventListener('pointerup', trackRelease, options);
+    win.addEventListener('click', event => {
+      if (expected && matchClick(expected, event)) stop();
+    }, options);
+    win.addEventListener('pointerdown', event => { if (mouse(event)) stop(); }, options);
+    win.addEventListener('pointercancel', event => { if (event.pointerId === id) stop(); }, options);
+    win.addEventListener('pagehide', stop, options);
+  }
+
+  function mount({doc = document, signal, pick, session, isEditorScroll, imageFor}) {
     const win = doc.defaultView;
     const options = {capture: true, signal};
     let pointer = null;
@@ -24,7 +64,8 @@
     function release() {
       const held = pointer;
       pointer = null;
-      if (held?.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id);
+      held?.drag?.abort();
+      if (held && !held.hair && held.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id);
     }
 
     function cancel() {
@@ -40,7 +81,20 @@
       const point = sample(event);
       const target = pick(point.x, point.y);
       if (!session.down(point, target, () => { if (!pointer?.chord) release(); })) return;
-      pointer = {element: event.target, id: point.id, chord: false};
+      const hair = target?.zone?.part === 'hair';
+      pointer = {element: event.target, id: point.id, chord: false, hair};
+      if (hair) {
+        // Track on the document without retargeting native outside clicks.
+        pointer.image = imageFor?.(target.token) ?? event.target;
+        // Let the page prevent drag first. A handler can stop the event on
+        // either leg of the path before it bubbles back to the window.
+        pointer.drag = new AbortController();
+        for (const node of event.composedPath()) {
+          node.addEventListener('dragstart', preventImageDrag, {capture: true, signal: pointer.drag.signal});
+          node.addEventListener('dragstart', preventImageDrag, {signal: pointer.drag.signal});
+        }
+        return;
+      }
       try {
         event.target.setPointerCapture(point.id);
       } catch {
@@ -69,33 +123,46 @@
         if (held.chord) return;
         // Measure every intermediate position, but present only the latest one.
         session.move(point, history);
-        consume(event);
+        if (!held.hair) consume(event);
         return;
       }
 
       // The primary button may go up during pointermove, before the last button.
       if (event.button !== 0) return cancel();
       const {x, y} = point;
-      click = {
-        id: held.id, x: Math.floor(x), y: Math.floor(y),
-        target: held.element.hasPointerCapture(held.id) ? held.element : clickTarget(held.element, event.target)
-      };
+      click = held.blockedDrag ? null : expectedClick(held, event);
       release();
       if (held.chord) return;
-      consume(event);
-      if (event.type === 'pointerup') session.up(point, pick(x, y));
-      else session.cancel();
+      if (event.type === 'pointerup') {
+        if (!held.hair) consume(event);
+        const result = session.up(point, pick(x, y));
+        if (held.hair) {
+          if (result === 'handled') consume(event);
+          else click = null;
+        }
+      } else {
+        session.cancel();
+        if (held.hair) click = null;
+        else consume(event);
+      }
+    }
+
+    function preventImageDrag(event) {
+      const atEnd = event.currentTarget === win && event.eventPhase === Event.BUBBLING_PHASE;
+      if (!atEnd && !event.cancelBubble) return;
+      if (!event.isTrusted || !pointer?.hair || pointer.image !== event.target || event.defaultPrevented) return;
+      event.preventDefault();
+      if (event.defaultPrevented && !pointer.blockedDrag) {
+        pointer.blockedDrag = true;
+        guardDragClick(win, pointer);
+      }
     }
 
     doc.addEventListener('pointerdown', down, options);
     doc.addEventListener('pointermove', track, options);
     doc.addEventListener('pointerup', track, options);
     doc.addEventListener('click', event => {
-      if (!click || !event.isTrusted || event.pointerType !== 'mouse' || event.button !== 0) return;
-      const expected = click;
-      click = null;
-      if (expected.id === event.pointerId && expected.target === event.target &&
-          expected.x === Math.floor(event.clientX) && expected.y === Math.floor(event.clientY)) consume(event);
+      if (click && matchClick(click, event)) click = null;
     }, options);
     for (const type of ['lostpointercapture', 'pointercancel']) {
       doc.addEventListener(type, event => {

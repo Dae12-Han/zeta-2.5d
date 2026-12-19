@@ -1,5 +1,5 @@
 import {test,expect,chromium} from '@playwright/test';
-import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
+import {cp,mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
 import path from 'node:path';
 
 const extension=path.resolve('dist/extension');
@@ -1619,7 +1619,9 @@ test(`T27: translucent sprite has no doubled patch or mesh seams, software=${sof
   try {
     const page = context.pages()[0];
     await page.setContent('<body style="background:black"><img style="object-fit:contain"></body>');
+    await page.addScriptTag({path: 'src/zeta/official-touch-math.js'});
     await page.addScriptTag({path: 'src/zeta/official-cheek.js'});
+    await page.addScriptTag({path: 'src/zeta/official-touch-surface.js'});
     await page.addScriptTag({path: 'src/zeta/official-cheek-view.js'});
     await page.evaluate(async () => {
       const image = document.querySelector('img');
@@ -1753,6 +1755,7 @@ test('T27: mesh movement and draw failure recovery, prefixed masks=' + prefixed,
   try {
     const page = context.pages()[0];
     await page.setContent('<body><img style="object-fit:contain"></body>');
+    await page.addScriptTag({path: 'src/zeta/official-touch-math.js'});
     await page.addScriptTag({path: 'src/zeta/official-cheek.js'});
     // Reproduce Chrome 116 computed styles in this standalone renderer fixture.
     // Chromium still implements -webkit-mask-image, so painting and cleanup are real.
@@ -1770,6 +1773,7 @@ test('T27: mesh movement and draw failure recovery, prefixed masks=' + prefixed,
         }
       });
     });
+    await page.addScriptTag({path: 'src/zeta/official-touch-surface.js'});
     await page.addScriptTag({path: 'src/zeta/official-cheek-view.js'});
     const result = await page.evaluate(async () => {
       const image = document.querySelector('img');
@@ -1824,5 +1828,624 @@ test('T27: mesh movement and draw failure recovery, prefixed masks=' + prefixed,
     expect(result.shift).toBeLessThan(11);
     expect(result.actions).toEqual(['M9']);
     expect(result.cancelled && result.restored).toBe(true);
+  } finally { await context.close(); }
+});
+
+// Stage 3 replaces only the composition root in a temporary copy. The real
+// detector, pointer, player guards and compositor run in the isolated world.
+async function withHair(info) {
+  const folder = info.outputPath('touch-extension');
+  await cp(extension, folder, {recursive: true});
+  const manifestPath = path.join(folder, 'manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const entry = manifest.content_scripts.find(s => s.js.includes('src/zeta/official-player.js'));
+  const player = entry.js.pop();
+  expect(player).toBe('src/zeta/official-player.js');
+  for (const name of ['hair', 'hair-view', 'touch-router']) {
+    const file = 'src/zeta/official-' + name + '.js';
+    await copyFile(file, path.join(folder, file));
+    entry.js.push(file);
+  }
+  entry.js.push(player);
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const file = path.join(folder, player);
+  const source = await readFile(file, 'utf8');
+  const mount = 'globalThis.ZetaOfficialCheekPointer.mount({';
+  expect(source.split(mount)).toHaveLength(2);
+  expect(source).toContain('session:cheeks,');
+  const testPlayer = source.replace('registerPick(targets){', 'acceptHair:ZetaOfficialHair.hairPatch, registerPick(targets){')
+    .replace('session:cheeks,', 'session:router, imageFor,')
+    .replace(mount, `
+      const imageFor = token => targets.actorFor(token)?.image;
+      const hair = ZetaOfficialHair.createHairSession({
+        ...ZetaOfficialHairView.createHairView({
+          openSurface: view => ZetaOfficialTouchSurface.openSurface({...view, image: imageFor(view.token)})
+        }),
+        begin(target, invalidate) {
+          const handle = begin(target, invalidate);
+          if (!handle) return null;
+          return {...handle, commit(id) {
+            handle.cancel();
+            document.body.dataset.actions = (document.body.dataset.actions || '') + id;
+          }};
+        }
+      });
+      const router = ZetaOfficialTouchRouter.createTouchRouter({hair, cheek: cheeks});
+      ${mount}`);
+  await writeFile(file, testPlayer);
+  return open('', folder);
+}
+
+test('stage 3: packaged hair remains hover-only, cheeks still write M9 and M10', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const editor = page.locator('textarea');
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 8, hair.y);
+    await page.mouse.up();
+    await expect(editor).toHaveValue('');
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    await page.mouse.click(left.x, left.y);
+    await expect(editor).toHaveValue(action);
+    await page.mouse.move(left.x, left.y);
+    await page.mouse.down();
+    await page.mouse.move(left.x + 8, left.y);
+    await page.mouse.move(left.x, left.y);
+    await page.mouse.up();
+    await expect(editor).toHaveValue(action + '\n' + pullAction);
+  } finally { await context.close(); }
+});
+
+test('stage 3: hair and cheek share a single patch and independent release actions', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const canvas = page.locator('main canvas'), body = page.locator('body');
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    await page.evaluate(() => {
+      window.layers = 0;
+      new MutationObserver(() => {
+        window.layers = Math.max(window.layers, document.querySelectorAll('main canvas').length);
+      }).observe(document.querySelector('main'), {childList: true, subtree: true});
+    });
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 8, hair.y);
+    await expect(canvas).toBeVisible();
+    const patch = await canvas.boundingBox();
+    expect(patch.y + patch.height).toBeLessThan(left.y);
+    await page.mouse.up();
+    await page.mouse.click(left.x, left.y);
+    await page.mouse.click(hair.x, hair.y);
+    await expect(editor).toHaveValue('원문\n' + action);
+    await expect(body).toHaveAttribute('data-actions', 'M2');
+    await expect(canvas).toHaveCount(0);
+    expect(await page.evaluate(() => window.layers)).toBe(1);
+    await expect(page.locator('main img')).toHaveCSS('mask-image', 'none');
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('stage 3 T07: outside release preserves native clicks, both chord orders consume only the primary click', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const body = page.locator('body'), button = page.getByRole('button', toggle);
+    const img = page.locator('main img');
+    await img.evaluate(el => { el.draggable = false; });
+    const start = {x: Math.floor(hair.x) + .625, y: Math.floor(hair.y) + .625};
+    async function release(order) {
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(left.x, left.y);
+      if (order) await page.mouse.down({button: 'right'});
+      if (order === 'right') await page.mouse.up({button: 'right'});
+      await page.mouse.up();
+      if (order === 'left') await page.mouse.up({button: 'right'});
+    }
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await release();
+    await expect(body).toHaveAttribute('data-progress', '1');
+    await button.click();
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    await release();
+    await expect(body).toHaveAttribute('data-progress', '2');
+    let menus = 0;
+    for (const order of ['left', 'right']) {
+      await release(order);
+      await expect(body).toHaveAttribute('data-progress', '2');
+      await page.getByRole('button', {name: '신고'}).click();
+      await expect(body).toHaveAttribute('data-menu', String(++menus));
+    }
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(body).not.toHaveAttribute('data-actions', /M2/);
+    await expect(page.locator('main canvas')).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
+test('stage 3 T07: page capture on a sibling preserves only native outside clicks', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const body = page.locator('body'), button = page.getByRole('button', toggle);
+    const image = page.locator('main img');
+    await image.evaluate(img => {
+      const layer = document.createElement('div');
+      img.after(layer);
+      img.addEventListener('pointerdown', e => layer.setPointerCapture(e.pointerId));
+      layer.addEventListener('gotpointercapture', () => { document.body.dataset.captured = 'yes'; });
+      layer.addEventListener('click', () => document.body.dataset.progress++);
+    });
+    async function drag(end) {
+      await body.evaluate(el => {
+        el.dataset.progress = '0';
+        delete el.dataset.captured;
+        delete el.dataset.actions;
+      });
+      await page.mouse.move(hair.x, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 9, hair.y, {steps: 3});
+      await page.mouse.move(end.x, end.y);
+      await page.mouse.up();
+      await expect(body).toHaveAttribute('data-captured', 'yes');
+      return body.getAttribute('data-progress');
+    }
+    for (const draggable of [true, false]) {
+      await image.evaluate((el, value) => { el.draggable = value; }, draggable);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      const baseline = await drag(left);
+      expect(baseline).toBe(draggable ? '0' : '1');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+      expect(await drag(left)).toBe(baseline);
+      await expect(body).not.toHaveAttribute('data-actions', /M2/);
+      expect(await drag(hair)).toBe('0');
+      await expect(body).toHaveAttribute('data-actions', 'M2');
+    }
+    await page.getByRole('button', {name: '신고'}).click();
+    await expect(body).toHaveAttribute('data-menu', '1');
+    await expect(page.locator('textarea')).toHaveValue('');
+  } finally { await context.close(); }
+});
+
+test('stage 3 T06/T40: hair aborts on scene or image change, lost canvas, Esc, disable and resize', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const button = page.getByRole('button', toggle);
+    const canvas = page.locator('main canvas'), actor = page.locator('main img');
+    const hair = await cheekCenter(page, 'hair');
+    for (const reason of ['line', 'image', 'lost canvas', 'escape', 'resize', 'disable']) {
+      await page.mouse.move(hair.x, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 8, hair.y);
+      await expect(canvas).toHaveCount(1);
+      if (reason === 'line') await page.locator('#line').evaluate(el => {
+        const line = el.textContent;
+        el.textContent = '다음 장면';
+        el.textContent = line;
+      });
+      if (reason === 'escape') await page.keyboard.press('Escape');
+      if (reason === 'image') await actor.evaluate(el => {
+        const url = el.src;
+        el.src = url + '?scene=2';
+        el.src = url;
+      });
+      if (reason === 'lost canvas') await canvas.evaluate(el => el.remove());
+      if (reason === 'resize') await actor.evaluate(el => { el.width += 2; });
+      if (reason === 'disable') await button.press('Space');
+      await expect(canvas).toHaveCount(0);
+      await expect(actor).toHaveCSS('mask-image', 'none');
+      await page.mouse.up();
+      await expect(page.locator('body')).not.toHaveAttribute('data-actions', /M2/);
+    }
+    // Keyboard presses do not wait for the pending storage write to enable the toggle.
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).toBeEnabled();
+    await button.press('Space');
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 8, hair.y);
+    await page.mouse.up();
+    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M2');
+    await expect(page.locator('textarea')).toHaveValue('');
+  } finally { await context.close(); }
+});
+
+test('stage 3 T07: compare native image drag, selection and wheel with touch disabled', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const button = page.getByRole('button', toggle);
+    await page.evaluate(() => { document.body.style.minHeight = '1800px'; });
+    async function outside() {
+      await page.evaluate(() => {
+        document.body.dataset.progress = '0';
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector('#line'));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+      });
+      await page.mouse.move(hair.x, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(left.x, left.y, {steps: 4});
+      await page.mouse.up();
+      await page.mouse.wheel(0, 100);
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      const result = await page.evaluate(() => ({
+        text: getSelection().toString(), clicks: document.body.dataset.progress, scroll: scrollY
+      }));
+      await page.evaluate(() => scrollTo(0, 0));
+      return result;
+    }
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    const baseline = await outside();
+    expect(baseline.clicks).toBe('0');
+    await button.click();
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    expect(await outside()).toEqual(baseline);
+    await page.getByRole('button', {name: '신고'}).click();
+    await expect(page.locator('body')).toHaveAttribute('data-menu', '1');
+    // When the page itself prevents drag, the same outside gesture still clicks.
+    await page.locator('main img').evaluate(el => el.addEventListener('dragstart', e => e.preventDefault()));
+    await button.click();
+    const withoutDrag = await outside();
+    expect(withoutDrag.clicks).toBe('1');
+    await button.click();
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    expect(await outside()).toEqual(withoutDrag);
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveAttribute('data-actions', /M2/);
+  } finally { await context.close(); }
+});
+
+test('stage 3 T07/T40: interrupted hair drags preserve the native click baseline', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const button = page.getByRole('button', toggle), body = page.locator('body');
+    const canvas = page.locator('main canvas'), image = page.locator('main img');
+    async function drag(enabled, reason) {
+      await body.evaluate(el => { el.dataset.progress = '0'; });
+      await page.mouse.move(hair.x, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 9, hair.y, {steps: 3});
+      if (enabled) await expect(canvas).toBeVisible();
+      if (reason === 'escape') await page.keyboard.press('Escape');
+      if (reason === 'lost canvas' && enabled) await canvas.evaluate(el => el.remove());
+      await expect(canvas).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+      await page.mouse.move(left.x, left.y);
+      await page.mouse.up();
+      return body.getAttribute('data-progress');
+    }
+    let menus = 0;
+    for (const draggable of [true, false]) {
+      await image.evaluate((el, value) => { el.draggable = value; }, draggable);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      const baseline = await drag(false, 'escape');
+      expect(baseline).toBe(draggable ? '0' : '1');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+      for (const reason of ['escape', 'lost canvas']) {
+        expect(await drag(true, reason), reason).toBe(baseline);
+        await page.getByRole('button', {name: '신고'}).click();
+        await expect(body).toHaveAttribute('data-menu', String(++menus));
+      }
+    }
+    await expect(body).not.toHaveAttribute('data-actions', /M2/);
+    await expect(page.locator('textarea')).toHaveValue('');
+  } finally { await context.close(); }
+});
+
+test('stage 3 T07: cancelled native drag cannot advance dialogue across exit, blur or remount', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    const body = page.locator('body'), button = page.getByRole('button', toggle);
+    const canvas = page.locator('main canvas'), image = page.locator('main img');
+    await page.evaluate(() => {
+      document.body.append(document.createElement('iframe'));
+      window.addEventListener('blur', () => { document.body.dataset.blurred = 'yes'; });
+    });
+    async function toggleTouch(enabled) {
+      await expect(button).toBeEnabled();
+      await button.press('Space');
+      await expect(button).toHaveAttribute('aria-pressed', String(enabled));
+      if (enabled) await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    }
+    async function drag(reason) {
+      await body.evaluate(el => { el.dataset.progress = '0'; });
+      await page.mouse.move(hair.x, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 9, hair.y, {steps: 3});
+      if (reason !== 'baseline') await expect(canvas).toBeVisible();
+      if (reason === 'exit') await page.mouse.move(-20, hair.y);
+      if (reason === 'blur') {
+        await page.locator('body > iframe').evaluate(frame => {
+          delete document.body.dataset.blurred;
+          frame.contentWindow.focus();
+        });
+        await expect(body).toHaveAttribute('data-blurred', 'yes');
+      }
+      if (reason === 'disable' || reason === 'remount') await toggleTouch(false);
+      if (reason === 'remount') await toggleTouch(true);
+      await expect(canvas).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+      await page.mouse.move(left.x, left.y);
+      await page.mouse.up();
+      return body.getAttribute('data-progress');
+    }
+    let menus = 0;
+    await toggleTouch(false);
+    for (const draggable of [true, false]) {
+      await image.evaluate((el, value) => { el.draggable = value; }, draggable);
+      const baseline = await drag('baseline');
+      expect(baseline).toBe(draggable ? '0' : '1');
+      await toggleTouch(true);
+      for (const reason of ['exit', 'blur', 'remount', 'disable']) {
+        expect(await drag(reason), reason).toBe(baseline);
+        await page.getByRole('button', {name: '신고'}).click();
+        await expect(body).toHaveAttribute('data-menu', String(++menus));
+      }
+    }
+    await expect(body).not.toHaveAttribute('data-actions', /M2/);
+    await expect(page.locator('textarea')).toHaveValue('');
+  } finally { await context.close(); }
+});
+
+test('stage 3 T06/T11/T15/T40: frame exit and room changes invalidate a held stroke', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = context.pages()[0];
+    await page.setViewportSize({width: 1000, height: 900});
+    await page.goto('https://zeta-ai.io/ko/zeta-labs');
+    await page.locator('iframe').evaluate(frame => { frame.width = 900; frame.height = 850; });
+    const player = page.frameLocator('iframe');
+    await player.locator('main img').evaluate(img => { img.width = 760; img.height = 680; });
+    const button = player.getByRole('button', toggle);
+    await button.click({modifiers: ['Shift']});
+    const canvas = player.locator('main canvas'), body = player.locator('body');
+    await expect(player.locator('[data-zone="hair"]')).toBeVisible();
+    const {x, y} = await cheekCenter(player, 'hair');
+    for (const step of ['exit', 'room', 'return']) {
+      await page.mouse.move(x, y, {steps: 4});
+      await page.mouse.down();
+      await page.mouse.move(x + 20, y);
+      await expect(canvas).toBeVisible();
+      if (step === 'exit') await page.mouse.move(3, y);
+      if (step === 'room') {
+        await body.evaluate(() => history.pushState({}, '', '/ko/vn/rooms/other'));
+        await expect(canvas).toHaveCount(0);
+        await body.evaluate(() => history.pushState({}, '', '/ko/vn/rooms/test'));
+        await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+      }
+      if (step !== 'return') await expect(canvas).toHaveCount(0);
+      await page.mouse.move(x, y);
+      await expect(body).not.toHaveAttribute('data-actions', /M2/);
+      await page.mouse.up();
+      if (step === 'return') await expect(body).toHaveAttribute('data-actions', 'M2');
+      else await expect(body).not.toHaveAttribute('data-actions', /M2/);
+      await expect(player.locator('textarea')).toHaveValue('');
+    }
+  } finally { await context.close(); }
+});
+
+test('stage 3 T07/T16/T17: occluded, cropped and missing hair cannot start a stroke', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    await mockEmptyImage(page);
+    const actor = page.locator('main img').first(), hair = page.locator('[data-zone="hair"]');
+    const {x, y} = await cheekCenter(page, 'hair');
+    async function rejected(top) {
+      await page.mouse.move(x, top);
+      await expect(page.locator('[data-hand]')).toHaveCount(0);
+      await page.mouse.down();
+      await page.mouse.move(x + 8, top);
+      await page.mouse.up();
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await expect(page.locator('body')).not.toHaveAttribute('data-actions', /M2/);
+      await expect(page.locator('textarea')).toHaveValue('');
+    }
+    await actor.evaluate(img => {
+      const other = img.cloneNode();
+      other.alt = '둘째';
+      other.style.cssText += ';position:fixed;top:8px;left:8px';
+      img.after(other);
+    });
+    await expect(hair).toHaveCount(2);
+    await rejected(y);
+    await page.locator('img[alt="둘째"]').evaluate(img => img.remove());
+    await actor.evaluate((img, y) => { img.style.objectPosition = '50% ' + (10 - y) + 'px'; }, y);
+    await expect(hair).toHaveCount(0);
+    await expect(page.locator('[data-zone="left"]')).toHaveCount(1);
+    await rejected(10);
+    await actor.evaluate(img => {
+      img.style.objectPosition = '';
+      img.src = 'https://assets-labs.zeta-ai.io/assets/empty.png';
+    });
+    await expect(page.getByRole('button', toggle)).toHaveAttribute('aria-description', '얼굴을 찾지 못했어요.');
+    await rejected(y);
+  } finally { await context.close(); }
+});
+
+test('stage 3 T11: large hair round trip and chord cancellation on both parts', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    await page.setViewportSize({width: 1850, height: 1850});
+    await page.locator('main img').evaluate(img => {
+      img.width = 1800;
+      img.height = 1680;
+      img.draggable = false;
+    });
+    const body = page.locator('body'), editor = page.locator('textarea');
+    const marker = page.locator('[data-zone="hair"]');
+    await expect.poll(async () => {
+      const rect = await marker.boundingBox();
+      return Math.min(rect.width, rect.height);
+    }).toBeGreaterThanOrEqual(24);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    let menus = 0;
+    for (const origin of [hair, left]) {
+      for (const first of ['left', 'right']) {
+        for (const fraction of [0, .625]) {
+          const x = Math.floor(origin.x) + fraction, y = Math.floor(origin.y) + fraction;
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.down({button: 'right'});
+          // Exercise an omitted click too. The next press must discard its marker.
+          if (!fraction) await page.evaluate(() => {
+            window.addEventListener('click', event => {
+              if (event.target.matches('img')) event.stopImmediatePropagation();
+            }, {capture: true, once: true});
+          });
+          await page.mouse.up({button: first});
+          await page.mouse.up({button: first === 'left' ? 'right' : 'left'});
+          await expect(body).toHaveAttribute('data-progress', '0');
+          await expect(editor).toHaveValue('');
+          await expect(page.locator('main canvas')).toHaveCount(0);
+          await page.getByRole('button', {name: '신고'}).click();
+          await expect(body).toHaveAttribute('data-menu', String(++menus));
+        }
+      }
+    }
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 20, hair.y);
+    await expect(page.locator('main canvas')).toBeVisible();
+    await page.mouse.move(hair.x, hair.y);
+    await expect(body).not.toHaveAttribute('data-actions', /M2/);
+    await page.mouse.up();
+    await expect(body).toHaveAttribute('data-actions', 'M2');
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(editor).toHaveValue('');
+  } finally { await context.close(); }
+});
+
+test('stage 3: a stationary stroke follows changes to the portrait clip', async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const img = page.locator('main img'), canvas = page.locator('main canvas');
+    const {x, y} = await cheekCenter(page, 'hair');
+    await img.evaluate(img => {
+      const frame = document.createElement('div');
+      frame.style.overflow = 'hidden';
+      img.before(frame);
+      frame.append(img);
+    });
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 8, y);
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveCSS('clip-path', 'none');
+    await img.evaluate((img, edge) => {
+      const frame = img.parentElement;
+      frame.style.width = (edge - frame.getBoundingClientRect().left) + 'px';
+    }, Math.ceil(x) + 10);
+    await expect(canvas).toHaveCSS('clip-path', /^inset/);
+    await img.evaluate(img => { img.parentElement.style.width = ''; });
+    await expect(canvas).toHaveCSS('clip-path', 'none');
+    await page.mouse.up();
+    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M2');
+    await expect(canvas).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
+for (const [selector, capture] of [['main img', false], ['main', false], ['main', true]])
+test('stage 3: stopping dragstart at ' + selector + ', capture=' + capture, async ({}, info) => {
+  const context = await withHair(info);
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'hair');
+    await page.locator(selector).evaluate((node, capture) => {
+      node.addEventListener('dragstart', event => {
+        event.stopPropagation();
+        document.body.dataset.drag = 'seen';
+      }, {capture});
+    }, capture);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 8, y, {steps: 2});
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    const body = page.locator('body');
+    await expect(body).toHaveAttribute('data-drag', 'seen');
+    await expect(body).toHaveAttribute('data-actions', 'M2');
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('main canvas')).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
+for (const part of ['hair', 'left'])
+test('stage 3: losing the painted canvas during drag or at release cancels ' + part, async ({}, info) => {
+  const context = part === 'hair' ? await withHair(info) : await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, part);
+    const body = page.locator('body'), canvas = page.locator('main canvas');
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    const image = page.locator('main img');
+    async function drag() {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 8, y);
+      await expect(canvas).toBeVisible();
+      await page.mouse.move(x, y);
+    }
+    for (const loss of ['removed', 'collapsed', 'resized', 'hidden', 'transparent', 'empty']) {
+      await drag();
+      const atRelease = ['removed', 'collapsed', 'resized'].includes(loss);
+      await canvas.evaluate((layer, {loss, atRelease}) => {
+        function invalidate() {
+          if (loss === 'removed') layer.remove();
+          if (loss === 'collapsed') layer.style.display = 'none';
+          if (loss === 'resized') layer.style.width = '1px';
+          if (loss === 'hidden') layer.style.visibility = 'hidden';
+          if (loss === 'transparent') layer.style.opacity = '0';
+          if (loss === 'empty') layer.width = 0;
+          document.body.dataset.loss = loss;
+        }
+        // Invalidate before document capture, without an intervening frame.
+        if (atRelease) {
+          window.addEventListener('pointerup', invalidate, {capture: true, once: true});
+        } else invalidate();
+      }, {loss, atRelease});
+      if (!atRelease) {
+        await expect(canvas).toHaveCount(0);
+        await expect(image).toHaveCSS('mask-image', 'none');
+      }
+      await page.mouse.up();
+      await expect(body).toHaveAttribute('data-loss', loss);
+      await expect(canvas).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+      await expect(body).not.toHaveAttribute('data-actions', /M2/);
+      await expect(editor).toHaveValue('원문');
+    }
+    await drag();
+    await page.mouse.up();
+    if (part === 'hair') await expect(body).toHaveAttribute('data-actions', 'M2');
+    else await expect(editor).toHaveValue('원문\n' + pullAction);
+    await expect(canvas).toHaveCount(0);
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });

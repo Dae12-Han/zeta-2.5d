@@ -1,19 +1,12 @@
 (() => {
   'use strict';
 
-  function inside({x, y, rx, ry}, point) {
-    return ((point.x - x) / rx) ** 2 + ((point.y - y) / ry) ** 2 <= 1;
-  }
+  const {inside, threshold, measureStroke} =
+    typeof module === 'object' && module.exports ? require('./official-touch-math.js') : globalThis.ZetaOfficialTouchMath;
 
-  // Positions stay in viewport CSS pixels. Never classify from rendered displacement.
-  function measure(press, point, history = []) {
-    const dx = point.x - press.x;
-    const dy = point.y - press.y;
-    let peak = Math.max(press.peak, Math.hypot(dx, dy));
-    for (const item of history) {
-      if (item.id === press.id) peak = Math.max(peak, Math.hypot(item.x - press.x, item.y - press.y));
-    }
-    return {dx, dy, peak, dragging: peak >= press.threshold};
+  function measure(press, point, history) {
+    const {delta, peak, dragging} = measureStroke(press, point, history);
+    return {dx: delta.x, dy: delta.y, peak, dragging};
   }
 
   const defaultProfile = Object.freeze({
@@ -75,7 +68,7 @@
     return weight;
   }
 
-  function createCheekSession({begin, prepare, present, reset}) {
+  function createCheekSession({begin, prepare, present, canRelease, reset}) {
     let active = null;
     let generation = 0;
     let view = null;
@@ -105,8 +98,8 @@
       const zone = {...target.zone};
       if (!['left', 'right'].includes(zone.part) || !inside(zone, point)) return false;
       const press = {
-        ...point, token: target.token, zone, onCancel, generation: ++generation,
-        peak: 0, threshold: Math.min(6, Math.min(zone.rx, zone.ry) / 2)
+        id: point.id, start: {...point}, token: target.token, zone, onCancel, generation: ++generation,
+        peak: 0, threshold: threshold(zone)
       };
       const handle = begin(target, () => {
         if (active === press) cancel();
@@ -159,8 +152,9 @@
       // A fast release can be the only sample beyond the threshold.
       const sample = measure(press, point);
       if (target?.token !== press.token || target.zone.part !== press.zone.part ||
-          !inside(press.zone, point) || !press.handle.valid()) {
-        cancel();
+          !inside(press.zone, point) || !press.handle.valid() ||
+          (canRelease && !canRelease(press.generation))) {
+        if (active === press) cancel();
         return;
       }
       active = null;
