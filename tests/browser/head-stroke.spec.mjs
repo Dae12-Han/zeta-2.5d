@@ -85,9 +85,9 @@ async function stage(page, kind = 'sample', realtime = false) {
         watchView: () => ({valid: () => true, dispose() {}})
       }),
       prepare(data) {
-        return view.prepare({...data, painted(field) {
+        return view.prepare({...data, painted(field, options) {
           log.peak = Math.max(...field.map(v => Math.hypot(v.x, v.y)));
-          data.painted(field);
+          data.painted(field, options);
         }});
       }
     });
@@ -299,6 +299,41 @@ for (const scale of [1, 2]) {
       expect(Math.max(outward.left, back.left)).toBeGreaterThan(100);
       expect(back.right).toBeGreaterThan(0);
       expect(back.outside).toBe(0);
+      expect(restored.max).toBeLessThanOrEqual(2);
+      expect(log).toMatchObject({actions: ['M2', 'M2'], closed: 2});
+    });
+
+    test('a near return fades the old side without consuming the pending excursion', async ({page}) => {
+      await stage(page);
+      const result = await page.evaluate(() => {
+        const {session, p, target, tick, compare, log} = window.fixture;
+        session.down(p(), target);
+        session.up(p(36), target);
+        tick(48);
+        session.down(p(-59), target);
+        session.move(p(-58.75), [p(-67)]);
+        const fade = [48, 64, 80, 96, 112].map(ms => {
+          tick(ms);
+          return compare();
+        });
+        session.move(p(-59));
+        tick(128);
+        const pulse = compare();
+        tick(144);
+        const held = compare();
+        session.up(p(-59), target);
+        tick(374);
+        return {fade, pulse, held, restored: compare(), log};
+      });
+      const {fade, pulse, held, restored, log} = result;
+      for (const [i, frame] of fade.entries()) {
+        if (i) expect(frame.right).toBeLessThan(fade[i - 1].right);
+        expect(frame.left).toBe(0);
+      }
+      expect(pulse.right).toBe(0);
+      expect(pulse.left).toBeGreaterThan(100);
+      expect(pulse.outside).toBe(0);
+      expect(held.left).toBe(0);
       expect(restored.max).toBeLessThanOrEqual(2);
       expect(log).toMatchObject({actions: ['M2', 'M2'], closed: 2});
     });

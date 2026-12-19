@@ -102,7 +102,7 @@
       return hairField({...zone, ...center}, point, delta, phase === 'tap', residual);
     }
 
-    function nextField(effect, offset, time) {
+    function nextFrame(effect, offset, time) {
       const {frame, zone, carry, last} = effect;
       if (effect.release != null) {
         if (!effect.origin) {
@@ -111,41 +111,39 @@
           effect.origin = effect.dragPainted ? last : hairMesh(zone, pose(effect, offset, residual))?.field;
           if (!effect.origin) return null;
         }
-        return recoverHair(effect.origin, time - effect.release, frame.phase === 'tap');
+        const field = recoverHair(effect.origin, time - effect.release, frame.phase === 'tap');
+        return field && {field};
       }
       const from = effect.blendStart ?? effect.start;
       const elapsed = time - from, duration = effect.start + hairTiming.blend - from;
       const returned = firstReturn(effect);
-      const target = frame && !returned ? pose(effect, offset) : hairField(zone, zone, {x: 0, y: 0});
-      if (carry && frame && !returned && !effect.dragPainted && elapsed < duration) {
-        // Keep the peak pending until the new stroke contributes a quarter pixel.
+      const target = frame && !returned ? pose(effect, offset) : null;
+      let deferStroke = false;
+      if (carry && target && !effect.dragPainted && elapsed < duration) {
+        // Fade the old field even while the new stroke is too small to show.
         const {canvas} = effect.surface.ctx;
         const sx = canvas.width / effect.patch.width, sy = canvas.height / effect.patch.height;
-        if (!target.some(v => Math.hypot(v.x * sx, v.y * sy) * elapsed / duration >= .25)) return;
+        deferStroke = !target.some(v => Math.hypot(v.x * sx, v.y * sy) * elapsed / duration >= .25);
       }
-      const field = blendHair(carry, target, elapsed, duration);
-      return returned ? pose(effect, offset, field) : field;
+      const to = target && !deferStroke ? target : hairField(zone, zone, {x: 0, y: 0});
+      const field = blendHair(carry, to, elapsed, duration);
+      return {field: returned ? pose(effect, offset, field) : field, deferStroke};
     }
 
     function validOffset(offset) {
       return offset && Number.isFinite(offset.x) && Number.isFinite(offset.y);
     }
 
-    function publish(effect, offset) {
-      if (current !== effect || !effect.surface.publish(offset) || current !== effect) return false;
-      effect.x = offset.x;
-      effect.y = offset.y;
-      return true;
-    }
-
-    function paint(effect, field, offset) {
+    function paint(effect, {field, deferStroke = false}, offset) {
       const {zone, surface, patch} = effect;
       const mesh = hairMesh(zone, field);
       if (!mesh || surface.ctx.isContextLost()) return false;
       draw(surface, patch, mesh);
-      if (!publish(effect, offset)) return false;
+      if (current !== effect || !surface.publish(offset) || current !== effect) return false;
+      effect.x = offset.x;
+      effect.y = offset.y;
       effect.last = mesh.field;
-      effect.painted(mesh.field);
+      effect.painted(mesh.field, {deferStroke});
       return true;
     }
 
@@ -160,13 +158,9 @@
         const moved = offset.x !== effect.x || offset.y !== effect.y;
         const frame = effect.frame;
         if ((frame || effect.carry) && (moved || frame !== effect.drawn || effect.release != null)) {
-          const field = nextField(effect, offset, time);
-          if (field === undefined) {
-            // Only reposition the existing patch. painted() would consume the peak.
-            if (moved && !publish(effect, offset)) return effect.stop();
-            return schedule(effect);
-          }
-          if (!field || !paint(effect, field, offset)) return effect.stop();
+          const next = nextFrame(effect, offset, time);
+          if (!next || !paint(effect, next, offset)) return effect.stop();
+          if (next.deferStroke) return schedule(effect);
           const blending = effect.carry && time - effect.start < hairTiming.blend;
           const returned = firstReturn(effect);
           if (frame?.phase === 'drag') {
@@ -205,7 +199,7 @@
             surface.texture.height !== canvas.height || !view.valid()) return false;
         // Replace the old patch in this task, before the browser can show a gap.
         const offset = surface.offset();
-        if (!validOffset(offset) || (effect.carry && !paint(effect, effect.carry, offset))) return false;
+        if (!validOffset(offset) || (effect.carry && !paint(effect, {field: effect.carry}, offset))) return false;
         schedule(effect);
         return current === effect;
       } finally {

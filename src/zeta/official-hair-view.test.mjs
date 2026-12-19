@@ -351,3 +351,42 @@ test('holding still after re-grab fades the old field over the original 80ms', (
   assert.equal(peak(frames.at(-1)), 0);
   session.cancel();
 });
+
+test('a near return keeps fading the opposite side on the original re-grab clock', () => {
+  for (const dx of [0, .25, .5, 1]) {
+    const {session, frames, tick, actions} = fixture();
+    session.down(point(), target);
+    session.up(point(171), target);
+    tick(48);
+    const right = () => frames.at(-1)[63].x;
+    const start = right();
+    assert.ok(start > 1);
+    session.down(point(116), target);
+    session.move(point(116 + dx), [point(108)]);
+    for (const ms of [16, 32, 48, 64, 80]) {
+      tick(48 + ms);
+      assert.ok(Math.abs(right() - start * (1 - ms / 80)) < 1e-10, 'dx=' + dx + ', ms=' + ms);
+    }
+    session.up(point(116 + dx), target);
+    tick(358);
+    assert.deepEqual(actions, ['M2', 'M2']);
+  }
+});
+
+test('re-grabbing before the next release frame inherits the last visible fade', () => {
+  const {session, frames, tick, actions} = fixture();
+  session.down(point(), target);
+  session.up(point(171), target);
+  tick(48);
+  const start = frames.at(-1)[63].x;
+  session.down(point(116), target);
+  session.move(point(116.25), [point(108)]);
+  tick(88);
+  const shown = frames.at(-1);
+  assert.equal(shown[63].x, start / 2);
+  session.up(point(116), target);
+  session.down(point(), target);
+  assert.deepEqual(frames.at(-1), shown);
+  session.cancel();
+  assert.deepEqual(actions, ['M2', 'M2']);
+});

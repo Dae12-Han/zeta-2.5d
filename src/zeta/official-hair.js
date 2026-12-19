@@ -26,7 +26,7 @@
       a.source.width === b.source.width && a.source.height === b.source.height;
   }
 
-  // Travel is retained for the entire press. Only the pending extreme expires on paint.
+  // Travel is retained for the entire press. The pending extreme expires when its stroke is shown.
   function measureStroke(press, point, history = []) {
     const {start} = press;
     const delta = {x: point.x - start.x, y: point.y - start.y};
@@ -147,11 +147,11 @@
       const ready = valid(press) && attempt(() => prepare({
         generation: press.generation, token: press.token, zone: press.zone, carry,
         valid: () => valid(press),
-        painted(field) {
+        painted(field, {deferStroke = false} = {}) {
           if (view !== press) return;
           // Snapshot before the renderer reuses its working buffer.
           press.field = structuredClone(field);
-          press.pending = null;
+          if (!deferStroke) press.pending = null;
         },
         stop: invalidate
       }));
