@@ -12,10 +12,14 @@
     "build": "node scripts/build.mjs dist/extension",
     "build:pages": "node scripts/build-pages.mjs",
     "test": "node scripts/test.mjs",
+    "check:repo": "node scripts/check-repo.mjs",
     "check:build": "node scripts/check-build.mjs",
     "test:browser": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.0",
+    "github-slugger": "2.0.0",
+    "marked": "15.0.12",
+    "parse5": "7.3.0"
   }
 }

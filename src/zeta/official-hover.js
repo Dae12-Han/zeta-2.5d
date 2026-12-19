@@ -73,14 +73,27 @@
    marked=null;
    hand.remove();
   }
-  // Let Chrome resolve stacking contexts and clipping when an overlapping
-  // sprite is skipped by elementFromPoint. Never edit the actors' inline styles.
+  // Address exactly the skipped sprites without tagging page nodes or enabling
+  // unrelated images. Recompute the path if the player reorders its children.
+  function imageSelector(image){
+   const path=[];
+   for(let node=image;node.parentElement;node=node.parentElement){
+    const index=Array.prototype.indexOf.call(node.parentElement.children,node);
+    path.push(':nth-child('+(index+1)+')');
+   }
+   return ':root>'+path.reverse().join('>');
+  }
   const hitTestSheet=new CSSStyleSheet();
-  hitTestSheet.replaceSync('img[alt]{pointer-events:auto!important}');
+  let lastSelector='';
   function frontImage(point,layers,target){
    const passive=layers.filter(image=>getComputedStyle(image).pointerEvents==='none');
    if(!passive.length)return target;
-   if(layers.length===1)return target.contains(passive[0])?passive[0]:null;
+   // Even a lone image can be clipped inside its bounding rectangle.
+   const selector=passive.map(imageSelector).join(',');
+   if(selector!==lastSelector){
+    hitTestSheet.replaceSync(selector+'{pointer-events:auto!important}');
+    lastSelector=selector;
+   }
    const sheets=document.adoptedStyleSheets;
    sheets.push(hitTestSheet);
    try{
