@@ -852,6 +852,63 @@ test('FR-07: packaged hover respects a passive foreground and preserves page sty
   } finally { await context.close(); }
 });
 
+test('FR-07: transparent decoration cannot block an exposed cheek', async ({}, info) => {
+  const context = await withCheeks(info);
+  try {
+    const page = await prepareCheeks(context);
+    const cheeks = page.locator('[data-zone="left"]');
+    const box = await cheeks.first().boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.locator('main img').evaluate(img => {
+      Object.assign(img.style, {position: 'relative', zIndex: '51'});
+      const behind = img.cloneNode();
+      behind.alt = '뒤 인물';
+      behind.style.cssText = 'position:fixed;left:8px;top:-110px;object-fit:contain;z-index:50;pointer-events:none';
+      img.after(behind);
+      const decor = img.cloneNode();
+      decor.id = 'decor';
+      decor.alt = '';
+      decor.style.cssText = 'position:fixed;inset:0;z-index:100;opacity:0;pointer-events:none';
+      document.body.prepend(decor);
+    });
+    await expect(cheeks).toHaveCount(2);
+    const decor = page.locator('#decor');
+    for (const count of [1, 2, 3]) {
+      if (count === 2) await decor.evaluate(el => el.removeAttribute('alt'));
+      if (count === 3) await decor.evaluate(el => el.remove());
+      await page.mouse.click(x, y);
+      expect(await page.locator('body').getAttribute('data-actions')).toBe('M9:인물:left,'.repeat(count));
+      await expect(page.locator('[data-hand]')).toBeVisible();
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
+test('FR-07: a single passive sprite must expose the cheek on press and release', async ({}, info) => {
+  const context = await withCheeks(info);
+  try {
+    const page = await prepareCheeks(context);
+    const actor = page.locator('main img'), body = page.locator('body');
+    const box = await page.locator('[data-zone="left"]').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await actor.evaluate(img => { img.style.pointerEvents = 'none'; });
+    await page.mouse.move(x, y);
+    await expect(page.locator('[data-hand]')).toBeVisible();
+    await page.mouse.down();
+    await expect(body).toHaveAttribute('data-pressed', '인물');
+    await actor.evaluate(img => { img.style.clipPath = 'inset(40% 0 0 0)'; });
+    await page.mouse.up();
+    await page.mouse.click(x, y);
+    expect(await body.getAttribute('data-actions')).toBe('');
+    await expect(page.locator('[data-hand]')).toHaveCount(0);
+    await actor.evaluate(img => { img.style.clipPath = 'none'; });
+    await expect(page.locator('[data-hand]')).toBeVisible();
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+    await expect(actor).toHaveCSS('pointer-events', 'none');
+  } finally { await context.close(); }
+});
+
 for (const [cover, back, front] of [
   ['menu', 'auto', 'auto'],
   ['actor', 'auto', 'auto'], ['actor', 'auto', 'none'],
