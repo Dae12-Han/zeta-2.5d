@@ -13,15 +13,18 @@ function writable(input) {
   input.getAttribute('aria-disabled') !== 'true' && input.getAttribute('aria-readonly') !== 'true';
 }
 
-function officialEditor(doc, previous) {
+function officialEditor(doc, binding = {}) {
  const matches = [...doc.querySelectorAll(EDITORS)].filter(input => {
   if (!input.isConnected || !input.getClientRects().length ||
       !input.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false;
-  const hints = ['placeholder', 'data-placeholder', 'aria-label'].map(key => input.getAttribute(key) || '');
+  const label = input.getAttribute('aria-label') || '';
+  const hints = ['placeholder', 'data-placeholder'].map(key => input.getAttribute(key) || '');
   // Rich text editors may put their empty-state prompt on a child paragraph.
   for (const child of input.querySelectorAll('[data-placeholder]')) hints.push(child.getAttribute('data-placeholder'));
-  return hints.some(hint => hint.includes(PROMPT)) ||
-   (input === previous && input.isContentEditable && !hints.some(Boolean));
+  if (label.includes(PROMPT) || hints.some(hint => hint.includes(PROMPT))) return true;
+  // Only the empty-state prompt may disappear. Never trust the label alone.
+  return input === binding.node && input.isContentEditable &&
+   label === binding.label && !hints.some(Boolean);
  });
  return matches.length === 1 ? matches[0] : null;
 }
@@ -50,16 +53,16 @@ function appendAction(draft, action, limit = 5000) {
  return next;
 }
 
-function createOfficialComposer({doc = document, signal}) {
- // Remember only the verified node in this room, never its draft.
- let previous = null;
+function createOfficialComposer({doc = document, signal, binding = {}}) {
  function editor() {
-  previous = officialEditor(doc, previous);
-  return previous;
+  const node = officialEditor(doc, binding);
+  binding.node = node;
+  binding.label = node?.getAttribute('aria-label') || '';
+  return node;
  }
  // Typing can remove the empty-state prompt before the first gesture.
  doc.addEventListener('beforeinput', event => {
-  if (event.target.isContentEditable && event.target !== previous) editor();
+  if (event.target.isContentEditable && event.target !== binding.node) editor();
  }, {capture: true, signal});
  let composing = false;
  doc.addEventListener('compositionstart', event => {

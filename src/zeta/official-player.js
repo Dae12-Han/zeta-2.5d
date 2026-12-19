@@ -33,7 +33,7 @@
   }
   return null;
  }
- function readDialogue(dialogue){
+ function readDialogue(dialogue,nodes){
   const walker=document.createTreeWalker(dialogue,NodeFilter.SHOW_TEXT,{
    acceptNode(node){
     const element=node.parentElement;
@@ -47,6 +47,7 @@
   let lastBlock=null;
   while(walker.nextNode()){
    const node=walker.currentNode;
+   nodes.push(node);
    const block=node.parentElement.closest('p,div,li,blockquote,h1,h2,h3,h4')||dialogue;
    if(block===lastBlock)lines[lines.length-1]+=node.textContent;
    else lines.push(node.textContent);
@@ -85,9 +86,10 @@
   if(!key || document.hidden)return null;
   const dialogue=playerDialogue();
   if(!dialogue)return null;
-  const line=readDialogue(dialogue);
+  const nodes=[];
+  const line=readDialogue(dialogue,nodes);
   const sprite=sceneSprite(dialogue,line);
-  return sprite ? {key,dialogue,line,sprite} : null;
+  return sprite ? {key,dialogue,line,sprite,nodes} : null;
  }
  function matches(start){
   const now=scene();
@@ -97,22 +99,37 @@
  }
 
  // A → B → A must invalidate the press even if the final snapshot matches.
- function watchGesture({dialogue,sprite}){
+ function watchGesture({dialogue,sprite,line,nodes}){
   let stale=false;
+  const containsLine=element=>nodes.some(node=>element.contains(node));
   function inspect(records){
-   for(const {target} of records){
-    const element=target.nodeType===Node.TEXT_NODE?target.parentElement:target;
-    if(element?.closest('button,[role="button"],textarea,[contenteditable],[role="tooltip"]'))continue;
-    cancel();
-    break;
+   if(stale || !records.length)return;
+   // A synchronous round trip may already be invisible in the final DOM.
+   for(const record of records){
+    const {target,type,attributeName,removedNodes}=record;
+    if(target===sprite.image ||
+       (type==='characterData' && nodes.includes(target)) ||
+       (type==='childList' && [...removedNodes].some(containsLine)) ||
+       (['hidden','aria-hidden'].includes(attributeName) && containsLine(target))){
+     cancel();
+     return;
+    }
    }
+   // Use the same visible text filter as scene() for additions and styling.
+   // Editor decorations can change during the native input transaction.
+   const current=[];
+   if(readDialogue(dialogue,current)!==line || current.length!==nodes.length ||
+      current.some((node,i)=>node!==nodes[i]))cancel();
   }
   function cancel(){
    stale=true;
    observer.disconnect();
   }
   const observer=new MutationObserver(inspect);
-  observer.observe(dialogue,{subtree:true,childList:true,characterData:true});
+  observer.observe(dialogue,{
+   subtree:true,childList:true,characterData:true,
+   attributeFilter:['hidden','aria-hidden','class','style']
+  });
   observer.observe(sprite.image,{attributeFilter:['src','srcset','alt']});
   return {
    valid(){inspect(observer.takeRecords());return !stale;},
@@ -120,6 +137,8 @@
   };
  }
 
+ // The verified editor belongs to the room. A toggle only ends the gesture session.
+ let binding={};
  let session=null, enabled=false, room=null, revision=0;
  // A small control should not intercept the player's existing controls.
  let layoutFrame=0;
@@ -193,6 +212,7 @@
   const next=roomKey();
   if(next!==room){
    stop();
+   binding={};
    room=next;
   }
   if(!room){detach();return;}
@@ -205,7 +225,7 @@
   if(!enabled)stop();
   else if(!session){
    const controller=new AbortController();
-   const composer=createOfficialComposer({signal:controller.signal});
+   const composer=createOfficialComposer({signal:controller.signal,binding});
    session={controller,composer};
   }
   button.textContent=enabled?'터치 켜짐':'터치 꺼짐';
@@ -291,7 +311,7 @@
   }
  }
  window.navigation.addEventListener('currententrychange',sync);
- window.addEventListener('pagehide',()=>{stop();detach();});
+ window.addEventListener('pagehide',()=>{stop();binding={};detach();});
  window.addEventListener('pageshow',event=>{if(event.persisted)load();});
  load();
 })();

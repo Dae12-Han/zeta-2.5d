@@ -163,26 +163,36 @@ for(const rich of [false,true])test('draft preservation, duplicate, stale scene 
  }finally{await context.close();}
 });
 
-test('rich editor retains its identity after the empty paragraph loses its prompt',async({},info)=>{
+for(const label of ['','답장'])test('rich editor: empty prompt, toggle and identity, label='+label,async({},info)=>{
  const context=await withTestInput(info);
  try{
   const page=context.pages()[0];
   await page.goto(room);
-  await expect(page.getByRole('button',toggle)).toBeVisible();
-  await page.locator('textarea').evaluate(el=>{
+  const button=page.getByRole('button',toggle);
+  await expect(button).toBeVisible();
+  await page.locator('textarea').evaluate((el,label)=>{
    el.outerHTML='<div contenteditable="true" style="white-space:pre-wrap"><p data-placeholder="행동이나 대사를 입력하세요"><br></p></div>';
    const editor=document.querySelector('[contenteditable]');
+   if(label)editor.setAttribute('aria-label',label);
    editor.oninput=()=>editor.querySelector('[data-placeholder]')?.removeAttribute('data-placeholder');
-  });
+  },label);
   const editor=page.locator('[contenteditable]');
   await begin(page);await commit(page,true);
   await expect(editor.locator('[data-placeholder]')).toHaveCount(0);
+  await begin(page);await commit(page,false);
+  await expect(editor.locator('p')).toHaveText([action]);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','false');
+  await begin(page,false);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed','true');
   const second='*볼을 부드럽게 쓰다듬는다.*';
   await begin(page);await commit(page,true,second);
   await expect(editor.locator('p')).toHaveText([action,second]);
   await begin(page);await commit(page,false,second);
   await expect(editor.locator('p')).toHaveText([action,second]);
-  await editor.evaluate(el=>el.replaceWith(el.cloneNode(true)));
+  if(label)await page.evaluate(()=>history.pushState({},'', '/ko/vn/rooms/other'));
+  else await editor.evaluate(el=>el.replaceWith(el.cloneNode(true)));
   await begin(page,false);
  }finally{await context.close();}
 });
@@ -240,5 +250,58 @@ test('UX-02: showing a menu via its parent preserves the native click target',as
   await page.locator('#menu').evaluate(el=>{el.parentElement.style.display='block';});
   await expect.poll(()=>page.evaluate(()=>document.elementFromPoint(272,25).id)).toBe('menu');
   await expect(button).toBeVisible();
+ }finally{await context.close();}
+});
+
+test('T06: switching visible dialogue nodes and back invalidates the gesture',async({},info)=>{
+ const context=await withTestInput(info);
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  await expect(page.getByRole('button',toggle)).toBeVisible();
+  const line=page.locator('#line');
+  await line.evaluate(el=>el.insertAdjacentHTML('afterend','<p hidden>다음 장면</p>'));
+  await begin(page);
+  await line.evaluate(el=>{
+   el.hidden=true;
+   el.nextElementSibling.hidden=false;
+   el.hidden=false;
+   el.nextElementSibling.hidden=true;
+  });
+  await commit(page,false);
+  await begin(page);
+  for(const hide of [true,false])await line.evaluate((el,hide)=>{
+   el.style.display=hide?'none':'block';
+   el.nextElementSibling.hidden=!hide;
+  },hide);
+  await commit(page,false);
+  await expect(page.getByRole('textbox')).toHaveValue('');
+  await begin(page);await commit(page,true);
+ }finally{await context.close();}
+});
+
+test('composer counter changes preserve the scene and successful input',async({},info)=>{
+ const context=await withTestInput(info);
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  await expect(page.getByRole('button',toggle)).toBeVisible();
+  const editor=page.getByRole('textbox');
+  await editor.evaluate(el=>{
+   const count=document.createElement('span');
+   count.setAttribute('aria-hidden','true');
+   el.oninput=()=>{
+    count.textContent=String(el.value.length);
+    el.after(count);
+   };
+  });
+  await begin(page);await commit(page,true);
+  await expect(page.locator('output')).toBeEmpty();
+  await expect(editor).toHaveValue(action);
+  await begin(page);
+  await page.locator('form span').evaluate(el=>el.remove());
+  await commit(page,true,'*머리를 쓰다듬는다.*');
+  await expect(editor).toHaveValue(action+'\n*머리를 쓰다듬는다.*');
+  await expect(page.locator('output')).toBeEmpty();
  }finally{await context.close();}
 });
