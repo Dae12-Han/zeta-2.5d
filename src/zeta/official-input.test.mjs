@@ -44,7 +44,8 @@ test('official input loads in its own frame script without legacy chat handlers'
  assert.deepEqual(entry.js,[
   'src/zeta/official-draft.js','src/zeta/official-input.js','src/zeta/official-hover.js','src/zeta/official-cheek.js',
   'src/zeta/official-cheek-pointer.js','src/zeta/official-cheek-view.js',
-  'src/zeta/official-touch-settings.js','src/zeta/official-player.js'
+  'src/zeta/official-touch-settings.js','src/zeta/official-scene.js','src/zeta/official-player-dom.js',
+  'src/zeta/official-toggle-layout.js','src/zeta/official-toggle-view.js','src/zeta/official-player.js'
  ]);
  assert.ok(manifest.permissions.includes('storage'));
 });
