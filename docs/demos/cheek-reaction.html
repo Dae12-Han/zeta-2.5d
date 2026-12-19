@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>볼 터치 비교 · 2.5D</title>
+  <link rel="stylesheet" href="cheek-reaction.css">
+  <script defer src="../../src/zeta/official-cheek.js"></script>
+  <script defer src="../../src/zeta/official-cheek-view.js"></script>
+  <script defer src="../../src/zeta/official-cheek-pointer.js"></script>
+  <script defer src="cheek-reaction.js"></script>
+</head>
+<body>
+  <header>
+    <svg viewBox="0 0 36 36" aria-hidden="true" width="34" height="34">
+      <rect width="36" height="36" rx="11" fill="#6c52cc"/>
+      <path d="M7 18q5-10 11 0t11 0M7 23q5-10 11 0t11 0" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="24.5" cy="10" fill="#ffceae" r="3.3"/>
+    </svg>
+    <strong>2.5D</strong><span>터치 실험실</span>
+  </header>
+  <main>
+    <div class="intro">
+      <div>
+        <h1>볼 터치 비교</h1>
+        <p>볼 하나를 누르거나 당겨 세 반응을 비교해 보세요.</p>
+      </div>
+      <div class="actions">
+        <button id="poke" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+          찌르기 재생
+        </button>
+        <button id="pull" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h12M8 7l-5 5 5 5"/><circle cx="18" cy="12" r="3"/></svg>
+          당기기 재생
+        </button>
+      </div>
+    </div>
+    <div class="bar">
+      <output id="status" aria-live="polite">샘플 로딩 중</output>
+      <div class="settings">
+        <label><input type="checkbox" id="guide" checked>영역 표시</label>
+        <label><input type="checkbox" id="slow">느리게 보기</label>
+      </div>
+    </div>
+    <div class="panels"></div>
+    <template>
+      <article>
+        <h2><span></span></h2>
+        <div class="portrait">
+          <img src="../../assets/characters/base.webp" alt="샘플 캐릭터" draggable="false">
+          <i aria-hidden="true"></i><i aria-hidden="true"></i>
+        </div>
+        <dl>
+          <div><dt>추종률</dt><dd></dd></div>
+          <div><dt>최대 변위</dt><dd></dd></div>
+          <div><dt>당김 복원</dt><dd></dd></div>
+        </dl>
+      </article>
+    </template>
+    <footer>
+      <span>같은 볼 안에서 놓으면 복원돼요. 볼 밖에서 놓거나 <kbd>Esc</kbd>를 누르면 취소돼요.</span>
+      <span>최대 변위는 얼굴 너비 기준 · 느리게 보기는 재생과 복원이 ⅓배속</span>
+    </footer>
+  </main>
+</body>
+</html>
