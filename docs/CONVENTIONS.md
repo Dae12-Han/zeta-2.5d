@@ -87,17 +87,17 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 - **정책·상태:** DOM·Chrome·SDK 없이 판정할 수 있는 규칙과 상태 전이는 순수 모듈에 둡니다.
 - **화면·입력:** DOM, ARIA, 포커스, 포인터와 Canvas 렌더링은 뷰·어댑터가 담당합니다.
 - **외부 연동:** 실제 제타 입력창·Chrome 메시지·IndexedDB·얼굴 SDK는 각 연동 모듈에서 처리합니다.
-- **조립:** 실제 구현을 선택하고 연결하는 코드는 `src/app/`에 둡니다. 핵심 정책에서 조립 모듈을 역으로 가져오지 않습니다.
+- **조립:** 공식 플레이어의 연결은 `src/zeta/official-player.js`에서, 얼굴 분석은 `src/character/detect.mjs`에서 조립합니다. 핵심 정책에서 조립 모듈을 역으로 가져오지 않습니다.
 
 같은 의미의 정책을 여러 소비자가 쓰면 소유 모듈을 정해 공유합니다. 모든 상수를 전역 `constants` 파일에 모으지는 않습니다.
 
 | 공유 정보 | 소유 파일 |
 | --- | --- |
-| 눈맞춤 위치 분류 | [eye-contact-cues.mjs](../src/scene/eye-contact-cues.mjs) |
-| 행동과 초안 합성 | [draft-policy.js](../src/zeta/draft-policy.js), ES 모듈 연결은 [draft-policy.mjs](../src/zeta/draft-policy.mjs) |
-| 터치 이름·안내·행동·대상 부위·요구 능력 | [gesture-catalog.mjs](../src/touch/gesture-catalog.mjs) |
-| 기능 전환·취소 정책 | [scene-mode-session.mjs](../src/scene/scene-mode-session.mjs) |
-| 이미지 용량·해상도·다운로드 시간 제한 | [image-safety.mjs](../src/character/image-safety.mjs) |
+| 행동과 초안 합성 | [official-input.js](../src/zeta/official-input.js) |
+| 터치 설정과 방 전환 | [official-player.js](../src/zeta/official-player.js) |
+| 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
+| 화면 좌표 변환과 호버 판정 | [official-hover.js](../src/zeta/official-hover.js) |
+| 이미지 서버·용량·해상도 제한 | [detect.mjs](../src/character/detect.mjs) |
 | SDK 실행 자산의 경로·URL·크기·해시 | [runtime-assets.json](../scripts/runtime-assets.json) |
 
 비슷해 보여도 판정 목적이 다른 지문 규칙, 눈맞춤의 이력, 포인터별 완료·취소 방식은 차이를 확인한 뒤 공통화합니다. 중앙화로 다른 기능의 인식 범위나 안전 조건을 묵시적으로 넓히지 않습니다.

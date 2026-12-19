@@ -21,10 +21,10 @@ async function detect(url,signal,diagnosis){
   diagnosis.stage="모델 로드";
   await detector.detector();
   diagnosis.stage="얼굴 분석 "+image.width+"×"+image.height;
-  const face=await detector.detect(image,signal);
-  return zonesForFace(face,image.width,image.height);
+  signal.throwIfAborted();
+  const face=await detector.detect(image);
+  return face && zonesForFace(face,image.width,image.height);
  }finally{
-  detector.cache.delete(signal);
   image.close();
  }
 }

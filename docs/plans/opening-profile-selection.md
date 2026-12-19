@@ -11,12 +11,12 @@
 | AC-02 | 사용자가 카드에 표시된 선택 버튼을 눌렀을 때만 해당 대화방의 제타 선택 버튼을 한 번 누른다. 카드가 교체되거나 방이 바뀌면 이전 선택을 적용하지 않는다. |
 | AC-03 | 제타가 선택을 반영하고 입력창이 준비되면 기존 바로 시작과 직접 입력을 제공한다. 프로필 선택만으로 첫 답변을 요청하지 않는다. |
 
-Gemini Chrome에서 ‘프로필을 선택하세요’ 제목, 같은 이름의 네 카드, 카드별 ‘View image’, ‘Show profile details’, ‘Edit chat profile’, ‘선택’ 버튼을 관찰했다. 제타의 선택 완료와 실제 계정에서 확장 동작은 구현 후 별도 확인 대상이다. [Composer](../../src/zeta/composer.js)의 기존 연결은 입력창과 선택지 영역을 기준으로 하고, [장면 뷰](../../src/scene/novel.mjs)는 시작/직접 입력만 표시한다.
+Gemini Chrome에서 ‘프로필을 선택하세요’ 제목, 같은 이름의 네 카드, 카드별 ‘View image’, ‘Show profile details’, ‘Edit chat profile’, ‘선택’ 버튼을 관찰했다. 제타의 선택 완료와 실제 계정에서 확장 동작은 구현 후 별도 확인 대상이다. [Composer](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/zeta/composer.js)의 기존 연결은 입력창과 선택지 영역을 기준으로 하고, [장면 뷰](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/novel.mjs)는 시작/직접 입력만 표시한다.
 
 ## 설계와 검증
 
-- [제타 화면 어댑터](../../src/zeta/story.js)가 현재 프로필 선택 영역 안의 카드와 버튼을 읽는다. [Composer](../../src/zeta/composer.js)는 같은 방 확인, 클릭 1회, 선택 UI 종료와 입력창 표시 확인을 맡는다. 확장 채널로 카드의 표시 정보와 선택 토큰을 전달하고, 실제 클릭 대상을 찾을 때는 DOM 요소에 묶인 토큰을 검증한다.
-- [장면 진입점](../../src/app/panel.mjs)은 기존 방 바인딩과 작업 중 잠금을 재사용한다. [장면 뷰](../../src/scene/novel.mjs)는 도입부 마지막에만 카드를 표시하고 선택을 요청한다. [콘텐츠 스크립트](../../src/app/content.js)가 기존 확장 내부 채널에서 해당 요청을 받는다. 화면 계층에서 직접 제타 DOM을 조회하지 않는다.
+- [제타 화면 어댑터](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/zeta/story.js)가 현재 프로필 선택 영역 안의 카드와 버튼을 읽는다. [Composer](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/zeta/composer.js)는 같은 방 확인, 클릭 1회, 선택 UI 종료와 입력창 표시 확인을 맡는다. 확장 채널로 카드의 표시 정보와 선택 토큰을 전달하고, 실제 클릭 대상을 찾을 때는 DOM 요소에 묶인 토큰을 검증한다.
+- [장면 진입점](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/app/panel.mjs)은 기존 방 바인딩과 작업 중 잠금을 재사용한다. [장면 뷰](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/novel.mjs)는 도입부 마지막에만 카드를 표시하고 선택을 요청한다. [콘텐츠 스크립트](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/app/content.js)가 기존 확장 내부 채널에서 해당 요청을 받는다. 화면 계층에서 직접 제타 DOM을 조회하지 않는다.
 - 이미지 추가·편집, 기본 프로필 자동 선택, 대사 자동 제출은 범위 밖이다. 제타 화면 변경으로 카드를 식별할 수 없다면 원래 제타 화면에서 선택하도록 안내한다.
 - 같은 이름의 서로 다른 카드, 두 번 누르기, 카드 교체·방 전환, 선택 뒤 시작 버튼 복구를 회귀 검사한다. 실제 Chrome 확인과 모의 방 검사는 구분한다.
 

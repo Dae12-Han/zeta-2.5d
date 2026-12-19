@@ -15,12 +15,9 @@ MediaPipe Tasks Vision 0.10.21을 브라우저 안에서 실행합니다. SDK는
 
 ## 프로젝트 이미지
 
-- `assets/characters/base.webp`, `assets/characters/joy.webp`: 이 프로젝트에서 앞서 준비한 기본·눈 감은 미소 이미지입니다.
-  사용자가 선택해 체험하는 외형이며, 현재 제타 캐릭터와 같은 인물이라고 판정하는 자산이 아닙니다.
-- `assets/backgrounds/evening-room.png`: 개발 중 생성한 공통 연출 배경입니다.
-  생성 방법과 용도는 [출처 기록](assets/backgrounds/evening-room.source.json)을 따릅니다.
+`assets/characters/base.webp`는 이 프로젝트에서 준비한 일러스트입니다. Chromium의 모의 플레이어에서 얼굴 인식을 확인하는 데만 사용하며 배포 폴더에는 복사하지 않습니다.
 
 제3자 제타 프로필 사진, 로컬 원본 검증 샘플과 비공개 대화 원문은 이 저장소에 포함하지 않습니다.
 모든 코드·이미지에 일괄 적용되는 새로운 배포 라이선스를 이 문서에서 부여하지 않습니다.
 
-터치 구조에 참고한 공개 자료는 [구현 참고](docs/INTERACTION_REFERENCES.md)에 정리합니다.
+터치 구조에 참고한 공개 자료는 [구현 참고](https://github.com/Dae12-Han/zeta-miyeonsi/blob/master/docs/INTERACTION_REFERENCES.md)에 정리합니다.

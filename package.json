@@ -1,6 +1,6 @@
 {
   "name": "zeta-miyeonsi",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "private": true,
   "description": "제타 공식 비주얼노벨에서 캐릭터의 머리와 볼에 마우스를 올려 조작 영역을 확인하세요.",
   "engines": {
@@ -10,10 +10,8 @@
     "assets": "node scripts/prepare-assets.mjs",
     "assets:verify": "node scripts/prepare-assets.mjs --verify",
     "build": "node scripts/build.mjs dist/extension",
-    "build:legacy": "node scripts/build-legacy.mjs dist/extension --legacy-id",
     "build:pages": "node scripts/build-pages.mjs",
     "test": "node scripts/test.mjs",
-    "demo": "python3 -m http.server 8799 --bind 127.0.0.1",
     "check:build": "node scripts/check-build.mjs",
     "test:browser": "playwright test"
   },

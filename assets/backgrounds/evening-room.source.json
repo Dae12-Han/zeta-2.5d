@@ -1,7 +1,0 @@
-{
-  "asset": "./evening-room.png",
-  "method": "built-in image_gen tool",
-  "generatedAt": "2026-12-08",
-  "purpose": "확장에 번들하는 공통 장면 배경. 실행 중 생성 API 없음. 대화 장소 자동 추론 없음.",
-  "prompt": "Use case: illustration-story. Asset: background plate for a browser visual novel, widescreen 16:9. An intimate quiet contemporary living room at dusk, beautiful polished otome visual novel background painting, hand painted anime environment, warm cream linen sofa on right, dark wooden low coffee table, tall broad windows on left showing soft blurred city buildings at twilight, sheer curtains, a few small indoor plants, golden late afternoon light and muted rose evening sky. Eye-level camera, central foreground clear for a standing character, carefully composed depth, luminous subtle light, warm amber and dusty plum shadows, elegant restrained cozy romance atmosphere. No people, no characters, no silhouettes, no text, no logos, no UI, no watermarks. Landscape image."
-}

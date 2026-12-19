@@ -55,6 +55,6 @@
 
 ## 구현·명세 근거
 
-- [헤더 검사와 정책](../src/character/image-safety.mjs) · [다운로드·디코딩 어댑터](../src/character/image-loader.mjs) · [회귀 검사](../src/character/image-safety.test.mjs)
+- [헤더 검사와 정책](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/image-safety.mjs) · [다운로드·디코딩 어댑터](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/image-loader.mjs) · [회귀 검사](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/character/image-safety.test.mjs)
 - [PNG 명세](https://www.w3.org/TR/png-3/) · [WebP 컨테이너 명세](https://developers.google.com/speed/webp/docs/riff_container) · [JPEG 마커 파서 참고 구현](https://skia.googlesource.com/external/github.com/libjpeg-turbo/libjpeg-turbo/+/refs/heads/3.0.x/jdmarker.c)
 - [GitHub Actions 보안 권고](https://docs.github.com/en/actions/reference/security/secure-use)

@@ -81,13 +81,12 @@ mountPanel({ prepareAction });
 
 | 현재 책임 | 배치 후보 | 분리할 경계 |
 | --- | --- | --- |
-| `src/touch/palm-lean.mjs`, `src/touch/gesture-math.mjs`의 상태/계산 | domain | 외부에서 시간·좌표를 입력받는 기존 순수 로직 유지 |
-| `src/zeta/composer.js`의 문장 합성 규칙 | domain | 공백·중복·길이 판정을 DOM 접근과 분리 |
-| 같은 파일의 준비/전송 조정 | application | 요청 ID·문맥·중복 실행 상태와 실행 순서를 소유하고 외부 port 사용 |
-| 같은 파일의 실제 입력창 읽기/쓰기·클릭 | infrastructure/browser | DOM 선택자·native setter·input 이벤트·클릭 결과 관측 |
-| `src/app/panel.mjs`, `src/app/content.js`의 UI/메시지 처리 | adapters + bootstrap | 화면/메시지 변환과 외부 구현 조립을 분리 |
+| `src/character/face-geometry.mjs`, `src/character/official-zones.mjs` | domain | 기준점과 영역 계산은 브라우저·SDK 없이 실행 |
+| `src/zeta/official-input.js`의 문장 합성 규칙 | domain | 공백·중복·길이 판정을 DOM 접근과 분리 |
+| 같은 파일의 실제 입력창 읽기/쓰기 | infrastructure/browser | DOM 선택자·native setter·input 이벤트와 충돌 확인 |
+| `src/zeta/official-player.js` | application + bootstrap | 방 전환과 터치 세션 정리, 입력과 호버 연결 |
 | `src/character/face-auto.mjs`의 MediaPipe 실행 | infrastructure/vision | SDK·Canvas·모델 로드와 내부 얼굴 자료형 사이 변환 |
-| `src/touch/gesture-renderer.mjs`의 화면 표시 | adapters/presentation | 렌더링만 담당하고 제스처 자격/전송 정책은 소유하지 않음 |
+| `src/zeta/official-hover.js`의 화면 표시 | adapters/presentation | 좌표를 화면에 맞추고 손 커서 표시 |
 
 이 예시의 짧은 경로는 [프로젝트 조사 지도](project-context.md)에서 확인할 소스 루트 기준이다. 다른 기능에는 같은 책임 판정법을 적용하고 이 모듈명을 그대로 만들지 않는다.
 

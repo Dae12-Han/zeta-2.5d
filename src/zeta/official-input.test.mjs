@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import input from './official-input.js';
-import legacy from './draft-policy.js';
 import {readFileSync} from 'node:fs';
 
 const {appendAction}=input;
@@ -13,7 +12,6 @@ test('official drafts append after existing lines, preserving whitespace and lin
   ['',tap],['오늘', '오늘\n'+tap],['  오늘   \n','  오늘   \n'+tap],
   ['가\r\n나\r\n','가\r\n나\r\n'+tap],['  ','  \n'+tap]
  ])assert.equal(appendAction(before,tap),after);
- assert.equal(legacy.mergeAction('오늘',tap),tap+'\n오늘');
 });
 test('only an identical final content line suppresses an action',()=>{
  for(const suffix of ['','\n','\n   \n']){

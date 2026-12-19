@@ -8,8 +8,10 @@ const {assets}=JSON.parse(await readFile(new URL('./runtime-assets.json',import.
 const verifyOnly=process.argv.includes('--verify');
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 for(const asset of assets){
-  const target=path.resolve(root,asset.path);
-  if(!target.startsWith(root)||!/^vendor\/mediapipe\//.test(asset.path))throw new Error('Invalid asset path');
+  const target=typeof asset.path==='string'?path.resolve(root,asset.path):'';
+  if(!target.startsWith(path.join(root,'vendor/mediapipe')+path.sep)||!asset.path.startsWith('vendor/mediapipe/')){
+    throw new Error('Invalid runtime asset path');
+  }
   const url=new URL(asset.url);
   if(url.protocol!=='https:'||!['cdn.jsdelivr.net','storage.googleapis.com'].includes(url.hostname))throw new Error('Invalid asset host');
   let existing;
