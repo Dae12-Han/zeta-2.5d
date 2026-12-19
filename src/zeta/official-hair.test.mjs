@@ -1,0 +1,300 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import hair from './official-hair.js';
+
+const point = (dx = 0, dy = 0, id = 1) => ({id, x: 150 + dx, y: 66 + dy});
+const target = (overrides = {}, token = Symbol()) => ({
+  token, zone: {
+    part: 'hair', x: 150, y: 66, rx: 35, ry: 20, faceWidth: 100, faceTop: 100,
+    source: {x: 0, y: 0, width: 300, height: 400}, ...overrides
+  }
+});
+
+function fixture(options = {}) {
+  const actions = [], handles = [], views = [], frames = [], resets = [];
+  const session = hair.createHairSession({
+    begin(t, invalidate) {
+      if (options.unavailable) return null;
+      const handle = {
+        invalidate, cancelled: 0, disposed: 0,
+        valid: () => !handle.cancelled,
+        cancel() { handle.cancelled++; },
+        watchView(id, notify) {
+          if (options.noWatch) return null;
+          if (options.watchError) throw new Error('cannot observe');
+          handle.replace = () => notify(id);
+          if (options.stale) handle.replace();
+          return {
+            valid: () => !handle.disposed && !handle.hidden,
+            dispose() { handle.disposed++; }
+          };
+        },
+        commit(action) {
+          actions.push(action);
+          return options.commit?.() ?? false;
+        }
+      };
+      handles.push(handle);
+      return handle;
+    },
+    prepare(view) {
+      views.push(view);
+      return options.prepare?.(view) ?? true;
+    },
+    present(frame) {
+      frames.push(frame);
+      return options.present?.(frame) ?? true;
+    },
+    reset(id) { resets.push(id); }
+  });
+  return {session, actions, handles, views, frames, resets};
+}
+
+test('T16: only a stroke commits, counting the final sample and the shorter diameter', () => {
+  for (const [zone, dx, dy, stroke] of [
+    [{}, 0, 0, false], [{}, 5, 0, false], [{}, 5.625, 0, false],
+    [{}, 6, 0, true], [{}, 5, 4, true], [{}, -35, 0, true],
+    [{ry: 6}, 2, 0, false], [{ry: 6}, 3, 0, true], [{ry: 6}, 4, 0, true],
+    [{rx: 6}, 0, -3, true], [{ry: 10.5}, 5.24, 0, false], [{ry: 10.5}, 5.25, 0, true]
+  ]) {
+    const {session, actions, frames, handles} = fixture(), t = target(zone);
+    assert.equal(session.down(point(), t), true);
+    assert.deepEqual(actions, []);
+    assert.equal(session.up(point(dx, dy), t), 'handled');
+    session.up(point(dx, dy), t);
+    assert.deepEqual(actions, stroke ? ['M2'] : []);
+    assert.equal(handles[0].cancelled, stroke ? 0 : 1);
+    assert.equal(frames.length, 1);
+    const {delta, ...frame} = frames[0];
+    assert.ok(Math.abs(delta.x - dx) < 1e-12 && Math.abs(delta.y - dy) < 1e-12);
+    assert.deepEqual(frame, {
+      generation: 1, phase: stroke ? 'release' : 'tap',
+      point: {x: 150 + dx, y: 66 + dy}, peakPoint: {x: 150 + dx, y: 66 + dy}
+    });
+  }
+});
+
+test('ignores accumulated jitter and samples, releases and presses from other pointers', () => {
+  const {session, actions, frames} = fixture(), t = target();
+  session.down(point(), t);
+  assert.equal(session.down(point(1, 0, 2), t), false);
+  session.move(point(10, 0, 2));
+  session.up(point(10, 0, 2), t);
+  for (const dx of [5, -5, 5, -5]) session.move(point(dx), [point(20, 0, 2)]);
+  assert.deepEqual(frames, []);
+  assert.equal(session.up(point(), t), 'handled');
+  assert.equal(frames[0].phase, 'tap');
+  assert.deepEqual(actions, []);
+});
+
+test('T11: a return retains the stroke, but painted extremes are never replayed', () => {
+  for (const coalesced of [false, true]) {
+    const {session, actions, frames, views} = fixture(), t = target();
+    session.down(point(), t);
+    if (coalesced) session.move(point(), [point(30, 0, 2), point(-20), point(8)]);
+    else session.move(point(-20));
+    session.move(point(2));
+    assert.deepEqual(frames.at(-1).peakPoint, {x: 130, y: 66});
+    assert.deepEqual(frames.at(-1).delta, {x: 2, y: 0});
+    views[0].painted([{x: -2, y: 0}]);
+    session.move(point());
+    assert.deepEqual(actions, []);
+    assert.deepEqual(frames.at(-1).peakPoint, {x: 150, y: 66});
+    assert.equal(frames.at(-1).phase, 'drag');
+    session.up(point(), t);
+    assert.equal(frames.at(-1).phase, 'release');
+    assert.deepEqual(actions, ['M2']);
+  }
+});
+
+test('T11: keep an unpainted excursion beyond the edge in raw viewport coordinates', () => {
+  const {session, actions, frames} = fixture(), t = target({y: 66.005});
+  const edge = {id: 1, x: 184, y: 66.005};
+  session.down(edge, t);
+  session.move(edge, [{...edge, x: 192}]);
+  session.up(edge, t);
+  assert.deepEqual(frames.map(f => f.phase), ['drag', 'release']);
+  for (const frame of frames) {
+    assert.deepEqual(frame.peakPoint, {x: 192, y: 66.005});
+    assert.deepEqual(frame.delta, {x: 0, y: 0});
+  }
+  assert.deepEqual(actions, ['M2']);
+});
+
+test('T07: reject missing, unsupported, clipped or unsafe patches before taking input', () => {
+  const {session, handles} = fixture();
+  for (const t of [null, {}, {...target(), token: null}, target({part: 'left'}), target({part: 'right'}),
+    target({part: 'nose'}), target({source: null}), target({rx: 0}), target({ry: -1}),
+    target({x: NaN}), target({faceWidth: Infinity}), target({faceTop: undefined}),
+    target({faceTop: 86.99}), target({y: 66.005, faceTop: 87}),
+    target({source: {x: 115, y: 0, width: 185, height: 400}})]) {
+    assert.equal(session.down(point(), t), false);
+  }
+  assert.equal(session.down(point(35.01), target()), false);
+  assert.equal(session.down(point(30, 14), target()), false);
+  assert.equal(handles.length, 0);
+  assert.equal(session.down(point(), target({faceTop: 87})), true);
+});
+
+test('T07: require the original ellipse, current pick, actor, part and scale at release', () => {
+  for (const end of [() => null, () => target(), t => target({part: 'left'}, t.token),
+    t => target({x: 100}, t.token), t => target({rx: 36}, t.token),
+    t => target({source: {...t.zone.source, width: 310}}, t.token), t => t]) {
+    const {session, handles, actions, frames, resets} = fixture(), t = target();
+    session.down(point(34), t);
+    session.move(point(42));
+    const picked = end(t);
+    // A translated pick may cover the release even though the original ellipse does not.
+    if (picked === t) t.zone.x += 15;
+    assert.equal(session.up(point(picked === t ? 42 : 20), picked), 'cancelled');
+    assert.deepEqual(frames.map(f => f.phase), ['drag']);
+    assert.deepEqual(resets, [1]);
+    assert.equal(handles[0].cancelled, 1);
+    assert.equal(handles[0].disposed, 1);
+    assert.deepEqual(actions, []);
+  }
+});
+
+test('failed input, watcher or view setup releases every acquired resource', () => {
+  for (const options of [{unavailable: true}, {noWatch: true}, {stale: true},
+    {prepare: () => false}, {prepare(view) { view.stop(); return true; }}]) {
+    const {session, handles, actions, views, resets} = fixture(options), t = target();
+    assert.equal(session.down(point(), t), false);
+    session.up(point(7), t);
+    assert.deepEqual(actions, []);
+    if (handles.length) {
+      assert.equal(handles[0].cancelled, 1);
+      assert.equal(handles[0].disposed, options.noWatch ? 0 : 1);
+    }
+    assert.equal(resets.length, views.length);
+  }
+});
+
+test('T06/T30: invalidation, cancellation or a failed drag cannot revive on a late up', () => {
+  for (const interrupt of [
+    f => f.session.cancel(), f => f.handles[0].invalidate(), f => f.handles[0].replace(),
+    f => f.views[0].stop(), f => { f.handles[0].hidden = true; },
+    f => { f.handles[0].valid = () => false; }, f => f.session.move(point(8))
+  ]) {
+    const f = fixture({present: frame => frame.phase !== 'drag'}), t = target();
+    let cancelled = 0;
+    f.session.down(point(), t, () => cancelled++);
+    interrupt(f);
+    f.session.up(point(8), t);
+    f.session.cancel();
+    assert.equal(cancelled, 1);
+    assert.equal(f.handles[0].cancelled, 1);
+    assert.equal(f.handles[0].disposed, 1);
+    assert.deepEqual(f.resets, [1]);
+    assert.deepEqual(f.actions, []);
+    assert.ok(f.session.down(point(), t));
+    f.handles[0].invalidate();
+    f.session.up(point(8), t);
+    assert.deepEqual(f.actions, ['M2']);
+  }
+});
+
+test('release is synchronous and cannot be committed twice or undone by failed presentation', () => {
+  const t = target();
+  const {session, actions, resets, frames} = fixture({
+    commit() {
+      session.up(point(7), t);
+      return Promise.resolve(false);
+    },
+    present() {
+      session.up(point(9), t);
+      return false;
+    }
+  });
+  session.down(point(), t);
+  assert.equal(session.up(point(6), t), 'handled');
+  assert.deepEqual(actions, ['M2']);
+  assert.equal(frames.length, 1);
+  assert.deepEqual(resets, [1]);
+});
+
+test('T23: a duplicate or tap keeps the recovery watcher until replacement or cancellation', () => {
+  const {session, actions, handles, views, resets, frames} = fixture(), t = target();
+  for (const dx of [6, 6, 6, 0]) {
+    session.down(point(), t);
+    session.up(point(dx), t);
+    handles.at(-1).invalidate();
+    assert.equal(views.at(-1).valid(), true);
+  }
+  assert.deepEqual(actions, ['M2', 'M2', 'M2']);
+  assert.deepEqual(frames.map(f => f.phase), ['release', 'release', 'release', 'tap']);
+  handles.at(-1).replace();
+  session.cancel();
+  assert.deepEqual(resets, [1, 2, 3, 4]);
+  assert.ok(handles.every(h => h.disposed === 1));
+});
+
+test('re-grab copies only the last painted field and starts a new distance history', () => {
+  const {session, views, actions, handles, resets, frames} = fixture(), t = target();
+  const field = [{x: 2, y: 1}];
+  session.down(point(), t);
+  session.up(point(10), t);
+  views[0].painted([{x: 3, y: 1}]);
+  views[0].painted(field);
+  session.down(point(), t);
+  field[0].x = 0;
+  assert.deepEqual(views[1].carry, [{x: 2, y: 1}]);
+  handles[0].replace();
+  handles[0].invalidate();
+  views[0].stop();
+  views[0].painted(field);
+  assert.equal(views[0].valid(), false);
+  assert.equal(views[1].valid(), true);
+  assert.deepEqual(resets, [1]);
+  session.up(point(), t);
+  assert.deepEqual(actions, ['M2']);
+  assert.equal(frames.at(-1).phase, 'tap');
+  session.cancel();
+  assert.deepEqual(resets, [1, 2]);
+});
+
+test('do not carry across actors, resized or stale views, or rejected starts', () => {
+  for (const next of [() => target(), t => target({ry: 18}, t.token), t => t, () => null]) {
+    const {session, views, resets, handles} = fixture(), t = target();
+    session.down(point(), t);
+    session.up(point(9), t);
+    views[0].painted([{x: 2, y: 1}]);
+    const picked = next(t);
+    if (picked === t) handles[0].hidden = true;
+    assert.equal(session.down(point(), picked), !!picked);
+    assert.deepEqual(resets, [1]);
+    if (picked) assert.equal(views[1].carry, null);
+  }
+});
+
+test('validation can re-enter up or invalidate the owner before commit', () => {
+  for (const stale of [true, false]) {
+    const {session, handles, actions} = fixture(), t = target();
+    session.down(point(), t);
+    handles[0].valid = () => {
+      session.up(point(8), t);
+      if (stale) handles[0].invalidate();
+      return true;
+    };
+    assert.equal(session.up(point(8), t), stale ? 'cancelled' : 'handled');
+    assert.deepEqual(actions, stale ? [] : ['M2']);
+  }
+});
+
+test('adapter exceptions clean up the failed generation and allow a new stroke', () => {
+  for (const stage of ['watchError', 'prepare', 'present']) {
+    const options = {[stage]() { throw new Error('adapter unavailable'); }};
+    const {session, actions, handles, resets} = fixture(options), t = target();
+    assert.equal(session.down(point(), t), stage === 'present');
+    session.move(point(8));
+    session.up(point(8), t);
+    assert.deepEqual(actions, []);
+    assert.equal(handles[0].cancelled, 1);
+    assert.equal(handles[0].disposed, stage === 'watchError' ? 0 : 1);
+    assert.deepEqual(resets, stage === 'watchError' ? [] : [1]);
+    delete options[stage];
+    assert.ok(session.down(point(), t));
+    assert.equal(session.up(point(8), t), 'handled');
+    assert.deepEqual(actions, ['M2']);
+  }
+});
