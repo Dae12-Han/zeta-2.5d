@@ -1,5 +1,5 @@
 import {test,expect,chromium} from '@playwright/test';
-import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,copyFile,cp} from 'node:fs/promises';
 import path from 'node:path';
 
 const extension=path.resolve('dist/extension');
@@ -15,9 +15,14 @@ const html=`<!doctype html><meta charset=utf-8>
 </section></main>
 <script>document.querySelector('form').onsubmit=e=>{e.preventDefault();document.body.dataset.sent='yes'};</script>`;
 
-async function open(profile,folder=extension){
+async function mockEmptyImage(page) {
+  await page.route('**/empty.png',route=>route.fulfill({contentType:'image/png',body:Buffer.from(
+   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}));
+}
+
+async function open(profile,folder=extension,deviceScaleFactor=1){
  const context=await chromium.launchPersistentContext(profile,{
-  channel:'chromium',headless:true,viewport:{width:320,height:500},
+  channel:'chromium',headless:true,deviceScaleFactor,viewport:{width:320,height:500},
   args:['--disable-extensions-except='+folder,'--load-extension='+folder]
  });
  await context.route('**/*',async route=>{
@@ -476,8 +481,7 @@ test('T17/T26: bundled detector maps real illustration landmarks and releases ho
   await expect(page.locator('[data-hand]')).toHaveCount(0);
   await expect(actor).not.toHaveCSS('cursor','none');
   await page.getByRole('button',{name:'메뉴'}).evaluate(el=>el.remove());
-  await page.route('**/empty.png',route=>route.fulfill({contentType:'image/png',body:Buffer.from(
-   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}));
+  await mockEmptyImage(page);
   await actor.evaluate(el=>{el.src='https://assets-labs.zeta-ai.io/assets/empty.png';});
   await expect(page.locator('[data-zone]')).toHaveCount(0);
   await expect(button).toHaveAttribute('aria-description','얼굴을 찾지 못했어요.');
@@ -589,4 +593,236 @@ test('stationary pointer follows a moving actor without another mouse event',asy
   await move(0);
   await expect(hand).toBeVisible();
  }finally{await context.close();}
+});
+
+// Phase 1: real packaged detector, picker and pointer events. Only the test copy
+// loads the gesture scripts. Record action IDs instead of writing to the editor.
+async function withCheeks(info, scale = 1) {
+  const folder = info.outputPath('gesture');
+  await cp(extension, folder, {recursive: true});
+  const manifest = JSON.parse(await readFile(path.join(folder, 'manifest.json'), 'utf8'));
+  const scripts = manifest.content_scripts[0].js;
+  for (const file of ['official-cheek.js', 'official-cheek-pointer.js']) {
+    const src = 'src/zeta/' + file;
+    await copyFile(src, path.join(folder, src));
+    scripts.push(src);
+  }
+  scripts.push('capture.js');
+  await writeFile(path.join(folder, 'manifest.json'), JSON.stringify(manifest));
+  await writeFile(path.join(folder, 'capture.js'), `
+    const player = ZetaOfficialPlayer;
+    const log = document.body.dataset;
+    log.actions = '';
+    const session = ZetaOfficialCheek.createCheekSession({
+      begin(target, invalidate) {
+        const handle = player.begin(target, invalidate);
+        if (!handle) return null;
+        log.pressed = handle.image.alt;
+        return {...handle, commit(action) {
+          handle.cancel();
+          log.actions += action + ':' + handle.image.alt + ':' + target.zone.part + ',';
+        }};
+      },
+      present(frame) { log.frame = String(frame.generation); return true; },
+      reset() { delete log.frame; delete log.pressed; }
+    });
+    ZetaOfficialCheekPointer.mount({
+      pick: player.pick, session, signal: new AbortController().signal
+    });
+  `);
+  return open('', folder, scale);
+}
+
+async function prepareCheeks(context) {
+  const page = context.pages()[0];
+  await page.setViewportSize({width: 1000, height: 900});
+  await page.goto(room);
+  await page.locator('main img').evaluate(img => {
+    img.width = 760;
+    img.height = 680;
+    document.body.dataset.progress = '0';
+    img.addEventListener('click', () => document.body.dataset.progress++);
+    document.querySelector('button').addEventListener('click', () => {
+      document.body.dataset.menu = String(Number(document.body.dataset.menu || 0) + 1);
+    });
+  });
+  await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+  await expect(page.locator('[data-zone="left"]')).toHaveCount(1);
+  return page;
+}
+
+for (const scale of [1, 2]) test('T12/T19: click ownership and chord release, scale ' + scale, async ({}, info) => {
+  const context = await withCheeks(info, scale);
+  try {
+    const page = await prepareCheeks(context);
+    const body = page.locator('body');
+    // T12 requires both diameters >=24 CSS px. This full-body sample is small.
+    await page.setViewportSize({width: 1850, height: 1850});
+    await page.locator('main img').evaluate(img => { img.width = 1800; img.height = 1680; });
+    const left = page.locator('[data-zone="left"]');
+    await expect.poll(async () => {
+      const rect = await left.boundingBox();
+      return Math.min(rect.width, rect.height);
+    }).toBeGreaterThanOrEqual(24);
+    const box = await left.boundingBox();
+    const cx = Math.floor(box.x + box.width / 2), cy = Math.floor(box.y + box.height / 2);
+    let expected = '', menus = 0;
+    for (const [fraction, delta, action, order] of [
+      [0, 0, 'M9'], [0, 6, 'M10'], [.625, 0, 'M9'], [.625, 6, 'M10'], [.625, 5.625, 'M9'],
+      [.625, 0, null, 'left'], [.625, 0, null, 'right'], [0, 8, 'M10', 'return']
+    ]) {
+      const x = cx + fraction, y = cy + fraction;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      if (delta) await page.mouse.move(x + delta, y);
+      if (order === 'return') await page.mouse.move(x, y);
+      if (order === 'left' || order === 'right') await page.mouse.down({button: 'right'});
+      if (order === 'right') await page.mouse.up({button: 'right'});
+      await expect(body).toHaveAttribute('data-actions', expected);
+      await page.mouse.up();
+      if (order === 'left') await page.mouse.up({button: 'right'});
+      if (action) expected += action + ':인물:left,';
+      else await expect(body).not.toHaveAttribute('data-frame', /.+/);
+      await expect(body).toHaveAttribute('data-actions', expected);
+      await expect(body).toHaveAttribute('data-progress', '0');
+      await page.getByRole('button', {name: '신고'}).click();
+      await expect(body).toHaveAttribute('data-menu', String(++menus));
+    }
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T17/T19: holding still in the embedded player and losing the detected face', async ({}, info) => {
+  const context = await withCheeks(info);
+  try {
+    const page = context.pages()[0];
+    await mockEmptyImage(page);
+    await page.goto('https://zeta-ai.io/ko/zeta-labs');
+    const player = page.frameLocator('iframe');
+    const body = player.locator('body'), button = player.getByRole('button', toggle);
+    await button.click({modifiers: ['Shift']});
+    const cheek = player.locator('[data-zone="left"]');
+    await expect(cheek).toBeVisible();
+    const box = await cheek.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,');
+    await page.mouse.click(x, y, {delay: 1000});
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M9:인물:left,');
+    await player.locator('main img').evaluate(img => { img.src = 'https://assets-labs.zeta-ai.io/assets/empty.png'; });
+    await expect(button).toHaveAttribute('aria-description', '얼굴을 찾지 못했어요.');
+    await expect(cheek).toHaveCount(0);
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M9:인물:left,');
+    await expect(body).not.toHaveAttribute('data-frame', /.+/);
+  } finally { await context.close(); }
+});
+
+test('T42: small cheeks use a proportional threshold and disabling cancels a drag', async ({}, info) => {
+  const context = await withCheeks(info);
+  try {
+    const page = await prepareCheeks(context);
+    const body = page.locator('body'), button = page.getByRole('button', toggle);
+    const box = await page.locator('[data-zone="left"]').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const diameter = Math.min(box.width, box.height);
+    expect(diameter).toBeGreaterThan(8);
+    expect(diameter).toBeLessThan(16);
+    for (const [delta, disable] of [[2, false], [4, false], [4, true]]) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + delta, y);
+      if (disable) {
+        await expect(body).toHaveAttribute('data-frame', /.+/);
+        await button.press('Space');
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await expect(body).not.toHaveAttribute('data-frame', /.+/);
+      }
+      await page.mouse.up();
+    }
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M10:인물:left,');
+    await button.press('Space');
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:left,M10:인물:left,M9:인물:left,');
+  } finally { await context.close(); }
+});
+
+test('T28/T40: cancellation, composition and scene replacement leave the next gesture usable', async ({}, info) => {
+  const context = await withCheeks(info);
+  try {
+    const page = await prepareCheeks(context);
+    const body = page.locator('body'), editor = page.locator('textarea');
+    const box = await page.locator('[data-zone="right"]').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await editor.fill('원문');
+    await editor.dispatchEvent('compositionstart');
+    await page.mouse.click(x, y);
+    await editor.dispatchEvent('compositionend');
+    await expect(body).not.toHaveAttribute('data-pressed', /.+/);
+    for (const cancel of [
+      () => page.mouse.move(10, 10),
+      () => page.keyboard.press('Escape'),
+      () => page.evaluate(() => window.dispatchEvent(new Event('blur'))),
+      () => page.locator('#line').evaluate(line => {
+        line.firstChild.data = '다른 장면';
+        line.firstChild.data = '첫 장면';
+      }),
+      () => page.evaluate(() => history.pushState({}, '', '/ko/vn/rooms/new'))
+    ]) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 7, y);
+      await expect(body).toHaveAttribute('data-frame', /.+/);
+      await cancel();
+      await page.mouse.up();
+      await expect(body).not.toHaveAttribute('data-frame', /.+/);
+      await expect(body).toHaveAttribute('data-actions', '');
+    }
+    await expect(page.getByRole('button', toggle)).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M9:인물:right,');
+    await expect(body).toHaveAttribute('data-frame', /.+/);
+    await page.locator('#line').evaluate(line => line.textContent = '다음 장면');
+    await expect(body).not.toHaveAttribute('data-frame', /.+/);
+    await expect(editor).toHaveValue('원문');
+  } finally { await context.close(); }
+});
+
+test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignored', async ({}, info) => {
+  const context = await withCheeks(info);
+  try {
+    const page = await prepareCheeks(context);
+    const body = page.locator('body');
+    await page.setViewportSize({width: 800, height: 600});
+    await page.locator('main img').evaluate(img => {
+      img.width = 380;
+      img.height = 420;
+      const other = img.cloneNode();
+      other.alt = '둘째';
+      img.after(other);
+    });
+    const cheeks = page.locator('[data-zone="left"]');
+    await expect(cheeks).toHaveCount(2);
+    const box = await cheeks.last().boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-actions', 'M9:둘째:left,');
+    await page.mouse.down();
+    await page.locator('main img').last().evaluate(img => img.replaceWith(img.cloneNode()));
+    await page.mouse.up();
+    await page.getByRole('button', {name: '신고'}).evaluate((button, {x,y}) => {
+      button.style.cssText = 'position:fixed;left:' + (x-10) + 'px;top:' + (y-10) + 'px';
+    }, {x,y});
+    await page.mouse.click(x, y);
+    await expect(body).toHaveAttribute('data-menu', '1');
+    await page.locator('main img').evaluateAll(images => {
+      for (const img of images) img.style.cssText += ';position:fixed;top:0;left:0';
+    });
+    await expect.poll(async () => (await cheeks.last().boundingBox()).x).toBeLessThan(300);
+    const overlap = await cheeks.first().boundingBox();
+    await page.mouse.click(overlap.x + overlap.width / 2, overlap.y + overlap.height / 2);
+    await expect(body).toHaveAttribute('data-actions', 'M9:둘째:left,');
+  } finally { await context.close(); }
 });

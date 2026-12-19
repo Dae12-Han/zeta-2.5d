@@ -1,0 +1,112 @@
+(() => {
+  'use strict';
+
+  const sample = event => ({id: event.pointerId, x: event.clientX, y: event.clientY});
+  const mouse = event => event.isTrusted && event.pointerType === 'mouse' && event.isPrimary;
+  const consume = event => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+
+  function clickTarget(start, end) {
+    for (let node = start; node; node = node.parentNode) {
+      if (node.contains(end)) return node;
+    }
+    return null;
+  }
+
+  function mount({doc = document, signal, pick, session}) {
+    const win = doc.defaultView;
+    const options = {capture: true, signal};
+    let pointer = null;
+    let click = null;
+
+    function release() {
+      const held = pointer;
+      pointer = null;
+      if (held?.element.hasPointerCapture(held.id)) held.element.releasePointerCapture(held.id);
+    }
+
+    function cancel() {
+      click = null;
+      release();
+      session.cancel();
+    }
+
+    function down(event) {
+      if (!mouse(event)) return;
+      click = null;
+      if (pointer || event.button !== 0 || event.buttons !== 1) return;
+      const point = sample(event);
+      const target = pick(point.x, point.y);
+      if (!session.down(point, target, () => { if (!pointer?.chord) release(); })) return;
+      pointer = {element: event.target, id: point.id, chord: false};
+      try {
+        event.target.setPointerCapture(point.id);
+      } catch {
+        cancel();
+        return;
+      }
+      consume(event);
+    }
+
+    function track(event) {
+      const held = pointer;
+      if (!held || !mouse(event) || held.id !== event.pointerId) return;
+      // Extra buttons cancel the action. Track only the pending primary click.
+      if (!held.chord && (event.buttons & ~1)) {
+        held.chord = true;
+        session.cancel();
+      }
+      if (event.buttons & 1) {
+        if (held.chord) return;
+        // Measure every intermediate position, but present only the latest one.
+        session.move(sample(event), event.getCoalescedEvents?.().map(sample));
+        consume(event);
+        return;
+      }
+
+      // The primary button may go up during pointermove, before the last button.
+      if (event.button !== 0) return cancel();
+      const {x, y} = sample(event);
+      click = {
+        id: held.id, x: Math.floor(x), y: Math.floor(y),
+        target: held.element.hasPointerCapture(held.id) ? held.element : clickTarget(held.element, event.target)
+      };
+      release();
+      if (held.chord) return;
+      consume(event);
+      if (event.type === 'pointerup') session.up(sample(event), pick(x, y));
+      else session.cancel();
+    }
+
+    doc.addEventListener('pointerdown', down, options);
+    doc.addEventListener('pointermove', track, options);
+    doc.addEventListener('pointerup', track, options);
+    doc.addEventListener('click', event => {
+      if (!click || !event.isTrusted || event.pointerType !== 'mouse' || event.button !== 0) return;
+      const expected = click;
+      click = null;
+      if (expected.id === event.pointerId && expected.target === event.target &&
+          expected.x === Math.floor(event.clientX) && expected.y === Math.floor(event.clientY)) consume(event);
+    }, options);
+    for (const type of ['lostpointercapture', 'pointercancel']) {
+      doc.addEventListener(type, event => {
+        if (pointer?.id === event.pointerId) cancel();
+      }, options);
+    }
+    doc.addEventListener('keydown', event => {
+      if (event.key === 'Escape') cancel();
+    }, options);
+    doc.addEventListener('pointerout', event => {
+      if (pointer?.id === event.pointerId && !event.relatedTarget) cancel();
+    }, options);
+    doc.addEventListener('visibilitychange', cancel, options);
+    for (const type of ['blur', 'resize', 'scroll']) {
+      win.addEventListener(type, cancel, {signal, capture: type === 'scroll'});
+    }
+    signal.addEventListener('abort', cancel, {once: true});
+  }
+
+  globalThis.ZetaOfficialCheekPointer = Object.freeze({mount});
+})();

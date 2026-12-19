@@ -77,15 +77,16 @@
   }
   return [];
  }
- function sceneSprite(dialogue,text){
+ function sceneSprite(dialogue,text,selected){
   const sprites=sceneSprites(dialogue);
+  if(selected)return sprites.find(sprite=>sprite.image===selected.image && sprite.url===selected.url);
   if(sprites.length===1)return sprites[0];
   const speaker=text.split('\n',1)[0].trim();
   const matches=sprites.filter(sprite=>sprite.name===speaker);
   return matches.length===1?matches[0]:null;
  }
 
- function scene(editor){
+ function scene(editor,selected){
   const key=roomKey();
   if(!key || document.hidden)return null;
   const dialogue=playerDialogue();
@@ -94,18 +95,18 @@
   const form=editor?.closest('form,[role="form"]');
   const replyForm=form && form!==dialogue && dialogue.contains(form)?form:null;
   const line=readDialogue(dialogue,nodes,replyForm);
-  const sprite=sceneSprite(dialogue,line);
+  const sprite=sceneSprite(dialogue,line,selected);
   return sprite ? {key,dialogue,line,sprite,nodes,replyForm} : null;
  }
- function matches(start,editor){
-  const now=scene(editor);
+ function matches(start,editor,selected){
+  const now=scene(editor,selected);
   return !!now && now.key===start.key && now.dialogue===start.dialogue &&
    now.line===start.line && now.sprite.image===start.sprite.image &&
    now.sprite.url===start.sprite.url && now.sprite.name===start.sprite.name;
  }
 
  // A → B → A must invalidate the press even if the final snapshot matches.
- function watchGesture({dialogue,sprite,line,nodes,replyForm}){
+ function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid){
   let stale=false;
   const containsLine=element=>nodes.some(node=>element.contains(node));
   function inspect(records){
@@ -119,16 +120,20 @@
        (type==='characterData' && nodes.includes(target)) ||
        (type==='childList' && [...removedNodes].some(node=>node.contains(sprite.image)||containsLine(node))) ||
        (['hidden','aria-hidden'].includes(attributeName) && containsLine(target))){
-     cancel();
+     invalidate();
      return;
     }
    }
-   if(!visible(sprite.image))return cancel();
+   if(!visible(sprite.image))return invalidate();
    // Use the same visible text filter as scene() for additions and styling.
    // Editor decorations can change during the native input transaction.
    const current=[];
    if(readDialogue(dialogue,current,replyForm)!==line || current.length!==nodes.length ||
-      current.some((node,i)=>node!==nodes[i]))cancel();
+      current.some((node,i)=>node!==nodes[i]))invalidate();
+  }
+  function invalidate(){
+   cancel();
+   onInvalid?.();
   }
   function cancel(){
    stale=true;
@@ -276,6 +281,7 @@
    session={controller,composer};
    session.toggleDebug=globalThis.ZetaOfficialHover.start({
     root,signal:controller.signal,notify:inform,
+    registerPick(targets){session.targets=targets;},
     resolve(){
      const dialogue=playerDialogue();
      if(!dialogue || roomKey()!==room)return [];
@@ -291,11 +297,17 @@
 
  // Gesture handlers call begin on pointerdown, then commit once on a valid release.
  // This object stays inside the isolated extension world, never on the page window.
- function begin(){
+ function begin(target,onInvalid){
   const owner=session;
   if(!owner)return null;
+  const selected=target && owner.targets?.actorFor(target.token);
+  if(target && !selected)return null;
+  if(target && owner.composer.isComposing()){
+   inform('글자 입력을 마친 뒤 다시 담아 주세요.');
+   return null;
+  }
   const editor=owner.composer.editor();
-  const start=scene(editor);
+  const start=scene(editor,selected);
   if(!start || start.key!==room)return null;
   owner.gesture?.cancel();
   if(!editor){
@@ -303,15 +315,27 @@
    return null;
   }
   inform('');
-  const gesture=watchGesture(start);
+  const gesture=watchGesture(start,onInvalid);
   owner.gesture=gesture;
   let finished=false;
-  const current=()=>session===owner && gesture.valid() && matches(start,editor) &&
+  const current=()=>session===owner && gesture.valid() && matches(start,editor,selected) &&
    owner.composer.editor()===editor;
   return {
    image:start.sprite.image,
    signal:owner.controller.signal,
+   valid:current,
    cancel:gesture.cancel,
+   // The view can outlive a duplicate or an 80ms composer check.
+   watchView(generation,notify){
+    const view=watchGesture(start,()=>notify(generation));
+    const dispose=()=>{
+     view.cancel();
+     owner.controller.signal.removeEventListener('abort',abort);
+    };
+    function abort(){dispose();notify(generation);}
+    owner.controller.signal.addEventListener('abort',abort,{once:true});
+    return {valid:()=>session===owner && view.valid() && matches(start,editor,selected),dispose};
+   },
    async commit(action){
     if(finished)return false;
     finished=true;
@@ -328,7 +352,7 @@
    }
   };
  }
- globalThis.ZetaOfficialPlayer=Object.freeze({begin});
+ globalThis.ZetaOfficialPlayer=Object.freeze({begin,pick:(x,y)=>session?.targets?.pick(x,y)??null});
 
  function apply(value){
   revision++;
