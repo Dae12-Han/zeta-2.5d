@@ -73,6 +73,11 @@ test('T15/T29/T30/T32: packaged toggle follows route, other rooms and browser re
   await expect(restored).toHaveCount(0);
   await page.goBack();
   await expect(restored).toHaveCount(1);
+  await expect(restored).toHaveAttribute('aria-pressed','true');
+  await expect(restored).toHaveAttribute('title','캐릭터 터치 끄기');
+  await restored.press('Enter');
+  await expect(restored).toHaveAttribute('aria-pressed','false');
+  await expect(restored).toBeEnabled();
   await page.goto('https://labs.zeta-ai.io/ko/vn/plots/test');
   await expect(restored).toHaveCount(0);
  }finally{await context.close();}
@@ -411,7 +416,11 @@ test('UX-02/FR-14: toggle remains operable between side controls and restores it
   await expect(button).toHaveAttribute('aria-pressed','true');
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed','false');
+  // A menu covering even the compact slot hides the control until space returns.
+  await page.locator('.rail').evaluateAll(rails=>rails.forEach(el=>{el.style.width='50vw';}));
+  await expect(page.locator('[data-zeta-official-touch]')).toHaveCSS('visibility','hidden');
   await page.locator('.rail').evaluateAll(rails=>rails.forEach(el=>el.remove()));
+  await expect(button).toBeVisible();
   await expect.poll(()=>button.evaluate(el=>el.getBoundingClientRect().right)).toBe(310);
   await expect.poll(()=>button.evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThan(52);
   await expect(button).toHaveText('터치 꺼짐');
