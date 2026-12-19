@@ -390,3 +390,37 @@ test('re-grabbing before the next release frame inherits the last visible fade',
   session.cancel();
   assert.deepEqual(actions, ['M2', 'M2']);
 });
+
+test('a pending stroke survives an idle blend deadline until release, motion or cancellation', () => {
+  for (const end of ['release', 'near release', 'move', 'cancel']) {
+    const {session, frames, tick, actions, queue} = fixture();
+    session.down(point(), target);
+    session.up(point(171), target);
+    tick(48);
+    session.down(point(142), target);
+    session.move(point(142.25), [point()]);
+    tick(112);
+    tick(128);
+    assert.equal(peak(frames.at(-1)), 0);
+    const count = frames.length;
+    tick(144);
+    tick(1128);
+    assert.equal(frames.length, count);
+
+    if (end === 'cancel') session.cancel();
+    else if (end === 'move') session.move(point(134));
+    else session.up(point(end === 'release' ? 142 : 142.25), target);
+    tick(1128);
+    if (end === 'move') {
+      assert.ok(peak(frames.at(-1)) > 2);
+      session.move(point(142));
+      tick(1160);
+      assert.equal(peak(frames.at(-1)), 0);
+      session.up(point(142), target);
+    } else if (end === 'cancel') assert.equal(frames.length, count);
+    else assert.equal(frames.at(-1)[60].x, 2.8, end);
+    tick(1400);
+    assert.equal(queue.size, 0);
+    assert.deepEqual(actions, end === 'cancel' ? ['M2'] : ['M2', 'M2']);
+  }
+});

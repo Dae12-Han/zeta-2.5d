@@ -90,16 +90,23 @@
       return !dragPainted && frame && frame.phase !== 'tap' && !frame.delta.x && !frame.delta.y;
     }
 
+    function visibleStroke({surface, patch}, field, progress = 1) {
+      const {canvas} = surface.ctx;
+      const sx = canvas.width / patch.width, sy = canvas.height / patch.height;
+      return field.some(v => Math.hypot(v.x * sx, v.y * sy) * progress >= .25);
+    }
+
     function pose(effect, offset, residual) {
       const {zone, frame} = effect;
       const {point, delta, peakPoint, phase} = frame;
-      const center = {x: zone.x + offset.x, y: zone.y + offset.y};
-      // Show a fast round trip once, even if all motion was coalesced.
-      if (firstReturn(effect)) {
-        return hairField({...zone, ...center}, peakPoint,
-          {x: peakPoint.x - point.x, y: peakPoint.y - point.y}, false, residual);
+      const brush = {...zone, x: zone.x + offset.x, y: zone.y + offset.y};
+      // Release is the last opportunity to show a pending, nearly completed return.
+      if (firstReturn(effect) || (phase === 'release' && effect.carry &&
+          !visibleStroke(effect, hairField(brush, point, delta)))) {
+        return hairField(brush, peakPoint,
+          {x: peakPoint.x - point.x + delta.x, y: peakPoint.y - point.y + delta.y}, false, residual);
       }
-      return hairField({...zone, ...center}, point, delta, phase === 'tap', residual);
+      return hairField(brush, point, delta, phase === 'tap', residual);
     }
 
     function nextFrame(effect, offset, time) {
@@ -118,13 +125,9 @@
       const elapsed = time - from, duration = effect.start + hairTiming.blend - from;
       const returned = firstReturn(effect);
       const target = frame && !returned ? pose(effect, offset) : null;
-      let deferStroke = false;
-      if (carry && target && !effect.dragPainted && elapsed < duration) {
-        // Fade the old field even while the new stroke is too small to show.
-        const {canvas} = effect.surface.ctx;
-        const sx = canvas.width / effect.patch.width, sy = canvas.height / effect.patch.height;
-        deferStroke = !target.some(v => Math.hypot(v.x * sx, v.y * sy) * elapsed / duration >= .25);
-      }
+      // The old field can finish fading before the new stroke becomes visible.
+      const deferStroke = carry != null && target != null && !effect.dragPainted &&
+        !visibleStroke(effect, target, Math.min(1, elapsed / duration));
       const to = target && !deferStroke ? target : hairField(zone, zone, {x: 0, y: 0});
       const field = blendHair(carry, to, elapsed, duration);
       return {field: returned ? pose(effect, offset, field) : field, deferStroke};
@@ -160,10 +163,9 @@
         if ((frame || effect.carry) && (moved || frame !== effect.drawn || effect.release != null)) {
           const next = nextFrame(effect, offset, time);
           if (!next || !paint(effect, next, offset)) return effect.stop();
-          if (next.deferStroke) return schedule(effect);
           const blending = effect.carry && time - effect.start < hairTiming.blend;
           const returned = firstReturn(effect);
-          if (frame?.phase === 'drag') {
+          if (frame?.phase === 'drag' && !next.deferStroke) {
             effect.dragPainted = true;
             if (blending) {
               // Continue from the published mesh until the original blend deadline.

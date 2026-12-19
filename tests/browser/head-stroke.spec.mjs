@@ -338,6 +338,42 @@ for (const scale of [1, 2]) {
       expect(log).toMatchObject({actions: ['M2', 'M2'], closed: 2});
     });
 
+    test('a pending round trip moves the small marker once before or after the blend ends', async ({page}) => {
+      for (const delay of [64, 80, 96]) {
+        await stage(page, 'small');
+        const result = await page.evaluate(delay => {
+          const {session, p, target, tick, compare, log} = window.fixture;
+          session.down(p(8), target);
+          session.up(p(), target);
+          tick(48);
+          const initial = compare().shift;
+          session.down(p(-8), target);
+          session.move(p());
+          session.move(p(-8 + 1 / 64));
+          for (let ms = 16; ms <= delay; ms += 16) tick(48 + ms);
+          const before = compare().shift;
+          session.move(p(-8));
+          tick(48 + delay + 16);
+          const pulse = compare();
+          tick(48 + delay + 32);
+          const held = compare();
+          session.up(p(-8), target);
+          tick(48 + delay + 48);
+          const released = compare();
+          tick(450);
+          return {initial, before, pulse, held, released, restored: compare(), log};
+        }, delay);
+        expect(result.initial).toBeLessThan(-.4);
+        expect(result.before).toBeLessThanOrEqual(.01);
+        expect(result.pulse.shift, 'return after ' + delay + 'ms').toBeGreaterThan(.5);
+        expect(result.pulse.outside).toBe(0);
+        for (const frame of [result.held, result.released, result.restored]) {
+          expect(frame.max).toBeLessThanOrEqual(2);
+        }
+        expect(result.log).toMatchObject({actions: ['M2', 'M2'], closed: 2});
+      }
+    });
+
     for (const kind of ['translucent', 'small']) {
       test(kind + ' patch preserves alpha and recovers', async ({page}) => {
         await stage(page, kind);
