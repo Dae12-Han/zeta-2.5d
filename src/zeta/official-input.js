@@ -31,15 +31,24 @@ function officialEditor(doc, binding = {}) {
 
 function read(input) {
  if (input.tagName === 'TEXTAREA') return input.value;
- // Chromium separates adjacent paragraphs with two newlines in innerText.
- // Preserve explicit blank paragraphs while counting each boundary once.
+ // Chromium inserts before the final caret placeholder (a <br> or a
+ // pre-wrap newline). Keep preceding hard breaks and empty paragraphs.
+ const lineText = text => text.replace(/\r\n/g, '\n').replace(/\n$/, '');
+ // Chromium separates adjacent paragraphs with two newlines in innerText,
+ // and wraps new lines after bare inline text in divs. Count each boundary once.
  const blocks = [...input.childNodes];
- if (blocks.length && blocks.every(node => node.nodeName === 'P')) {
-  return blocks.map(p => !p.textContent && p.querySelectorAll('br').length === 1 ? '' : p.innerText).join('\n');
+ const isBlock = node => node.nodeName === 'P' || node.nodeName === 'DIV';
+ const first = blocks.findIndex(isBlock);
+ if (first < 0 || !blocks.slice(first).every(isBlock)) return lineText(input.innerText);
+ const lines = blocks.slice(first).map(block => lineText(block.innerText));
+ if (first > 0) {
+  const prefix = blocks.slice(0, first).map(node => {
+   if (node.nodeName === 'BR') return '\n';
+   return node.nodeType === Node.TEXT_NODE ? node.data : node.innerText;
+  }).join('');
+  lines.unshift(lineText(prefix));
  }
- // Browsers expose an empty rich editor's placeholder <br> as a newline.
- if (!input.textContent && input.querySelectorAll('br').length === 1) return '';
- return input.innerText.replace(/\r\n/g, '\n');
+ return lines.join('\n');
 }
 
 function appendAction(draft, action, limit = 5000) {
@@ -70,10 +79,10 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
  }, {capture: true, signal});
  doc.addEventListener('compositionend', () => { composing = false; }, {capture: true, signal});
 
- function check(isCurrent) {
+ function check(isCurrent, editing = false) {
   if (signal?.aborted || !isCurrent()) fail('room_changed', '장면이 바뀌었어요. 지금 인물에게 다시 터치해 주세요.');
   if (doc.visibilityState === 'hidden') fail('inactive_tab', '제타 플레이 화면을 열고 다시 담아 주세요.');
-  if (composing?.isConnected) fail('composing', '글자 입력을 마친 뒤 다시 담아 주세요.');
+  if (!editing && composing?.isConnected) fail('composing', '글자 입력을 마친 뒤 다시 담아 주세요.');
  }
 
  return {
@@ -111,10 +120,22 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
     }
    }
 
-   // React and rich text editors can reject an edit after the native input event.
-   await new Promise(resolve => view.setTimeout(resolve, 80));
-   check(isCurrent);
-   if (editor() !== input || read(input) !== text) {
+   // A controlled editor may roll back the write. If the user resumes typing
+   // first, verify the draft just before that edit changes it.
+   let editing = false;
+   function onEdit(event) {
+    if (event.isTrusted && read(input) === text) editing = true;
+   }
+   input.addEventListener('beforeinput', onEdit, true);
+   input.addEventListener('compositionstart', onEdit, true);
+   try {
+    await new Promise(resolve => view.setTimeout(resolve, 80));
+   } finally {
+    input.removeEventListener('beforeinput', onEdit, true);
+    input.removeEventListener('compositionstart', onEdit, true);
+   }
+   check(isCurrent, editing);
+   if (editor() !== input || (!editing && read(input) !== text)) {
     fail('write_rejected', '입력창이 바뀌었어요. 담긴 문장을 직접 확인해 주세요.');
    }
    return {text, changed: true};

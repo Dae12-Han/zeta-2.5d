@@ -4,7 +4,7 @@
 
 **2.5D for Zeta**는 제타 공식 비주얼노벨에서 캐릭터의 얼굴을 인식하는 Chrome 확장 프로그램입니다. 플레이 화면에서 **터치 꺼짐**이 보이면 눌러서 켜세요. 얼굴이 인식되면 머리나 볼에 마우스를 올렸을 때 펼친 손이 나타나고, 마우스 왼쪽 버튼을 누르는 동안에는 쥔 손으로 바뀝니다.
 
-얼굴 인식은 브라우저 안에서 처리합니다. 볼을 누르거나 머리를 쓰다듬어 지문을 넣는 기능은 준비 중입니다.
+볼을 클릭하거나 살짝 당긴 뒤 같은 볼에서 놓으면 캐릭터가 반응하고 답장 초안 끝에 행동 지문이 한 줄 추가됩니다. 작성 중인 글은 그대로 남습니다. 내용을 확인하고 제타에서 직접 전송하세요. 얼굴 인식은 브라우저 안에서 처리합니다.
 
 ## 설치 안내
 
@@ -23,7 +23,7 @@ npm run check:build
 
 ## 서비스 아키텍처
 
-공식 플레이 프레임에 등록된 [입력 모듈](src/zeta/official-input.js)과 [플레이어 모듈](src/zeta/official-player.js)이 방 전환과 설정을 처리합니다. Chrome 로컬 저장소에 켜짐 여부만 저장합니다. [호버 모듈](src/zeta/official-hover.js)은 인식된 부위에 손을 표시합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
+[플레이어](src/zeta/official-player.js)가 방과 터치 설정에 따라 [얼굴 인식과 손 표시](src/zeta/official-hover.js), [볼 조작 판정](src/zeta/official-cheek.js), [시각 효과](src/zeta/official-cheek-view.js)를 연결합니다. [입력 모듈](src/zeta/official-input.js)은 초안의 마지막 내용 줄과 같은 지문을 건너뜁니다. Chrome 로컬 저장소에는 터치 설정만 저장합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
 
 ## AI 기반 개발 및 검증
 

@@ -2,6 +2,20 @@
   'use strict';
 
   const defaults = globalThis.ZetaOfficialCheek;
+  // Chrome 116–119 exposes only prefixed masks and calls additive
+  // composition "source-over". Use the same property for paint and cleanup.
+  const legacyMask = !CSS.supports('mask-mode', 'match-source');
+  const maskImage = legacyMask ? '-webkit-mask-image' : 'mask-image';
+
+  function defaultMask(style) {
+    const size = legacyMask ? style.webkitMaskSize : style.maskSize;
+    const position = legacyMask ? style.webkitMaskPosition : style.maskPosition;
+    const composite = legacyMask ? style.webkitMaskComposite : style.maskComposite;
+    return (legacyMask || style.maskMode.split(', ').every(mode => mode === 'match-source')) &&
+      size.split(', ').every(value => value === 'auto') &&
+      position.split(', ').every(value => value === '0% 0%') &&
+      composite.split(', ').every(value => value === (legacyMask ? 'source-over' : 'add'));
+  }
 
   // A regular source grid maps to two affine triangles per cell. Keep the
   // perimeter fixed and reduce the displacement if a triangle would fold.
@@ -68,10 +82,7 @@
     if (!image.complete || !image.naturalWidth || !image.isConnected ||
         style.objectFit !== 'contain' || style.opacity !== '1' || style.filter !== 'none' ||
         style.clipPath !== 'none' || style.mixBlendMode !== 'normal' ||
-        !style.maskMode.split(', ').every(mode => mode === 'match-source') ||
-        !style.maskSize.split(', ').every(size => size === 'auto') ||
-        !style.maskPosition.split(', ').every(position => position === '0% 0%') ||
-        !style.maskComposite.split(', ').every(op => op === 'add') ||
+        !defaultMask(style) ||
         style.backgroundImage !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)') return false;
     for (const side of ['Top', 'Bottom', 'Left', 'Right']) {
       if (parseFloat(style['padding' + side]) || parseFloat(style['border' + side + 'Width'])) return false;
@@ -79,8 +90,15 @@
     let tx = 0, ty = 0, imageX = 0, imageY = 0;
     for (let el = image; el; el = el.parentElement) {
       const css = getComputedStyle(el);
-      if (css.rotate !== 'none' || css.scale !== 'none' || css.perspective !== 'none' ||
-          Number(css.zoom) !== 1) return false;
+      if (css.rotate !== 'none' || css.scale !== 'none' || css.perspective !== 'none') return false;
+      if (Number(css.zoom) !== 1) {
+        // Older Chrome can report device scaling as root zoom even when
+        // layout and viewport coordinates still refer to the same CSS pixels.
+        if (!legacyMask || el !== document.documentElement) return false;
+        const box = image.getBoundingClientRect();
+        if (Math.abs(box.width - parseFloat(style.width)) > .01 ||
+            Math.abs(box.height - parseFloat(style.height)) > .01) return false;
+      }
       if (css.transform !== 'none') {
         const m = new DOMMatrixReadOnly(css.transform);
         if (!m.is2D || m.a !== 1 || m.b || m.c || m.d !== 1) return false;
@@ -106,7 +124,7 @@
     const {zone, image} = view;
     const {source} = zone;
     const style = getComputedStyle(image);
-    if (!translations(image, style) || style.maskImage !== 'none' || !(zone.faceWidth > 0)) return null;
+    if (!translations(image, style) || style.getPropertyValue(maskImage) !== 'none' || !(zone.faceWidth > 0)) return null;
     const rect = image.getBoundingClientRect();
     const x = Math.floor(zone.x - rect.left - zone.rx) - 1;
     const y = Math.floor(zone.y - rect.top - zone.ry) - 1;
@@ -133,7 +151,7 @@
     Object.assign(canvas.style, {width: width + 'px', height: height + 'px', zIndex: style.zIndex});
     return {...view, canvas, ctx, texture, rect, x, y, width, height, left, top,
       position: style.objectPosition, dx: 0, dy: 0, clips: [],
-      original: image.style.maskImage, priority: image.style.getPropertyPriority('mask-image')};
+      original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
   }
 
   const snap = value => Math.round(value * devicePixelRatio) / devicePixelRatio;
@@ -198,8 +216,8 @@
 
   function ownsMask(effect) {
     const style = effect.image.style;
-    return effect.applied && style.maskImage === effect.applied &&
-      style.getPropertyPriority('mask-image') === 'important';
+    return effect.applied && style.getPropertyValue(maskImage) === effect.applied &&
+      style.getPropertyPriority(maskImage) === 'important';
   }
 
   function paint(effect, offset) {
@@ -209,7 +227,7 @@
     const shift = translations(image, style);
     if (ctx.isContextLost() || !shift || style.objectPosition !== effect.position ||
         box.width !== rect.width || box.height !== rect.height || style.zIndex !== canvas.style.zIndex ||
-        (effect.applied ? !ownsMask(effect) || !canvas.isConnected : style.maskImage !== 'none')) return false;
+        (effect.applied ? !ownsMask(effect) || !canvas.isConnected : style.getPropertyValue(maskImage) !== 'none')) return false;
     if (effect.last !== offset) draw(effect, offset);
     if (!effect.applied) image.after(canvas);
     const bounds = syncClips(effect, style.position);
@@ -234,10 +252,10 @@
     canvas.style.clipPath = insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
     const mask = strip('right', left - originX, effect.width) + ',' + strip('bottom', top - originY, effect.height);
     if (effect.mask !== mask) {
-      image.style.setProperty('mask-image', mask, 'important');
+      image.style.setProperty(maskImage, mask, 'important');
       effect.mask = mask;
-      effect.applied = image.style.maskImage;
-      if (!effect.applied || style.maskImage === 'none') return false;
+      effect.applied = image.style.getPropertyValue(maskImage);
+      if (!effect.applied || style.getPropertyValue(maskImage) === 'none') return false;
     }
     effect.last = offset;
     effect.painted(offset);
@@ -254,7 +272,7 @@
       cancelAnimationFrame(effect.request);
       (effect.clips[0] ?? effect.canvas).remove();
       if (ownsMask(effect)) {
-        effect.image.style.setProperty('mask-image', effect.original, effect.priority);
+        effect.image.style.setProperty(maskImage, effect.original, effect.priority);
       }
     }
 
