@@ -1,0 +1,25 @@
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {checkLinks,checkVersions,docsOnly} from './repository-checks.mjs';
+
+const read=file=>readFileSync(file,'utf8');
+const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).split('\0').filter(Boolean);
+if(process.argv[2]==='--docs-only'){
+ // Compare the PR merge result to its first parent. For pushes only skip
+ // Chromium when that parent is exactly the previous tip (single push).
+ const {GITHUB_EVENT_NAME,GITHUB_EVENT_PATH}=process.env;
+ let skip=false;
+ if(GITHUB_EVENT_NAME==='pull_request'||GITHUB_EVENT_NAME==='push'){
+  const event=JSON.parse(read(GITHUB_EVENT_PATH));
+  const base=event.pull_request?.base.sha??event.before;
+  if(/^[0-9a-f]{40}$/.test(base)&&git('rev-parse','HEAD^1')[0].trim()===base){
+   skip=docsOnly(git('diff','--no-renames','--name-only','-z',base,'HEAD','--'));
+  }
+ }
+ console.log('docs_only='+skip);
+}else{
+ const json=file=>JSON.parse(read(file));
+ checkVersions(json('extension/manifest.json'),json('package.json'),json('package-lock.json'));
+ checkLinks(new Set(git('ls-files','-z')),read);
+ console.log('Extension versions and local Markdown links verified');
+}
