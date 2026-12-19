@@ -4,52 +4,8 @@
   const {hairPatch, hairField, hairMesh, blendHair, recoverHair, hairTiming} =
     typeof module === 'object' && module.exports ? require('./official-hair.js') : globalThis.ZetaOfficialHair;
 
-  // Clip at physical pixel centers. Adjacent triangles share a half-open edge,
-  // so translucent hair never receives two blends or a transparent seam.
-  function clipTriangle(ctx, points) {
-    const first = value => Math.ceil(value - .5);
-    const ys = points.map(p => p.y);
-    const end = first(Math.max(...ys));
-    ctx.beginPath();
-    for (let row = first(Math.min(...ys)); row < end; row++) {
-      const y = row + .5;
-      let left = Infinity, right = -Infinity;
-      for (let i = 0; i < 3; i++) {
-        const p = points[i], q = points[(i + 1) % 3];
-        if ((p.y > y) === (q.y > y)) continue;
-        const x = p.x + (q.x - p.x) * ((y - p.y) / (q.y - p.y));
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-      }
-      if (first(right) > first(left)) ctx.rect(first(left), row, first(right) - first(left), 1);
-    }
-    ctx.clip();
-  }
-
-  function drawHairPatch({ctx, texture}, patch, mesh) {
-    const {width, height} = ctx.canvas;
-    const sx = width / patch.width, sy = height / patch.height;
-    const destination = ({X, Y}) => ({x: (X + patch.cx) * sx, y: (Y + patch.cy) * sy});
-    ctx.resetTransform();
-    ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(texture, 0, 0);
-    // Leave the padding and every stationary triangle exactly as cropped.
-    for (const {p, q, r, a, b, c, d} of mesh.triangles) {
-      if ([p, q, r].every(v => v.x === v.X && v.y === v.Y)) continue;
-      const x = p.x + patch.cx, y = p.y + patch.cy;
-      const origin = destination(p);
-      ctx.save();
-      try {
-        clipTriangle(ctx, [origin, destination(q), destination(r)]);
-        ctx.clearRect(0, 0, width, height);
-        ctx.setTransform(a, b * sy / sx, c * sx / sy, d,
-          origin.x - sx * (a * x + c * y), origin.y - sy * (b * x + d * y));
-        ctx.drawImage(texture, 0, 0);
-      } finally {
-        ctx.restore();
-      }
-    }
-  }
+  const {drawPixelAligned, surfaceReady} =
+    typeof module === 'object' && module.exports ? require('./official-touch-surface.js') : globalThis.ZetaOfficialTouchSurface;
 
   function deadline(ms, fn) {
     const timer = setTimeout(fn, ms);
@@ -59,7 +15,7 @@
   // The injected compositor owns image identity, layer checks, one immutable
   // crop and mask cleanup. offset() reports translation since opening or null.
   function createHairView({
-    openSurface, draw = drawHairPatch, after = deadline, now = () => performance.now(),
+    openSurface, draw = drawPixelAligned, after = deadline, now = () => performance.now(),
     request = fn => requestAnimationFrame(fn), cancel = id => cancelAnimationFrame(id)
   }) {
     let current = null;
@@ -175,6 +131,10 @@
             }
           }
           effect.drawn = blending || returned ? null : frame;
+        } else if (effect.last && !effect.surface.publish(offset)) {
+          // Ancestor clips can change without moving the image or the hand.
+          // Reuse the painted canvas and only refresh its placement and mask.
+          return effect.stop();
         }
         schedule(effect);
       } catch {
@@ -225,7 +185,11 @@
       return true;
     }
 
-    return {prepare, present, reset, now};
+    function canRelease(generation) {
+      return current?.generation === generation && surfaceReady(current.surface);
+    }
+
+    return {prepare, present, canRelease, reset, now};
   }
 
   const api = {createHairView};

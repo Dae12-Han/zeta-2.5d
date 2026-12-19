@@ -1,0 +1,49 @@
+(() => {
+  'use strict';
+
+  // The pointer ends at up. The selected session can still own a recovering patch.
+  function createTouchRouter({hair, cheek}) {
+    let active = null, visual = null;
+
+    function cancel() {
+      const previous = visual;
+      visual = null;
+      active = null;
+      previous?.session.cancel();
+    }
+
+    function down(point, target, onCancel) {
+      if (active) return false;
+      const part = target?.zone?.part;
+      const session = part === 'hair' ? hair : ['left', 'right'].includes(part) ? cheek : null;
+      if (!session) return false;
+      if (visual && (part !== visual.part || target.token !== visual.token)) cancel();
+      const press = {session, part, id: point.id, token: target.token};
+      active = visual = press;
+      const accepted = session.down(point, target, () => {
+        if (active !== press) return;
+        active = visual = null;
+        onCancel?.();
+      });
+      if (!accepted && active === press) cancel();
+      return accepted && active === press;
+    }
+
+    function move(point, history) {
+      if (active && point.id === active.id) active.session.move(point, history);
+    }
+
+    function up(point, target) {
+      if (!active || point.id !== active.id) return;
+      const {session} = active;
+      active = null;
+      return session.up(point, target);
+    }
+
+    return {down, move, up, cancel};
+  }
+
+  const api = {createTouchRouter};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else globalThis.ZetaOfficialTouchRouter = Object.freeze(api);
+})();
