@@ -165,7 +165,8 @@
       ctx, texture, left, top, width, height,
       offset() {
         const state = inspect(effect);
-        if (!state) return null;
+        // Before the first frame the canvas is intentionally detached.
+        if (!state || (effect.applied && !patchBounds(effect))) return null;
         return {x: state.box.left - rect.left, y: state.box.top - rect.top};
       },
       publish: () => publish(effect),
@@ -256,6 +257,18 @@
     return {style, box, shift};
   }
 
+  // CSS sizing and the canvas bitmap can change independently. Neither
+  // invalidates the context when a page hides or resizes our replacement.
+  function patchBounds({canvas, texture, width, height}) {
+    if (canvas.width !== texture.width || canvas.height !== texture.height ||
+        !canvas.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) ||
+        getComputedStyle(canvas).pointerEvents !== 'none') return null;
+    const box = canvas.getBoundingClientRect();
+    // A fractional translation can introduce float error in the DOMRect.
+    if (Math.abs(box.width - width) > .001 || Math.abs(box.height - height) > .001) return null;
+    return box;
+  }
+
   function publish(effect) {
     const state = inspect(effect);
     if (!state) return false;
@@ -263,10 +276,8 @@
     const {image, canvas, x, y} = effect;
     if (!effect.applied) image.after(canvas);
     const bounds = syncClips(effect, style.position);
-    const current = canvas.getBoundingClientRect();
-    // A fractional translation can introduce float error in the DOMRect.
-    if (Math.abs(current.width - effect.width) > .001 || Math.abs(current.height - effect.height) > .001 ||
-        getComputedStyle(canvas).pointerEvents !== 'none') return false;
+    const current = patchBounds(effect);
+    if (!current) return false;
     // Chromium rounds layout before applying translations. Align the mask
     // and its replacement to the same device pixels, including during motion.
     const {tx, ty, parentX, parentY} = shift;

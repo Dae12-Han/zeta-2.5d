@@ -2396,7 +2396,7 @@ test('stage 3: stopping dragstart at ' + selector + ', capture=' + capture, asyn
 });
 
 for (const part of ['hair', 'left'])
-test('stage 3: losing the painted canvas just before release cancels ' + part, async ({}, info) => {
+test('stage 3: losing the painted canvas during drag or at release cancels ' + part, async ({}, info) => {
   const context = part === 'hair' ? await withHair(info) : await open('');
   try {
     const page = await prepareCheeks(context);
@@ -2404,26 +2404,45 @@ test('stage 3: losing the painted canvas just before release cancels ' + part, a
     const body = page.locator('body'), canvas = page.locator('main canvas');
     const editor = page.locator('textarea');
     await editor.fill('원문');
-    async function stroke() {
+    const image = page.locator('main img');
+    async function drag() {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 8, y);
       await expect(canvas).toBeVisible();
       await page.mouse.move(x, y);
-      await page.mouse.up();
     }
-    // Remove the patch before document capture, without an intervening frame.
-    await page.evaluate(() => window.addEventListener('pointerup', () => {
-      const layer = document.querySelector('main canvas');
-      document.body.dataset.removed = String(!!layer);
-      layer?.remove();
-    }, {capture: true, once: true}));
-    await stroke();
-    await expect(body).toHaveAttribute('data-removed', 'true');
-    await expect(page.locator('main img')).toHaveCSS('mask-image', 'none');
-    await expect(body).not.toHaveAttribute('data-actions', /M2/);
-    await expect(editor).toHaveValue('원문');
-    await stroke();
+    for (const loss of ['removed', 'collapsed', 'resized', 'hidden', 'transparent', 'empty']) {
+      await drag();
+      const atRelease = ['removed', 'collapsed', 'resized'].includes(loss);
+      await canvas.evaluate((layer, {loss, atRelease}) => {
+        function invalidate() {
+          if (loss === 'removed') layer.remove();
+          if (loss === 'collapsed') layer.style.display = 'none';
+          if (loss === 'resized') layer.style.width = '1px';
+          if (loss === 'hidden') layer.style.visibility = 'hidden';
+          if (loss === 'transparent') layer.style.opacity = '0';
+          if (loss === 'empty') layer.width = 0;
+          document.body.dataset.loss = loss;
+        }
+        // Invalidate before document capture, without an intervening frame.
+        if (atRelease) {
+          window.addEventListener('pointerup', invalidate, {capture: true, once: true});
+        } else invalidate();
+      }, {loss, atRelease});
+      if (!atRelease) {
+        await expect(canvas).toHaveCount(0);
+        await expect(image).toHaveCSS('mask-image', 'none');
+      }
+      await page.mouse.up();
+      await expect(body).toHaveAttribute('data-loss', loss);
+      await expect(canvas).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+      await expect(body).not.toHaveAttribute('data-actions', /M2/);
+      await expect(editor).toHaveValue('원문');
+    }
+    await drag();
+    await page.mouse.up();
     if (part === 'hair') await expect(body).toHaveAttribute('data-actions', 'M2');
     else await expect(editor).toHaveValue('원문\n' + pullAction);
     await expect(canvas).toHaveCount(0);
