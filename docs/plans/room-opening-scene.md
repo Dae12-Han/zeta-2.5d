@@ -11,11 +11,11 @@
 
 ## 조사와 갭
 
-2026-12-15에 실제 제타의 Chrome 접근성과 Elements에서 첫 입력창의 Send, 가상 목록의 `player-character-divider`, 도입 이미지의 View image 버튼과 `image.zeta-ai.io/plot-intro-image/` 경로를 확인했다. 이 조사에서는 실제 시작 버튼을 누르지 않았다. 기존 [제타 어댑터](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/zeta/composer.js)는 텍스트가 있어야 전송할 수 있고, [장면 CSS](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/scene.css)는 캐릭터 기반 배경과 공통 데모 배경을 렌더링한다.
+2026-12-15에 실제 제타의 Chrome 접근성과 Elements에서 첫 입력창의 Send, 가상 목록의 `player-character-divider`, 도입 이미지의 View image 버튼과 `image.zeta-ai.io/plot-intro-image/` 경로를 확인했다. 이 조사에서는 실제 시작 버튼을 누르지 않았다. 기존 [제타 어댑터](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/zeta/composer.js)는 텍스트가 있어야 전송할 수 있고, [장면 CSS](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/scene.css)는 캐릭터 기반 배경과 공통 데모 배경을 렌더링한다.
 
 ## 설계와 검증
 
-- [제타 DOM 읽기](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/zeta/story.js)에서 마지막 가상 목록 행이 첫 입력 구분선인지 판정한다. 긴 도입 때문에 구분선이 아직 표시되지 않으면 같은 방의 제타 기본 시작 버튼을 확인한다. 대화 목록의 도입 이미지 주소도 가져온다. 제타 어댑터는 현재 방과 입력 상태를 다시 확인한 뒤 사용자가 요청한 첫 시작을 한 번만 누른다.
-- [패널 조립](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/app/panel.mjs)에서 현재 방에 요청을 보내고, [비주얼 노벨 뷰](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/novel.mjs)는 새 답변을 확인해 읽기 흐름으로 전환한다. 직접 입력에는 기존 답장 경로를 쓴다.
+- [제타 DOM 읽기](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/zeta/story.js)에서 마지막 가상 목록 행이 첫 입력 구분선인지 판정한다. 긴 도입 때문에 구분선이 아직 표시되지 않으면 같은 방의 제타 기본 시작 버튼을 확인한다. 대화 목록의 도입 이미지 주소도 가져온다. 제타 어댑터는 현재 방과 입력 상태를 다시 확인한 뒤 사용자가 요청한 첫 시작을 한 번만 누른다.
+- [패널 조립](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/app/panel.mjs)에서 현재 방에 요청을 보내고, [비주얼 노벨 뷰](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/src/scene/novel.mjs)는 새 답변을 확인해 읽기 흐름으로 전환한다. 직접 입력에는 기존 답장 경로를 쓴다.
 - 배경 표시 모듈은 기존 이미지 안전 로더를 주입받아 Canvas에 표시한다. 방별 주소만 브라우저에 최근 32개까지 보관한다. 늦게 로드된 다른 방의 이미지와 다른 용도의 CDN 이미지는 배경으로 적용하지 않는다.
 - 시작 가능 여부, 기존 초안, 중복 클릭, 새 답변 전환, 방 전환, 늦은 이미지 결과, 저장 복귀를 회귀 검사한다. 테스트와 확장 빌드 이후 로컬 브라우저에서 두 입력 흐름을 검증한다. 실제 제타에서 첫 답변을 요청하는 검증은 별도로 다룬다.

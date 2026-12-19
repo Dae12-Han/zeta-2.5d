@@ -1,6 +1,6 @@
 # 이전 플레이어와 외형 백업 복구
 
-[PR #39가 반영된 커밋](https://github.com/Dae12-Han/zeta-miyeonsi/tree/b657fd04b79401a1a00af79d672517c181ee5701)에 이전 패널과 데모, 외형 백업용 빌드가 함께 남아 있습니다. 현재 작업 폴더와 분리해서 필요한 경우에만 사용하세요.
+[PR #39가 반영된 커밋](https://github.com/Dae12-Han/zeta-2.5d/tree/b657fd04b79401a1a00af79d672517c181ee5701)에 이전 패널과 데모, 외형 백업용 빌드가 함께 남아 있습니다. 현재 작업 폴더와 분리해서 필요한 경우에만 사용하세요.
 
 **Git에서 복구하는 것은 소스 코드입니다.** 개인 외형은 기존 Chrome 프로필의 확장 저장소나 사용자가 내보낸 백업에 있습니다. 기존 확장을 삭제하거나 저장소를 초기화하면 Git으로 데이터를 복원할 수 없습니다.
 
@@ -17,7 +17,7 @@ npm run assets
 npm run assets:verify
 ```
 
-커밋이 없다고 나오면 원래 저장소에서 `git fetch origin master`로 이력을 받으세요. 얕은 복제본은 `git fetch --unshallow origin`이 필요할 수 있습니다. 당시 데모와 테스트가 필요하면 꺼낸 폴더의 [개발 안내](https://github.com/Dae12-Han/zeta-miyeonsi/blob/b657fd04b79401a1a00af79d672517c181ee5701/docs/DEVELOPMENT_GUIDE.md)를 참고하세요.
+커밋이 없다고 나오면 원래 저장소에서 `git fetch origin master`로 이력을 받으세요. 얕은 복제본은 `git fetch --unshallow origin`이 필요할 수 있습니다. 당시 데모와 테스트가 필요하면 꺼낸 폴더의 [개발 안내](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/docs/DEVELOPMENT_GUIDE.md)를 참고하세요.
 
 ## 외형 내보내기
 

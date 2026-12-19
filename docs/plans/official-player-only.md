@@ -1,6 +1,6 @@
 # 공식 플레이어 코드만 유지하기
 
-2026-12-19 · [정리 전 소스](https://github.com/Dae12-Han/zeta-miyeonsi/tree/b657fd04b79401a1a00af79d672517c181ee5701) · [제품 범위](../SRS.md#2-제품-범위와-역할)
+2026-12-19 · [정리 전 소스](https://github.com/Dae12-Han/zeta-2.5d/tree/b657fd04b79401a1a00af79d672517c181ee5701) · [제품 범위](../SRS.md#2-제품-범위와-역할)
 
 ## 변경 기준
 

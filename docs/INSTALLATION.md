@@ -1,4 +1,6 @@
-# 너와, 다음 장면 · 설치와 업데이트
+# 2.5D for Zeta · 설치와 업데이트
+
+**최애와의 거리, 0.5차원.**
 
 Chrome 116 이상에서 사용합니다. 소스에서 빌드할 때는 Node.js 20 이상으로 저장소 루트에서 `npm run build`와 `npm run check:build`를 실행하세요. 설치 폴더는 `dist/extension`입니다.
 
@@ -12,7 +14,7 @@ Chrome 116 이상에서 사용합니다. 소스에서 빌드할 때는 Node.js 2
 
 확장을 삭제하지 말고 같은 Chrome 프로필에서 업데이트하세요. 확장 ID를 유지하며 기존 외형 데이터를 지우지 않습니다. 새 화면에서는 이전 외형을 열 수 없으므로 필요한 경우 업데이트 전에 기존 장면 설정에서 외형 백업을 다운로드하세요.
 
-0.11.1부터 이전 패널과 백업 도구는 [이전 버전 복구 안내](https://github.com/Dae12-Han/zeta-miyeonsi/blob/master/docs/LEGACY_INSTALLATION.md)를 따라 별도 폴더에 꺼낼 수 있습니다. Git에는 개인 외형 데이터가 없습니다.
+0.11.1부터 이전 패널과 백업 도구는 [이전 버전 복구 안내](https://github.com/Dae12-Han/zeta-2.5d/blob/master/docs/LEGACY_INSTALLATION.md)를 따라 별도 폴더에 꺼낼 수 있습니다. Git에는 개인 외형 데이터가 없습니다.
 
 ## 권한과 저장
 

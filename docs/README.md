@@ -1,4 +1,6 @@
-# 문서 안내
+# 2.5D · 문서 안내
+
+**최애와의 거리, 0.5차원.**
 
 ## 공식 플레이어
 
@@ -7,7 +9,7 @@
 - [개발과 검증](DEVELOPMENT_GUIDE.md) · [개발·커밋 컨벤션](CONVENTIONS.md)
 - [이전 버전과 외형 백업 복구](LEGACY_INSTALLATION.md)
 
-아래 문서는 작성 당시의 개발 기록입니다. 예전 패널의 코드와 실행 명령은 [정리 전 소스](https://github.com/Dae12-Han/zeta-miyeonsi/tree/b657fd04b79401a1a00af79d672517c181ee5701)에서 확인하세요.
+아래 문서는 작성 당시의 개발 기록입니다. 예전 패널의 코드와 실행 명령은 [정리 전 소스](https://github.com/Dae12-Han/zeta-2.5d/tree/b657fd04b79401a1a00af79d672517c181ee5701)에서 확인하세요.
 
 ## 개발 기록과 판단 근거
 
