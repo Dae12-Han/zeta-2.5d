@@ -23,20 +23,17 @@
 
 ## 빌드와 테스트
 
-저장소 루트에서 Node.js 20 이상을 사용합니다. 처음 실행할 때는 테스트 의존성, [고정된 모델과 WASM](../scripts/runtime-assets.json), Chromium 다운로드에 인터넷이 필요합니다.
+저장소 루트에서 Node.js 20 이상으로 `npm ci`를 실행하세요. 개발 중에는 `npm run verify`로 버전·문서 링크와 단위 테스트를 확인합니다. 기본 검증은 모델과 Chromium 없이 실행할 수 있고, 실행 자산을 복사하는 빌드 통합 테스트는 제외합니다.
+
+브라우저와 배포본까지 확인할 때는 다음 순서로 실행합니다. 처음 두 명령은 [모델과 WASM](../scripts/runtime-assets.json), Chromium을 처음 준비하거나 버전을 바꿀 때 필요합니다.
 
 ```sh
-npm ci
-npm run check:repo
 npm run assets
-npm run assets:verify
-npm test
-npm run build
-npm run check:build
-npm run build:pages
 npx playwright install chromium
-npm run test:browser
+npm run verify:full
 ```
+
+[전체 검증](../scripts/verify.mjs)은 저장소 검사, 자산 무결성, 빌드 통합 테스트를 포함한 `npm test`, 확장 빌드와 경로 검사, 공개 가이드 빌드, Playwright 순서로 실행합니다. 두 명령 모두 단계별 소요 시간을 출력합니다. 실패하면 해당 명령과 미실행 단계를 표시하고 중단합니다. 실패 원인을 수정한 뒤 같은 검증 명령을 다시 실행하세요.
 
 [빌드](../scripts/build.mjs)는 자산을 확인하고 필요한 파일만 `dist/extension`에 복사합니다. 브라우저 테스트는 이 폴더를 로드하므로 소스를 수정하면 먼저 다시 빌드하세요. Chrome에 이미 설치했다면 확장을 새로고침한 뒤 작성하던 문장을 보관하고 제타 탭도 새로고침하세요.
 

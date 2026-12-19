@@ -12,6 +12,9 @@
     "build": "node scripts/build.mjs dist/extension",
     "build:pages": "node scripts/build-pages.mjs",
     "test": "node scripts/test.mjs",
+    "test:unit": "node scripts/test.mjs --unit",
+    "verify": "node scripts/verify.mjs",
+    "verify:full": "node scripts/verify.mjs --full",
     "check:repo": "node scripts/check-repo.mjs",
     "check:build": "node scripts/check-build.mjs",
     "test:browser": "playwright test"
