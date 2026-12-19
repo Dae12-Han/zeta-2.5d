@@ -130,18 +130,26 @@ export function checkArchitecture(sources, scripts) {
     });
   }
 
-  // detect.html starts its own global scope. Only static module edges, never
-  // reads of a global, can bring a provider into that frame at startup.
+  // Lazy imports run in the detector's frame too, but their globals are not
+  // available at startup. Neither global reads nor Node require load ES modules here.
   const imports = new Map();
-  for (const {file, node, target} of references) {
-    if (!target || node.type === 'CallExpression' || node.type === 'ImportExpression') continue;
+  for (const edge of references) {
+    const {file, node, target} = edge;
+    if (!target || node.type === 'CallExpression') continue;
     if (!imports.has(file)) imports.set(file, []);
-    imports.get(file).push(target);
+    imports.get(file).push(edge);
   }
-  const detector = new Set(['src/character/detect.mjs']);
-  for (const file of detector) {
-    for (const dependency of imports.get(file) ?? []) detector.add(dependency);
+  function detectorModules(includeDynamic) {
+    const modules = new Set(['src/character/detect.mjs']);
+    for (const file of modules) {
+      for (const {node, target} of imports.get(file) ?? []) {
+        if (includeDynamic || node.type !== 'ImportExpression') modules.add(target);
+      }
+    }
+    return modules;
   }
+  const startup = detectorModules(false);
+  const detector = detectorModules(true);
 
   for (const {file, node, name, target} of references) {
     const to = name ? providers.get(name) : target;
@@ -150,7 +158,8 @@ export function checkArchitecture(sources, scripts) {
       continue;
     }
     if (name && to === file) continue; // Idempotent startup guard.
-    if (name && detector.has(file) && !detector.has(to)) {
+    const frame = startup.has(file) ? startup : detector;
+    if (name && frame.has(file) && !frame.has(to)) {
       report(file, node, `${name} 제공자가 얼굴 인식 프레임에 없습니다. 모듈 import 또는 프레임 통신을 사용하세요.`);
     }
     graph.get(file).push({to, node});

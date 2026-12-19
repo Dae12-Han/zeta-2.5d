@@ -65,6 +65,25 @@ test('the detector frame cannot use a global published only in player content sc
   }), []);
 });
 
+test('lazy detector modules and their imports still execute in the detector frame', () => {
+  const detector = 'src/character/detect.mjs';
+  const model = 'src/character/face-auto.mjs';
+  const input = 'src/zeta/official-input.js';
+  const files = {
+    [detector]: "const model = await import('./face-auto.mjs')",
+    [model]: "import './face-geometry.mjs'; globalThis.ZetaOfficialGeometry",
+    [geometry]: 'globalThis.ZetaOfficialGeometry = {}',
+    [input]: 'globalThis.ZetaOfficialInput = {}',
+  };
+  assert.deepEqual(check(files, [input]), []);
+  for (const file of [model, geometry]) {
+    const errors = check({...files, [file]: files[file] + '; globalThis.ZetaOfficialInput'}, [input]);
+    assert.ok(errors.some(message => message.startsWith(file + ':1 ') && /ZetaOfficialInput.*프레임/.test(message)));
+  }
+  const early = "globalThis.ZetaOfficialGeometry; import('./face-auto.mjs')";
+  assert.match(check({...files, [detector]: early}, [input])[0], /ZetaOfficialGeometry.*프레임/);
+});
+
 test('static import, re-export, dynamic import and require respect ownership', () => {
   for (const code of [
     "import '../zeta/official-cheek-view.js'",
