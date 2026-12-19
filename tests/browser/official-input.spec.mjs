@@ -20,10 +20,10 @@ async function mockEmptyImage(page) {
    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}));
 }
 
-async function open(profile,folder=extension,deviceScaleFactor=1){
+async function open(profile,folder=extension,deviceScaleFactor=1,args=[]){
  const context=await chromium.launchPersistentContext(profile,{
   channel:'chromium',headless:true,deviceScaleFactor,viewport:{width:320,height:500},
-  args:['--disable-extensions-except='+folder,'--load-extension='+folder]
+  args:['--disable-extensions-except='+folder,'--load-extension='+folder,...args]
  });
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -1102,8 +1102,9 @@ test('T27: only the selected cheek moves, follows its image and returns to the o
   } finally { await context.close(); }
 });
 
-test('T27: a translucent flat sprite shows no doubled patch or mesh seams', async ({}, info) => {
-  const context = await open('');
+for (const software of [false, true])
+test('T27: translucent sprite has no doubled patch or mesh seams, software=' + software, async ({}, info) => {
+  const context = await open('', extension, 1, software ? ['--disable-gpu'] : []);
   try {
     const page = context.pages()[0];
     await page.setContent('<body style="background:black"><img style="object-fit:contain"></body>');
@@ -1188,8 +1189,13 @@ test('T27: replacing a line or image during recovery preserves the committed dra
     for (const delay of [10, 100]) {
       for (const replaceImage of [false, true]) {
         await editor.fill(delay === 10 ? expected : '원문');
+        // A replaced sprite can still have its predecessor's debug marker for one frame.
+        await page.mouse.move(0, 0);
+        await expect(left).not.toHaveAttribute('aria-label', /호버$/);
         await expect(left).toBeVisible();
         const box = await left.boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(left).toHaveAttribute('aria-label', /호버$/);
         await page.evaluate(({delay, replaceImage}) => {
           const log = document.body.dataset;
           log.checkDraft = 'true';

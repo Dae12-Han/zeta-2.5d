@@ -8,6 +8,9 @@
   function mesh({zone, left, top, width, height, profile}, offset) {
     const n = zone.fixed ? 14 : 10;
     const dx = width / n, dy = height / n;
+    // Bound coverage rounding at shared triangle edges in Chromium's software
+    // rasterizer. Keep stationary points and the perimeter exactly in place.
+    const vertex = (start, delta) => delta ? Math.round((start + delta) * 8) / 8 : start;
     for (let strength = 1; strength >= .0625; strength /= 2) {
       const points = [];
       for (let j = 0; j <= n; j++) {
@@ -15,8 +18,8 @@
           const x = i * dx, y = j * dy;
           const u = left + x - zone.x, v = top + y - zone.y;
           const weight = strength * defaults.falloff(zone, u, v, profile);
-          points.push({x, y, X: x + weight * (offset.x - offset.pinch * u),
-            Y: y + weight * (offset.y - offset.pinch * v)});
+          points.push({x, y, X: vertex(x, weight * (offset.x - offset.pinch * u)),
+            Y: vertex(y, weight * (offset.y - offset.pinch * v))});
         }
       }
       const triangles = [];
