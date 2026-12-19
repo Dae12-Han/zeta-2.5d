@@ -30,6 +30,8 @@ const files=[
   "src/character/image-loader.mjs",
   "src/touch/expression-touch.mjs",
   "src/zeta/story.js",
+  "src/zeta/official-input.js",
+  "src/zeta/official-player.js",
   "src/zeta/draft-policy.js",
   "src/zeta/draft-policy.mjs",
   "src/zeta/composer.js",

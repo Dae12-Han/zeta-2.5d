@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import input from './official-input.js';
+import legacy from './draft-policy.js';
+import {readFileSync} from 'node:fs';
+
+const {appendAction}=input;
+const tap='*볼을 손가락으로 콕 찌른다.*';
+const pull='*볼을 살짝 잡아당긴다.*';
+
+test('official drafts append after existing lines, preserving whitespace and line breaks',()=>{
+ for(const [before,after] of [
+  ['',tap],['오늘', '오늘\n'+tap],['  오늘   \n','  오늘   \n'+tap],
+  ['가\r\n나\r\n','가\r\n나\r\n'+tap],['  ','  \n'+tap]
+ ])assert.equal(appendAction(before,tap),after);
+ assert.equal(legacy.mergeAction('오늘',tap),tap+'\n오늘');
+});
+test('only an identical final content line suppresses an action',()=>{
+ for(const suffix of ['','\n','\n   \n']){
+  assert.equal(appendAction(tap+suffix,tap),tap+suffix);
+ }
+ for(const middle of [pull,'괜찮아?',tap+' 뒤에 대사']){
+  assert.equal(appendAction(tap+'\n'+middle,tap),[tap,middle,tap].join('\n'));
+ }
+});
+test('reject invalid actions and include the separator in the editor limit',()=>{
+ for(const action of ['',' ',null,'a\nb']) assert.throws(()=>appendAction('',action),{code:'invalid_action'});
+ assert.equal(appendAction('🙂','나',4),'🙂\n나');
+ assert.throws(()=>appendAction('🙂','나',3),{code:'too_long'});
+ assert.throws(()=>appendAction('',tap,0),{code:'too_long'});
+});
+test('official input loads in its own frame script without legacy chat handlers',()=>{
+ const manifest=JSON.parse(readFileSync(new URL('../../extension/manifest.json',import.meta.url)));
+ const entry=manifest.content_scripts.find(script=>script.js.includes('src/zeta/official-player.js'));
+ assert.deepEqual(entry.matches,['https://labs.zeta-ai.io/*/vn/*']);
+ assert.equal(entry.all_frames,true);
+ assert.deepEqual(entry.js,['src/zeta/official-input.js','src/zeta/official-player.js']);
+ assert.ok(manifest.permissions.includes('storage'));
+});

@@ -36,7 +36,9 @@ test('all loader modes preserve complete-line deduplication, whitespace, CRLF an
 });
 test('production manifest and both demo entry points load policy before classic composer',()=>{
   const manifest=JSON.parse(read('../../extension/manifest.json'));
-  for(const entry of manifest.content_scripts) {
+  const rooms=manifest.content_scripts.filter(entry=>entry.js.includes('src/app/content.js'));
+  assert.equal(rooms.length,1);
+  for(const entry of rooms) {
     const policy=entry.js.indexOf('src/zeta/draft-policy.js'),composer=entry.js.indexOf('src/zeta/composer.js');
     assert.ok(policy>=0&&policy<composer);assert.ok(composer<entry.js.indexOf('src/app/content.js'));
   }
