@@ -68,9 +68,16 @@
       if (current?.generation !== generation) return;
       const effect = current;
       current = null;
-      effect.clearDeadline?.();
-      if (effect.request != null) cancel(effect.request);
-      effect.surface.dispose();
+      // A failed cancellation must not leave the original image masked.
+      try {
+        effect.clearDeadline?.();
+      } finally {
+        try {
+          if (effect.request != null) cancel(effect.request);
+        } finally {
+          effect.surface.dispose();
+        }
+      }
     }
 
     function schedule(effect) {
@@ -153,16 +160,19 @@
       if (!patch || Math.max(patch.width, patch.height) > 1024) return false;
       const surface = openSurface({token: view.token, generation: view.generation, zone: view.zone, patch});
       if (!surface) return false;
-      const effect = {...view, surface, patch, start: now()};
+      const effect = {...view, surface, patch};
       current = effect;
       try {
+        effect.start = now();
+        // A completed round trip can still own a surface but has nothing to blend.
+        if (!effect.carry?.some(v => v.x || v.y)) effect.carry = null;
         const canvas = surface.ctx?.canvas;
         if (!canvas || !canvas.width || !canvas.height || Math.max(canvas.width, canvas.height) > 1024 ||
             surface.ctx.isContextLost() || surface.texture?.width !== canvas.width ||
             surface.texture.height !== canvas.height || !view.valid()) return false;
         // Replace the old patch in this task, before the browser can show a gap.
         const offset = surface.offset();
-        if (!validOffset(offset) || (view.carry && !paint(effect, view.carry, offset))) return false;
+        if (!validOffset(offset) || (effect.carry && !paint(effect, effect.carry, offset))) return false;
         schedule(effect);
         return current === effect;
       } finally {

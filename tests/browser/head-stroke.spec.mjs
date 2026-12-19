@@ -97,7 +97,7 @@ async function stage(page, kind = 'sample', realtime = false) {
       callbacks.clear();
       batch.forEach(fn => fn());
     }
-    function compare() {
+    function compare(reference = before) {
       const after = pixels();
       let outside = 0, face = 0, left = 0, right = 0, max = 0, alpha = 0;
       let mass = 0, moment = 0;
@@ -108,8 +108,8 @@ async function stage(page, kind = 'sample', realtime = false) {
           moment += (x - zone.x) * (255 - after[i]);
         }
         let diff = 0;
-        for (let k = 0; k < 4; k++) diff = Math.max(diff, Math.abs(before[i+k] - after[i+k]));
-        alpha = Math.max(alpha, Math.abs(after[i+3] - before[i+3]));
+        for (let k = 0; k < 4; k++) diff = Math.max(diff, Math.abs(reference[i+k] - after[i+k]));
+        alpha = Math.max(alpha, Math.abs(after[i+3] - reference[i+3]));
         max = Math.max(max, diff);
         if (diff <= 2) continue;
         if (y >= zone.faceTop) face++;
@@ -120,7 +120,7 @@ async function stage(page, kind = 'sample', realtime = false) {
       return {outside, face, left, right, max, alpha, shift: mass ? moment / mass : 0};
     }
     const p = (dx = 0) => ({id: 1, x: zone.x + dx, y: zone.y});
-    window.fixture = {target, p, session, tick, compare, log, stage};
+    window.fixture = {target, p, session, tick, compare, pixels, log, stage};
   }, {url, kind, realtime});
 }
 
@@ -163,16 +163,16 @@ for (const scale of [1, 2]) {
     test('fast edge return, early re-grab and outside release', async ({page}) => {
       await stage(page);
       const result = await page.evaluate(() => {
-        const {session, p, target, tick, compare, log} = window.fixture;
+        const {session, p, target, tick, compare, pixels, log} = window.fixture;
         session.down(p(59), target);
         session.move(p(59), [p(70)]);
         session.up(p(59), target);
         tick(16);
         const first = compare();
         tick(80);
-        const peak = log.peak;
+        const previous = pixels();
         session.down(p(), target);
-        const jump = Math.abs(log.peak - peak);
+        const jump = compare(previous).max;
         session.move(p(-30));
         tick(160);
         const next = compare();
@@ -182,10 +182,38 @@ for (const scale of [1, 2]) {
       });
       expect(result.first.right).toBeGreaterThan(100);
       expect(result.first.outside).toBe(0);
-      expect(result.jump).toBe(0);
+      expect(result.jump).toBeLessThanOrEqual(2);
       expect(result.next.left).toBeGreaterThan(100);
       expect(result.restored.max).toBeLessThanOrEqual(2);
       expect(result.log).toMatchObject({actions: ['M2'], crops: 2, closed: 2});
+    });
+
+    test('a tap after a completed round trip visibly presses the hair again', async ({page}) => {
+      await stage(page);
+      const result = await page.evaluate(() => {
+        const {session, p, target, tick, compare, log} = window.fixture;
+        session.down(p(59), target);
+        session.move(p(59), [p(70)]);
+        tick(16);
+        const first = compare();
+        tick(32);
+        session.up(p(59), target);
+        tick(48);
+        const rest = compare();
+        session.down(p(59), target);
+        tick(80);
+        session.up(p(59), target);
+        tick(96);
+        const tap = compare();
+        tick(210);
+        return {first, rest, tap, restored: compare(), log};
+      });
+      expect(result.first.right).toBeGreaterThan(100);
+      expect(result.rest.max).toBeLessThanOrEqual(2);
+      expect(result.tap.right).toBeGreaterThan(0);
+      expect(result.tap.outside).toBe(0);
+      expect(result.restored.max).toBeLessThanOrEqual(2);
+      expect(result.log).toMatchObject({actions: ['M2'], closed: 2});
     });
 
     for (const kind of ['translucent', 'small']) {

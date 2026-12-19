@@ -16,13 +16,22 @@ function fixture() {
   const frames = [], disposed = [], actions = [], invalidations = [];
   const state = {offset: {x: 0, y: 0}, width: 72};
   const view = hairView.createHairView({
-    now: () => time,
+    now() {
+      if (state.failClock) throw new Error('clock failed');
+      return time;
+    },
     after(ms, fn) {
       deadlines.set(fn, ms);
-      return () => deadlines.delete(fn);
+      return () => {
+        deadlines.delete(fn);
+        if (state.failDeadline) throw new Error('deadline cleanup failed');
+      };
     },
     request(callback) { queue.set(++key, callback); return key; },
-    cancel(id) { queue.delete(id); },
+    cancel(id) {
+      queue.delete(id);
+      if (state.failCancel) throw new Error('frame cleanup failed');
+    },
     openSurface({generation, token, patch}) {
       if (state.unavailable || token !== target.token) return null;
       const texture = {width: state.width, height: patch.height};
@@ -162,7 +171,7 @@ test('an outside release drops queued paint and cancels without input', () => {
 });
 
 test('unsafe or unavailable surfaces are rejected and acquired resources released', () => {
-  for (const issue of [{unavailable: true}, {lost: true}, {width: 1025}, {offset: null}]) {
+  for (const issue of [{unavailable: true}, {failClock: true}, {lost: true}, {width: 1025}, {offset: null}]) {
     const {session, state, queue, disposed} = fixture();
     Object.assign(state, issue);
     assert.equal(session.down(point(), target), false);
@@ -208,4 +217,51 @@ test('the cleanup deadline survives a missed frame but cannot stop a re-grab', (
   assert.deepEqual(disposed, [1, 2]);
   assert.equal(queue.size, 0);
   assert.equal(deadlines.size, 0);
+});
+
+test('a round trip already at rest does not suppress the next quick tap or stroke', () => {
+  for (const drag of [false, true]) {
+    const {session, frames, tick, actions} = fixture();
+    session.down(point(184), target);
+    session.move(point(184), [point(192)]);
+    tick(16);
+    tick(32);
+    session.up(point(184), target);
+    tick(48);
+    assert.equal(peak(frames.at(-1)), 0);
+
+    const start = drag ? point(142) : point();
+    session.down(start, target);
+    if (drag) session.move(start, [point()]);
+    tick(64);
+    if (drag) assert.equal(frames.at(-1)[60].x, 2.8);
+    session.up(start, target);
+    tick(80);
+    if (!drag) assert.ok(frames.at(-1)[60].y > 0);
+    assert.deepEqual(actions, drag ? ['M2', 'M2'] : ['M2']);
+  }
+});
+
+test('each cleanup still runs after another fails, including during recovery', () => {
+  for (const failure of ['failCancel', 'failDeadline']) {
+    const {session, tick, state, queue, deadlines, disposed, actions} = fixture();
+    session.down(point(), target);
+    session.move(point(160));
+    tick(16);
+    if (failure === 'failDeadline') session.up(point(160), target);
+    const [late] = queue.values();
+    state[failure] = true;
+    session.cancel();
+    session.cancel();
+    assert.equal(queue.size, 0);
+    assert.equal(deadlines.size, 0);
+    assert.deepEqual(disposed, [1]);
+    state[failure] = false;
+    assert.ok(session.down(point(), target));
+    late();
+    session.up(point(160), target);
+    tick(246);
+    assert.deepEqual(disposed, [1, 2]);
+    assert.deepEqual(actions, failure === 'failDeadline' ? ['M2', 'M2'] : ['M2']);
+  }
 });
