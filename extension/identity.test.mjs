@@ -10,9 +10,11 @@ test('unpacked updates use a fixed public key and retain the extension storage o
  const id=[...createHash('sha256').update(bytes).digest('hex').slice(0,32)].map(c=>String.fromCharCode(97+parseInt(c,16))).join('');
  assert.equal(id,'pkifhdilgnbhmbbinobfhkhibcaojkel');
  assert.deepEqual(manifest.permissions,['storage']);
- for(const field of ['action','background','side_panel','host_permissions','web_accessible_resources']){
+ for(const field of ['action','background','side_panel']){
   assert.equal(Object.hasOwn(manifest,field),false,field);
  }
+ assert.deepEqual(manifest.host_permissions,['https://assets-labs.zeta-ai.io/*']);
+ assert.deepEqual(manifest.web_accessible_resources,[{resources:['src/character/detect.html'],matches:['https://labs.zeta-ai.io/*']}]);
  assert.equal(manifest.content_scripts.length,1);
  assert.deepEqual(manifest.content_scripts[0].matches,['https://labs.zeta-ai.io/*/vn/*']);
 });

@@ -34,6 +34,6 @@ test('official input loads in its own frame script without legacy chat handlers'
  const entry=manifest.content_scripts.find(script=>script.js.includes('src/zeta/official-player.js'));
  assert.deepEqual(entry.matches,['https://labs.zeta-ai.io/*/vn/*']);
  assert.equal(entry.all_frames,true);
- assert.deepEqual(entry.js,['src/zeta/official-input.js','src/zeta/official-player.js']);
+ assert.deepEqual(entry.js,['src/zeta/official-input.js','src/zeta/official-hover.js','src/zeta/official-player.js']);
  assert.ok(manifest.permissions.includes('storage'));
 });

@@ -6,7 +6,9 @@
 
 ## 현재 배포 구조
 
-`npm run build`는 `extension/manifest.json`에 등록한 두 콘텐츠 스크립트와 설치 안내를 `dist/extension`에 복사합니다. `npm run check:build`로 경로를 확인합니다. 기본 빌드는 MediaPipe 다운로드가 필요 없습니다.
+`npm run build`는 `extension/manifest.json`에 등록한 세 콘텐츠 스크립트와 얼굴 인식 모듈, 모델, 설치 안내를 `dist/extension`에 복사합니다. `npm run check:build`로 경로를 확인합니다. 빌드 시 MediaPipe 자산을 검증하고 누락된 파일을 내려받습니다.
+
+- `official-hover.js`는 현재 캐릭터 이미지를 확장 프레임의 `detect.mjs`에 전달하고 반환된 좌표를 화면에 맞춥니다. 터치가 켜진 상태에서 Shift를 누른 채 터치 버튼을 클릭하면 인식 영역을 확인할 수 있습니다. 여러 인물의 영역이 겹치면 해당 위치에 반응하지 않습니다. 녹색은 커서가 닿은 부위입니다.
 
 - `official-player.js`가 공식 플레이 방에 토글을 표시하고 프레임과 방 전환을 처리합니다.
 - `official-input.js`는 제스처 확정 시 호출할 초안 처리 모듈입니다. 제스처 호출은 아직 테스트 환경에서만 연결합니다.

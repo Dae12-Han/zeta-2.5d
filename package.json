@@ -1,8 +1,8 @@
 {
   "name": "zeta-miyeonsi",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
-  "description": "제타 공식 비주얼노벨 플레이 화면에서 캐릭터 터치 설정을 켜고 끕니다.",
+  "description": "제타 공식 비주얼노벨에서 캐릭터의 머리와 볼에 마우스를 올려 조작 영역을 확인하세요.",
   "engines": {
     "node": ">=20"
   },

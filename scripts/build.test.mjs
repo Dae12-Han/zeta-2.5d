@@ -61,10 +61,11 @@ test('official build replaces old panel files without changing the storage ident
  const current=await readManifest();
  assert.equal(current.key,previous.key);
  assert.ok(current.key);
- for(const file of [previous.side_panel.default_path,previous.background.service_worker,'src/app/content.js','vendor']){
+ for(const file of [previous.side_panel.default_path,previous.background.service_worker,'src/app/content.js','src/touch']){
   await assert.rejects(stat(path.join(dir,file)),{code:'ENOENT'});
  }
- assert.match(f.run('check-build.mjs'),/Build paths verified: 2/);
+ for(const asset of f.manifest.assets)assert.equal((await stat(path.join(dir,asset.path))).size,asset.bytes);
+ assert.match(f.run('check-build.mjs'),/Build paths verified: 11\b/);
 });
 
 test('a failed pre-key export leaves the installed official build usable',async t=>{
@@ -76,7 +77,8 @@ test('a failed pre-key export leaves the installed official build usable',async 
  assert.throws(()=>execFileSync(process.execPath,['scripts/build-legacy.mjs','dist/extension','--legacy-id'],
   {cwd:f.dir,stdio:'pipe'}),/npm run assets/);
  assert.equal(await readFile(file,'utf8'),before);
- assert.match(f.run('check-build.mjs'),/Build paths verified: 2/);
+ for(const asset of f.manifest.assets)assert.equal((await stat(path.join(path.dirname(file),asset.path))).size,asset.bytes);
+ assert.match(f.run('check-build.mjs'),/Build paths verified: 11\b/);
 });
 
 test('the original pre-key command exports in place and both restore links resolve',async t=>{
@@ -97,9 +99,9 @@ test('the original pre-key command exports in place and both restore links resol
  const log=build();
  const backup=log.match(/기존 폴더 보관 위치: (.+)/)[1];
  assert.equal(await readFile(path.join(backup,'user-notes.txt'),'utf8'),'보존');
- assert.deepEqual((await readdir(output)).sort(),['README.md','manifest.json','src']);
- assert.deepEqual((await readdir(path.join(output,'src'))),['zeta']);
- assert.deepEqual((await readdir(path.join(output,'src/zeta'))).sort(),['official-input.js','official-player.js']);
+ assert.deepEqual((await readdir(output)).sort(),['LICENSES','README.md','THIRD_PARTY_NOTICES.md','manifest.json','scripts','src','vendor']);
+ assert.deepEqual((await readdir(path.join(output,'src'))).sort(),['character','zeta']);
+ assert.deepEqual((await readdir(path.join(output,'src/zeta'))).sort(),['official-hover.js','official-input.js','official-player.js']);
 });
 
 test('custom output refuses an unrelated non-empty directory',async t=>{

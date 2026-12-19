@@ -64,8 +64,7 @@
    return url.origin===assetOrigin&&url.pathname.startsWith('/assets/')&&!url.username&&!url.password?url.href:null;
   }catch{return null;}
  }
- function sceneSprite(dialogue,text){
-  const speaker=text.split('\n',1)[0].trim();
+ function sceneSprites(dialogue){
   for(let area=dialogue.parentElement;area&&area!==document.documentElement;area=area.parentElement){
    const sprites=[...area.querySelectorAll('img[alt]')].flatMap(image=>{
     const name=image.alt.trim();
@@ -74,15 +73,17 @@
     const url=assetURL(image),{width,height}=image.getBoundingClientRect();
     return url&&width>=48&&height>=64?[{image,url,name:name.slice(0,80)}]:[];
    });
-   if(sprites.length===1)return sprites[0];
-   if(sprites.length>1){
-    const matches=sprites.filter(sprite=>sprite.name===speaker);
-    return matches.length===1?matches[0]:null;
-   }
+   if(sprites.length)return sprites;
   }
-  return null;
+  return [];
  }
-
+ function sceneSprite(dialogue,text){
+  const sprites=sceneSprites(dialogue);
+  if(sprites.length===1)return sprites[0];
+  const speaker=text.split('\n',1)[0].trim();
+  const matches=sprites.filter(sprite=>sprite.name===speaker);
+  return matches.length===1?matches[0]:null;
+ }
 
  function scene(editor){
   const key=roomKey();
@@ -273,6 +274,15 @@
    const controller=new AbortController();
    const composer=createOfficialComposer({signal:controller.signal,binding});
    session={controller,composer};
+   session.toggleDebug=globalThis.ZetaOfficialHover.start({
+    root,signal:controller.signal,notify:inform,
+    resolve(){
+     const dialogue=playerDialogue();
+     if(!dialogue || roomKey()!==room)return [];
+     return sceneSprites(dialogue).filter(({image})=>image.complete&&image.naturalWidth)
+      .map(sprite=>({...sprite,dialogue}));
+    }
+   });
   }
   button.textContent=enabled?'터치 켜짐':'터치 꺼짐';
   button.title='캐릭터 터치 '+(enabled?'끄기':'켜기');
@@ -331,6 +341,7 @@
  button.addEventListener('click',async event=>{
   event.stopPropagation();
   if(!event.isTrusted || button.disabled)return;
+  if(event.shiftKey&&session?.toggleDebug){session.toggleDebug();return;}
   button.disabled=true;
   const previous=enabled;
   apply(!previous);
