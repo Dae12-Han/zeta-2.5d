@@ -29,6 +29,42 @@ test('local bindings and object keys do not hide real global references elsewher
   assert.match(errors[1], /:2 .*document/);
 });
 
+test('gesture policies receive viewport measurements and time from their caller', () => {
+  for (const name of ['devicePixelRatio', 'innerWidth', 'innerHeight', 'performance', 'ResizeObserver']) {
+    const errors = check({[cheek]: `const read = () => ${name}`});
+    assert.match(errors[0], new RegExp(`official-cheek.js:1 .*${name}`));
+  }
+  assert.deepEqual(check({
+    [cheek]: 'function snap(x, devicePixelRatio) { return x * devicePixelRatio; }',
+    [view]: 'const viewport = [innerWidth, innerHeight, devicePixelRatio, performance.now()];',
+  }), []);
+});
+
+test('the detector frame cannot use a global published only in player content scripts', () => {
+  const detector = 'src/character/detect.mjs';
+  const model = 'src/character/face-auto.mjs';
+  const input = 'src/zeta/official-input.js';
+  const api = 'globalThis.ZetaOfficialInput = {}';
+  const files = {
+    [input]: api,
+    [player]: 'globalThis.ZetaOfficialInput',
+    [detector]: "import './face-auto.mjs'",
+    [model]: '',
+  };
+  const scripts = [input, player];
+  assert.deepEqual(check(files, scripts), []);
+  for (const file of [detector, model]) {
+    const errors = check({...files, [file]: 'const {ZetaOfficialInput} = window'}, scripts);
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0].startsWith(file + ':1 '));
+    assert.match(errors[0], /ZetaOfficialInput.*프레임/);
+  }
+  assert.deepEqual(check({
+    [detector]: "import './face-auto.mjs'; globalThis.ZetaOfficialLocal",
+    [model]: 'globalThis.ZetaOfficialLocal = {}',
+  }), []);
+});
+
 test('static import, re-export, dynamic import and require respect ownership', () => {
   for (const code of [
     "import '../zeta/official-cheek-view.js'",

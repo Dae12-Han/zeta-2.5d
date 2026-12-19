@@ -22,10 +22,14 @@ const layers = new Map([
 const browserGlobals = new Set(['globalThis', 'window', 'self']);
 const environment = new Set([
   'window', 'document', 'chrome', 'browser', 'self', 'navigator', 'location', 'history',
+  'parent', 'top', 'frames', 'screen', 'devicePixelRatio', 'innerWidth', 'innerHeight',
+  'visualViewport', 'matchMedia', 'scrollX', 'scrollY', 'performance',
   'localStorage', 'sessionStorage', 'indexedDB', 'fetch', 'XMLHttpRequest', 'WebSocket',
   'Image', 'Element', 'HTMLElement', 'Node', 'DOMParser', 'OffscreenCanvas', 'MutationObserver',
   'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'addEventListener',
-  'setTimeout', 'setInterval', 'process', 'global', 'Buffer',
+  'removeEventListener', 'ResizeObserver', 'IntersectionObserver', 'CSSStyleSheet', 'NodeFilter',
+  'HTMLImageElement', 'DOMMatrixReadOnly', 'createImageBitmap', 'MessageChannel',
+  'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'process', 'global', 'Buffer',
 ]);
 
 function walk(node, visit, parent) {
@@ -121,6 +125,19 @@ export function checkArchitecture(sources, scripts) {
     });
   }
 
+  // detect.html starts its own global scope. Only static module edges, never
+  // reads of a global, can bring a provider into that frame at startup.
+  const imports = new Map();
+  for (const {file, node, target} of references) {
+    if (!target || node.type === 'CallExpression' || node.type === 'ImportExpression') continue;
+    if (!imports.has(file)) imports.set(file, []);
+    imports.get(file).push(target);
+  }
+  const detector = new Set(['src/character/detect.mjs']);
+  for (const file of detector) {
+    for (const dependency of imports.get(file) ?? []) detector.add(dependency);
+  }
+
   for (const {file, node, name, target} of references) {
     const to = name ? providers.get(name) : target;
     if (!to) {
@@ -128,6 +145,9 @@ export function checkArchitecture(sources, scripts) {
       continue;
     }
     if (name && to === file) continue; // Idempotent startup guard.
+    if (name && detector.has(file) && !detector.has(to)) {
+      report(file, node, `${name} 제공자가 얼굴 인식 프레임에 없습니다. 모듈 import 또는 프레임 통신을 사용하세요.`);
+    }
     graph.get(file).push({to, node});
     if (layers.get(to) === 'entry' || layers.get(file) === 'policy' && layers.get(to) !== 'policy') {
       report(file, node, `역방향 의존 → ${to}. 조립 진입점에서 필요한 동작을 주입하세요.`);
