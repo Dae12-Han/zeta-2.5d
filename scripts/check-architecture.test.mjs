@@ -80,6 +80,35 @@ test('static import, re-export, dynamic import and require respect ownership', (
   assert.match(check({'src/new.js': ''})[0], /역할/);
 });
 
+test('constant template paths resolve like quoted paths, but interpolated paths stay unknown', () => {
+  for (const load of ['require', 'import']) {
+    const read = load + '(`./official-cheek.js`)';
+    assert.deepEqual(check({[view]: read, [cheek]: ''}), []);
+    const reverse = load + '(`./official-cheek-view.js`)';
+    assert.match(check({[cheek]: reverse, [view]: ''})[0], /역방향/);
+    assert.match(check({[view]: load + '(`./${name}.js`)'})[0], /문자열/);
+  }
+});
+
+test('policies may destructure only named policy APIs from globalThis', () => {
+  const hair = 'src/zeta/official-hair.js';
+  const files = {[cheek]: 'globalThis.ZetaOfficialCheek = {}'};
+  for (const read of [
+    'const {ZetaOfficialCheek: api} = globalThis',
+    'let api; ({[`ZetaOfficialCheek`]: api} = globalThis)',
+  ]) {
+    assert.deepEqual(check({...files, [hair]: read}, [cheek, hair]), []);
+    assert.match(check({...files, [hair]: read}, [hair, cheek])[0], /먼저 로드/);
+    assert.match(check({[view]: files[cheek], [hair]: read})[0], /역방향/);
+  }
+  for (const key of ['document', '...rest', '[key]: value']) {
+    const read = 'const {ZetaOfficialCheek, ' + key + '} = globalThis';
+    assert.ok(check({...files, [hair]: read}).some(message => message.includes('globalThis')));
+  }
+  const fallback = 'const {ZetaOfficialCheek = document} = globalThis';
+  assert.match(check({...files, [hair]: fallback})[0], /document/);
+});
+
 test('even valid layer dependencies cannot form a cycle', () => {
   const files = {[geometry]: 'export const n = 1', [zones]: "import './face-geometry.mjs'"};
   assert.deepEqual(check(files), []);

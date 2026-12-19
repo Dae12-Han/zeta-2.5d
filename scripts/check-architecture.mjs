@@ -42,18 +42,20 @@ function walk(node, visit, parent) {
   }
 }
 
+function staticString(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+  if (node?.type === 'TemplateLiteral' && !node.expressions.length) return node.quasis[0].value.cooked;
+}
+
 function modulePath(file, source) {
-  if (typeof source?.value !== 'string') return null;
-  const specifier = source.value;
-  if (!specifier.startsWith('./') && !specifier.startsWith('../')) return null;
+  const specifier = staticString(source);
+  if (!specifier || !specifier.startsWith('./') && !specifier.startsWith('../')) return null;
   return posix.join(posix.dirname(file), specifier);
 }
 
 function apiName(key, computed) {
-  if (!key) return;
-  let name = !computed && key.type === 'Identifier' ? key.name : key.value;
-  if (key.type === 'TemplateLiteral' && !key.expressions.length) name = key.quasis[0].value.cooked;
-  if (typeof name === 'string' && name.startsWith('ZetaOfficial')) return name;
+  const name = !computed && key?.type === 'Identifier' ? key.name : staticString(key);
+  if (name?.startsWith('ZetaOfficial')) return name;
 }
 
 // Content scripts publish globals rather than ES exports. Resolve consumers only
@@ -110,10 +112,13 @@ export function checkArchitecture(sources, scripts) {
         const pattern = parent.type === 'VariableDeclarator' ? parent.id :
           parent.type === 'AssignmentExpression' && parent.right === node ? parent.left : null;
         if (pattern?.type === 'ObjectPattern') {
+          let onlyApis = pattern.properties.length > 0;
           for (const property of pattern.properties) {
             const name = apiName(property.key, property.computed);
             if (name) references.push({file, node: property, name});
+            else onlyApis = false;
           }
+          if (node.name === 'globalThis' && onlyApis) return;
         }
       }
       if (node.name === 'globalThis' && parent.object === node) return;
