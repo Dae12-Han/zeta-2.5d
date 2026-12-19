@@ -540,6 +540,7 @@ test('hand renders in the embedded player with debug off and an underlying custo
   const hand=player.locator('[data-hand]');
   await expect(hand).toBeVisible();
   await expect(hand.locator('path').first()).toBeVisible();
+  await expect(actor).toHaveCSS('cursor','none',{timeout:2000});
   await expect(player.locator('[data-zone]')).toHaveCount(0);
   const clip=await hand.boundingBox();
   const openPixels=await page.screenshot({clip});
@@ -550,5 +551,42 @@ test('hand renders in the embedded player with debug off and an underlying custo
   await page.mouse.move(315,490);
   await expect(hand).toHaveCount(0);
   await expect(actor).toHaveCSS('cursor','crosshair');
+  expect(await actor.evaluate(el=>el.style.getPropertyPriority('cursor'))).toBe('important');
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await expect(hand).toBeVisible();
+  await actor.evaluate(el=>el.style.setProperty('cursor','help','important'));
+  await expect(actor).toHaveCSS('cursor','none');
+  await player.getByRole('button',toggle).focus();
+  await page.keyboard.press('Space');
+  await expect(hand).toHaveCount(0);
+  await expect(actor).toHaveCSS('cursor','help');
+ }finally{await context.close();}
+});
+
+test('stationary pointer follows a moving actor without another mouse event',async()=>{
+ const context=await open('');
+ try{
+  const page=context.pages()[0];
+  await page.goto(room);
+  const actor=page.locator('main img');
+  const toggleButton=page.getByRole('button',toggle);
+  await expect(toggleButton).toHaveAttribute('aria-description','머리와 양쪽 볼 인식 완료');
+  await actor.evaluate(el=>{el.style.transition='transform 250ms linear';});
+  await toggleButton.click({modifiers:['Shift']});
+  const hair=page.locator('[data-zone="hair"]');
+  await expect(hair).toBeVisible();
+  const box=await hair.boundingBox();
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  const hand=page.locator('[data-hand]');
+  await expect(hand).toBeVisible();
+  const move=dx=>actor.evaluate(async(el,dx)=>{
+   el.style.transform='translateX('+dx+'px)';
+   await Promise.all(el.getAnimations().map(a=>a.finished));
+  },dx);
+  await move(70);
+  await expect(hand).toHaveCount(0,{timeout:2000});
+  await expect.poll(async()=> (await hair.boundingBox()).x).toBeCloseTo(box.x+70,0);
+  await move(0);
+  await expect(hand).toBeVisible();
  }finally{await context.close();}
 });

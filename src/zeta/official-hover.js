@@ -26,13 +26,13 @@
   let ready=false,id=0,actors=[],pending=null,point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,timer;
   const markers=[];
+  const moving=new Set();
   const diagnostic=document.createElement('output');
   diagnostic.style.pointerEvents='none';
   const toggle=root.querySelector('button');
   const setStatus=text=>toggle.setAttribute('aria-description',text);
   setStatus('캐릭터를 기다리는 중');
-  const style=document.createElement('style');
-  style.textContent='[data-zeta-face-hover]{cursor:none!important}';
+  let previousCursor;
   // The player can draw its own pointer. Render the hand above the scene without
   // taking pointer events away from the underlying player controls.
   const hand=document.createElement('div');
@@ -44,15 +44,35 @@
     <path d="M10 28c0-3-5-7-6-11-1-3 1-5 4-4v-2c0-4 4-5 6-3 1-3 5-3 6 0 2-2 5 0 5 3 3-1 4 2 3 6l-1 4-4 7ZM8 13l5 2c3 1 2 5-1 5l-3-1m5-11v4m6-4v5m5-2v4"/>
    </svg>`;
   const [openHand,closedHand]=hand.querySelectorAll('path');
-  document.documentElement.append(style);
 
+  function ownsCursor(){
+   return marked.style.cursor==='none'&&marked.style.getPropertyPriority('cursor')==='important';
+  }
+  function hideCursor(target){
+   // A page may replace its inline cursor during hover. Preserve its latest declaration.
+   if(marked===target&&ownsCursor())return;
+   marked=target;
+   previousCursor={value:target.style.cursor,priority:target.style.getPropertyPriority('cursor')};
+   target.style.setProperty('cursor','none','important');
+  }
   function clearCursor(){
+   if(marked&&ownsCursor()){
+    marked.style.setProperty('cursor',previousCursor.value,previousCursor.priority);
+   }
    marked?.removeAttribute('data-zeta-face-hover');
    marked=null;
    hand.remove();
   }
   function paint(){
    paintFrame=0;
+   if(signal.aborted)return;
+   // A transform changes the painted position without resizing the image.
+   for(const element of moving){
+    if(!element.isConnected||!element.getAnimations().some(a=>a.playState==='running')){
+     moving.delete(element);
+    }
+   }
+   if(moving.size&&(point||debug))schedulePaint();
    const target=point && document.elementFromPoint(point.x,point.y);
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],a,input,textarea,select,[contenteditable],video');
@@ -87,7 +107,7 @@
    }
    if(marked!==target||!part)clearCursor();
    if(part){
-    marked=target;
+    hideCursor(target);
     marked.dataset.zetaFaceHover=point.down?'down':part;
     const state=point.down?'closed':'open';
     if(hand.dataset.hand!==state){
@@ -169,6 +189,7 @@
     }
     advance();
    }else actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
+   cancelAnimationFrame(paintFrame);
    paint();
   }
   function scheduleRefresh(){
@@ -178,6 +199,17 @@
   observer.observe(document.body,{subtree:true,childList:true,characterData:true,
    attributeFilter:['alt','src','srcset','hidden','style','class','aria-hidden']});
   const options={signal,capture:true,passive:true};
+  function motion(event){
+   if(actors.some(actor=>event.target.contains(actor.image))){
+    moving.add(event.target);
+    schedulePaint();
+   }
+  }
+  for(const type of ['transitionrun','animationstart'])document.addEventListener(type,motion,options);
+  // Also rediscover actors that became visible during the transition.
+  for(const type of ['transitionend','transitioncancel','animationend','animationcancel']){
+   document.addEventListener(type,scheduleRefresh,options);
+  }
   // Scrolling can place the pointer over a different part without a pointermove.
   for(const type of ['pointerover','pointermove','pointerdown','pointerup','wheel']){
    document.addEventListener(type,event=>{
@@ -218,9 +250,9 @@
    port.close();
    diagnostic.remove();
    frame.remove();
-   style.remove();
    for(const marker of markers)marker.remove();
    toggle.removeAttribute('aria-description');
+   moving.clear();
    cache.clear();
   },{once:true});
   scheduleRefresh();
