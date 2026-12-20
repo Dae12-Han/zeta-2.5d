@@ -15,13 +15,14 @@ function writable(input) {
   input.getAttribute('aria-disabled') !== 'true' && input.getAttribute('aria-readonly') !== 'true';
 }
 
-function officialEditor(doc, binding = {}) {
+function findEditor(doc, binding) {
  // Keep proof of each rich editor's prompt within this room. An ambiguous
  // lookup must not make a still-visible draft disappear from the next count.
  const richLabels = binding.richLabels ??= new WeakMap();
- const matches = [...doc.querySelectorAll(EDITORS)].filter(input => {
-  if (!input.isConnected || !input.getClientRects().length ||
-      !input.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false;
+ const visible = [...doc.querySelectorAll(EDITORS)].filter(input =>
+  input.isConnected && input.getClientRects().length &&
+  input.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}));
+ const matches = visible.filter(input => {
   const label = input.getAttribute('aria-label') || '';
   const hints = ['placeholder', 'data-placeholder'].map(key => input.getAttribute(key) || '');
   // Rich text editors may put their empty-state prompt on a child paragraph.
@@ -35,7 +36,11 @@ function officialEditor(doc, binding = {}) {
   richLabels.delete(input);
   return false;
  });
- return matches.length === 1 ? matches[0] : null;
+ return {node: matches.length === 1 ? matches[0] : null, hasVisibleEditor: visible.length > 0};
+}
+
+function officialEditor(doc, binding = {}) {
+ return findEditor(doc, binding).node;
 }
 
 function read(input) {
@@ -68,11 +73,12 @@ function appendAction(draft, action, limit) {
 }
 
 function createOfficialComposer({doc = document, signal, binding = {}}) {
- function editor() {
-  const node = officialEditor(doc, binding);
-  binding.node = node;
-  return node;
+ function editorState() {
+  const state = findEditor(doc, binding);
+  binding.node = state.node;
+  return state;
  }
+ const editor = () => editorState().node;
  // Typing can remove the empty-state prompt before the first gesture.
  doc.addEventListener('beforeinput', event => {
   if (event.target.isContentEditable && event.target !== binding.node) editor();
@@ -95,6 +101,7 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
 
  return {
   editor,
+  editorState,
   isComposing: () => Boolean(composing?.isConnected),
   async stage(action, isCurrent, initialEditor) {
    checkBeforeWrite(isCurrent);

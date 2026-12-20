@@ -31,10 +31,9 @@
     return true; // The first primary click expires the expectation even on mismatch.
   }
 
-  // Cancelling a native image drag makes Chromium emit an extra click. The
-  // original press can outlive the whole mount (e.g. the toggle was turned off).
-  // Keep only its origin, never the gesture, player or rendering callbacks.
-  function guardDragClick(win, {id, element}) {
+  // Native image drags and previews cancelled by a new line can still
+  // produce a click after the gesture and its view have been disposed.
+  function guardReleaseClick(win, {id, element}, zone) {
     const lifetime = new AbortController();
     const options = {capture: true, signal: lifetime.signal};
     const stop = () => lifetime.abort();
@@ -42,6 +41,7 @@
     function trackRelease(event) {
       if (!mouse(event) || event.pointerId !== id || (event.buttons & 1)) return;
       if (event.button !== 0) return stop();
+      if (zone && !globalThis.ZetaOfficialTouchMath.inside(zone, sample(event))) return stop();
       expected = expectedClick({id, element}, event);
     }
     // Observe release before the mounted handler can consume a handled stroke.
@@ -85,6 +85,7 @@
       // A deferred IME press needs capture and preventDefault even on hair.
       const hair = accepted !== 'deferred' && target?.zone?.part === 'hair';
       pointer = {element: event.target, id: point.id, chord: false, hair};
+      if (accepted === 'preview') guardReleaseClick(win, pointer, target.zone);
       if (hair) {
         // Track on the document without retargeting native outside clicks.
         pointer.image = imageFor?.(target.token) ?? event.target;
@@ -173,7 +174,7 @@
       event.preventDefault();
       if (event.defaultPrevented && !pointer.blockedDrag) {
         pointer.blockedDrag = true;
-        guardDragClick(win, pointer);
+        guardReleaseClick(win, pointer);
       }
     }
 

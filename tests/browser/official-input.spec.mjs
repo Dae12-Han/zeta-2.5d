@@ -862,7 +862,8 @@ test('FR-06: a deferred second press keeps its notice after the first confirmati
         }
         await page.mouse.click(x, y);
         notice = await status.textContent();
-        expect(notice).toContain(mode === 'composing' ? '글자 입력' : '입력창을 하나만');
+        if (mode === 'missing') expect(notice).toBe('');
+        else expect(notice).toContain(mode === 'composing' ? '글자 입력' : '입력창을 하나만');
       });
       expect.soft(await status.textContent(), mode).toBe(notice);
       expect(await editor.inputValue()).toBe(mode === 'composing' ? '원문나' : '원문\n' + action);
@@ -3957,6 +3958,62 @@ async function shadowStage(page) {
     dialogue.querySelectorAll('p').forEach(p => p.remove());
   }, shadowFilter(4));
 }
+
+for (const part of ['hair', 'right']) test('T47: visual touch before replying on ' + part, async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    const body = page.locator('body'), editor = page.locator('textarea');
+    const image = page.locator('img[alt="인물"]');
+    const patch = page.locator('main canvas[aria-hidden=true]:not([data-zeta-gaze])');
+    await page.locator('form').evaluate(form => {
+      const line = document.createElement('p');
+      line.textContent = '첫 장면';
+      form.before(line);
+      window.replyForm = form;
+      form.remove();
+      document.addEventListener('input', () => document.body.dataset.edited = 'yes');
+    });
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const box = await page.locator('[data-zone=' + part + ']').first().boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const drag = async () => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + (part === 'hair' ? 8 : 4), y, {steps: 4});
+      await expect(patch).toBeVisible({timeout: 2000});
+      await expect(image).toHaveCSS('mask-image', /gradient/);
+    };
+    await drag();
+    await page.mouse.up();
+    await expect(patch).toHaveCount(0);
+    await expect(image).toHaveCSS('mask-image', 'none');
+    await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toBeEmpty();
+
+    await drag();
+    await page.locator('section p').evaluate(line => { line.textContent = '다른 장면'; });
+    await expect(patch).toHaveCount(0);
+    await page.mouse.up();
+    await expect(body).toHaveAttribute('data-progress', '0');
+
+    await drag();
+    await page.locator('section').evaluate(scene => scene.append(window.replyForm));
+    await page.mouse.up();
+    await expect(patch).toHaveCount(0);
+    await expect(editor).toHaveValue('');
+    await expect(body).not.toHaveAttribute('data-edited', 'yes');
+    await expect(editor).not.toBeFocused();
+    await drag();
+    await page.mouse.up();
+    await expect(editor).toHaveValue(part === 'hair' ? hairAction : pullAction);
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+    await page.mouse.click(480, 320);
+    await expect(body).toHaveAttribute('data-progress', '1');
+  } finally { await context.close(); }
+});
 
 test('official VN shadow: transparent stage, empty reply, two overlapping sprites and saved calibration', async () => {
   const context = await open('', extension, 2);

@@ -143,7 +143,7 @@
       }
       press.state = 'held';
       press.onCancel = onCancel;
-      return true;
+      return handle.preview ? 'preview' : true;
     }
 
     function show(press, phase, point, sample, releasedAt) {
