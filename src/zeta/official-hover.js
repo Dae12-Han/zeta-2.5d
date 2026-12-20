@@ -1,28 +1,6 @@
 (() => {
  'use strict';
- function project(face,rect,position='50% 50%'){
-  const scale=Math.min(rect.width/face.width,rect.height/face.height);
-  const offset=(value,space)=>value.endsWith('%')?space*parseFloat(value)/100:parseFloat(value);
-  const [px,py]=position.split(' ');
-  const x=rect.left+offset(px,rect.width-face.width*scale);
-  const y=rect.top+offset(py,rect.height-face.height*scale);
-  const source={x,y,width:face.width*scale,height:face.height*scale};
-  return face.zones.map(z=>({
-   ...z,x:x+z.x*scale,y:y+z.y*scale,rx:z.rx*scale,ry:z.ry*scale,
-   source,faceWidth:face.faceWidth*scale,
-   ...(z.part==='hair'?{faceTop:y+face.faceTop*scale}:{})
-  }));
- }
- function hitsAt(zones,x,y){
-  return zones.filter(z=>((x-z.x)/z.rx)**2+((y-z.y)/z.ry)**2<=1);
- }
- function unique(hits){
-  if(hits.length===1)return hits[0];
- }
- if(typeof module==='object' && module.exports){
-  module.exports={project,hit:(zones,x,y)=>unique(hitsAt(zones,x,y))?.part};
-  return;
- }
+ const {project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
  function start({root,signal,resolve,notify,registerPick,acceptHair}){
   const cache=new Map();
@@ -109,8 +87,9 @@
    const target=point && document.elementFromPoint(point.x,point.y);
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
-   const zones=[],hits=[],layers=[];
-   for(const {image,face,token} of actors){
+   const zones=[],candidates=[],layers=[];
+   for(const actor of actors){
+    const {image,face}=actor;
     if(!image.isConnected||document.hidden)continue;
     const rect=image.getBoundingClientRect();
     const under=!blocked&&point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top&&point.y<rect.bottom;
@@ -120,11 +99,11 @@
     const projected=project(face,rect,getComputedStyle(image).objectPosition)
      .filter(zone=>zone.part!=='hair'||!acceptHair||acceptHair(zone,rect));
     zones.push(...projected);
-    if(under)for(const zone of hitsAt(projected,point.x,point.y))hits.push({image,token,zone});
+    if(under)candidates.push({actor,zones:projected});
    }
-   const match=unique(hits);
-   const exposed=match&&frontImage(point,layers,target)===match.image;
-   return {target,zones,hit:exposed?{token:match.token,zone:match.zone}:null};
+   const match=pickUnique(candidates,point);
+   const exposed=match&&frontImage(point,layers,target)===match.actor.image;
+   return {target,zones,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
   }
   registerPick?.({
    pick(x,y){
@@ -317,5 +296,5 @@
   scheduleRefresh();
   return toggleDebug;
  }
- globalThis.ZetaOfficialHover={start,project};
+ globalThis.ZetaOfficialHover={start};
 })();

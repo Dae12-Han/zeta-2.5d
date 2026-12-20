@@ -151,7 +151,7 @@ test('T27: both cheeks of all three offline portraits match the default renderer
         const actual = await panel.evaluate(async (article, {snapshot, side, dx}) => {
           const image = article.querySelector('img');
           const rect = image.getBoundingClientRect();
-          const zone = ZetaOfficialHover.project(snapshot, rect, getComputedStyle(image).objectPosition)[side];
+          const zone = ZetaOfficialHoverPolicy.project(snapshot, rect, getComputedStyle(image).objectPosition)[side];
           const view = ZetaOfficialCheekView.createCheekView();
           const generation = 1;
           const result = await new Promise((resolve, reject) => {
