@@ -32,6 +32,12 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check extension versions and documentation links
         run: npm run check:repo
+      - name: Compare PR module dependencies
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/architecture-diff.mjs --pr "$PR_BASE_SHA" "$GITHUB_SHA"
       - name: Check module boundaries and script dependencies
         run: npm run check:architecture
       - name: Identify documentation-only changes

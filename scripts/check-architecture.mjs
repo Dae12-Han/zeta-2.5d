@@ -46,6 +46,10 @@ const environment = new Set([
   'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'process', 'global', 'Buffer',
 ]);
 
+export function isProductModule(file) {
+  return /\.[cm]?js$/.test(file) && !/\.test\.[cm]?js$/.test(file);
+}
+
 function walk(node, visit, parent) {
   if (!node?.type) return;
   visit(node, parent);
@@ -74,21 +78,29 @@ function apiName(key, computed) {
 
 // Content scripts publish globals rather than ES exports. Resolve consumers only
 // after all producers are known, independently of filesystem enumeration order.
-export function checkArchitecture(sources, scripts) {
+export function analyzeArchitecture(sources, scripts) {
   const errors = [];
+  // A layer violation still has a known target. An unresolved edge makes
+  // a historical comparison incomplete, even if both trees miss it.
+  const unresolved = [];
+  function resolutionError(message) {
+    unresolved.push(message);
+    errors.push(message);
+  }
   for (const script of scripts) {
-    if (!sources.has(script)) errors.push(`manifest에 등록한 ${script} 파일을 찾을 수 없습니다.`);
+    if (!sources.has(script)) resolutionError(`manifest에 등록한 ${script} 파일을 찾을 수 없습니다.`);
   }
   const providers = new Map();
   const references = [];
   const graph = new Map();
-  const report = (file, node, message) => errors.push(`${file}:${node.loc.start.line} ${message}`);
+  const diagnostic = (file, node, message) => `${file}:${node.loc.start.line} ${message}`;
+  const report = (file, node, message) => errors.push(diagnostic(file, node, message));
+  const unresolvedAt = (file, node, message) => resolutionError(diagnostic(file, node, message));
 
   for (const [file, text] of sources) {
     const layer = layers.get(file);
     if (!layer) {
       errors.push(`${file} 모듈 역할을 확인하고 check-architecture.mjs의 layers에 등록하세요.`);
-      continue;
     }
     graph.set(file, []);
     const sourceType = file.endsWith('.mjs') ? 'module' : 'script';
@@ -106,7 +118,7 @@ export function checkArchitecture(sources, scripts) {
         const target = modulePath(file, requireCall ? node.arguments[0] : node.source);
         if (file === 'src/character/face-auto.mjs' && target === 'vendor/mediapipe/vision_bundle.mjs') return;
         if (!target || !sources.has(target)) {
-          report(file, node, '의존 대상을 확인할 수 없습니다. 실제 소스의 상대 경로를 문자열로 지정하세요.');
+          unresolvedAt(file, node, '의존 대상을 확인할 수 없습니다. 실제 소스의 상대 경로를 문자열로 지정하세요.');
         } else references.push({file, node, target});
       }
 
@@ -114,7 +126,7 @@ export function checkArchitecture(sources, scripts) {
         const name = apiName(node.property, node.computed);
         if (name) {
           if (parent.type === 'AssignmentExpression' && parent.left === node && parent.operator === '=') {
-            if (providers.has(name)) report(file, node, `${name} 등록이 중복됩니다. 소유 모듈을 하나만 두세요.`);
+            if (providers.has(name)) unresolvedAt(file, node, `${name} 등록이 중복됩니다. 소유 모듈을 하나만 두세요.`);
             providers.set(name, file);
           } else references.push({file, node, name});
         } else if (layer === 'policy' && node.object.name === 'globalThis') {
@@ -169,7 +181,7 @@ export function checkArchitecture(sources, scripts) {
   for (const {file, node, name, target} of references) {
     const to = name ? providers.get(name) : target;
     if (!to) {
-      report(file, node, `${name} 제공 모듈이 없습니다. 전역 API 등록을 확인하세요.`);
+      unresolvedAt(file, node, `${name} 제공 모듈이 없습니다. 전역 API 등록을 확인하세요.`);
       continue;
     }
     if (name && to === file) continue; // Idempotent startup guard.
@@ -200,7 +212,13 @@ export function checkArchitecture(sources, scripts) {
     stack.pop();
   }
   for (const file of graph.keys()) visit(file, []);
-  return errors;
+  const dependencies = new Map();
+  for (const [file, edges] of graph) dependencies.set(file, new Set(edges.map(edge => edge.to)));
+  return {errors, unresolved, dependencies};
+}
+
+export function checkArchitecture(sources, scripts) {
+  return analyzeArchitecture(sources, scripts).errors;
 }
 
 const entry = process.argv[1];
@@ -213,7 +231,7 @@ if (entry && existsSync(entry) && realpathSync(entry) === script) {
     for (const entry of readdirSync(path.join(root, directory), {withFileTypes: true})) {
       const file = posix.join(directory, entry.name);
       if (entry.isDirectory()) collect(file);
-      else if (/\.[cm]?js$/.test(file) && !/\.test\.[cm]?js$/.test(file)) sources.set(file, read(file));
+      else if (isProductModule(file)) sources.set(file, read(file));
     }
   }
   collect('src');

@@ -48,6 +48,28 @@ npm run verify:full
 
 [빌드](../scripts/build.mjs)는 자산을 확인하고 필요한 파일만 `dist/extension`에 복사합니다. 브라우저 테스트는 이 폴더를 로드하므로 소스를 수정하면 먼저 다시 빌드하세요. Chrome에 이미 설치했다면 확장을 새로고침한 뒤 작성하던 문장을 보관하고 제타 탭도 새로고침하세요.
 
+### PR의 직접 의존성 비교
+
+로컬에서 [비교 도구](../scripts/architecture-diff.mjs)에 두 커밋의 전체 SHA를 전달하세요. 아래는 PR의 최신 기준 브랜치가 `origin/master`이고 현재 HEAD가 검토할 커밋인 경우입니다. 단계별 PR이면 실제 대상 브랜치로 바꾸세요.
+
+```sh
+base=$(git merge-base origin/master HEAD)
+target=$(git rev-parse HEAD)
+node scripts/architecture-diff.mjs "$base" "$target"
+```
+
+도구는 커밋을 체크아웃하지 않고 각 시점의 제품 소스와 manifest를 읽습니다. 추가·삭제 모듈, 출발 파일과 도착 파일로 구분한 직접 참조의 변화, 직접 참조가 그대로인 수정 파일을 표시합니다. 같은 참조가 반복되거나 행만 이동해도 참조 수는 늘지 않습니다. 파일 이동은 이전 경로 삭제와 새 경로 추가로 표시합니다. 미커밋 변경과 새 파일은 [범위 검사](../.agents/skills/scope-guard/SKILL.md)로 따로 확인합니다.
+
+[PR 워크플로](../.github/workflows/ci.yml)의 `Compare PR module dependencies` 단계는 검증 중인 병합 커밋의 첫 부모가 이벤트의 base와 일치할 때 **첫 부모 → 병합 커밋**을 비교합니다. 로컬의 **공통 조상 → PR head**와 구분해 두 SHA를 기록하세요. 이 단계는 리뷰용입니다. 허용된 참조 추가는 사용 근거를 확인하고, 금지 의존은 기존 `npm run check:architecture`가 실패시킵니다. 비교 단계가 실패해도 필수 검사는 계속됩니다. push와 수동 실행에서는 비교 단계를 생략합니다.
+
+**비교 불가**가 표시되면 기준 커밋 누락, 부모 불일치, 해석 오류의 원인을 확인하세요. 비교할 두 커밋을 확보한 뒤 아래 명령으로 실제 변경을 확인합니다. 커밋을 확보할 수 없으면 PR의 변경 파일과 참조 검색으로 확인한 범위와 남은 공백을 기록하세요.
+
+```sh
+git diff "$base" "$target" -- src extension/manifest.json scripts/check-architecture.mjs
+```
+
+참조 수가 그대로여도 `layers` 재분류와 기존 모듈에 추가된 판정·상태를 살펴보세요. 콜백, 런타임 별칭, 주입 객체 내부 전달은 호출자부터 실제 소비자까지 추적하고 관련 동작 테스트로 검증하세요.
+
 ## GitHub Actions에서 검증한 확장 설치하기
 
 1. **Actions → Extension CI**에서 신뢰할 수 있는 브랜치의 성공한 실행을 엽니다. 배포용으로는 `master` 실행을 선택하세요.
