@@ -73,7 +73,9 @@
       const scale = Math.min(1, 1024 / Math.max(w, h));
       canvas.width = Math.max(1, Math.round(w * scale));
       canvas.height = Math.max(1, Math.round(h * scale));
-      canvas.getContext('2d').drawImage(image, x, y, w, h, 0, 0, canvas.width, canvas.height);
+      // Keep natural coordinates even when the decoded srcset has higher density.
+      const sx = canvas.width / w, sy = canvas.height / h;
+      canvas.getContext('2d').drawImage(image, -x * sx, -y * sy, width * sx, height * sy);
       board.style.width = 'min(100%, ' + 54 * w / h + 'vh)';
       board.style.aspectRatio = w + '/' + h;
       zoom.textContent = face ? '전체 보기' : '얼굴 확대';

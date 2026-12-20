@@ -1,7 +1,7 @@
 const midpoint=(a,b)=>[(a.x+b.x)/2,(a.y+b.y)/2];
 
 export function describeFace(points){
-  if(points.length<468||points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))throw new Error('얼굴 좌표를 읽지 못했어요.');
+  if(points.length<468||points.slice(0,468).some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))throw new Error('얼굴 좌표를 읽지 못했어요.');
   const eyes=[midpoint(points[33],points[133]),midpoint(points[362],points[263])].sort((a,b)=>a[0]-b[0]);
   const mouth=midpoint(points[61],points[291]);
   const anchors=[...eyes,mouth];

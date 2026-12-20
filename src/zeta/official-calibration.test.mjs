@@ -294,3 +294,28 @@ test('T18: an off-image forehead leaves no safe hair space even after redraw', a
     assert.equal(await session.apply(), null);
   }
 });
+
+test('FR-18: v1 calibration remains bidirectionally compatible without persisting eye geometry', async () => {
+  const url = 'https://assets-labs.zeta-ai.io/assets/old.webp';
+  const digest = await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(url));
+  const key = 'officialCalibration:v1:' + Buffer.from(digest).toString('hex');
+  const legacy = {
+    width: 300, height: 400, faceWidth: 200, faceTop: 60,
+    zones: [
+      {part: 'hair', x: 100, y: 26, rx: 70, ry: 22},
+      {part: 'left', x: 46, y: 141, rx: 26, ry: 20},
+      {part: 'right', x: 154, y: 130, rx: 26, ry: 20}
+    ]
+  };
+  const data = {[key]: structuredClone(legacy)};
+  const local = store.createCalibrationStore({
+    get: async () => data, set: async record => Object.assign(data, record)
+  });
+  const face = await local.read(url, size);
+  assert.deepEqual(face, legacy);
+  face.eyes = [{center: {x: 20, y: 90}}];
+  await local.write(url, face);
+  assert.deepEqual(data, {[key]: legacy});
+  data[key].eyes = [{invalid: true}];
+  assert.deepEqual(await local.read(url, size), legacy);
+});

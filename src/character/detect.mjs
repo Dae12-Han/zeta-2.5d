@@ -1,9 +1,9 @@
 import {FaceAuto} from './face-auto.mjs';
-import {zonesForFace} from './official-zones.mjs';
+import {detectEyes,zonesForFace} from './official-zones.mjs';
 
 const detector=new FaceAuto();
 let request;
-async function detect(url,signal,diagnosis){
+async function detect(url,signal,diagnosis,eyesOnly){
  const source=new URL(url);
  if(source.origin!=='https://assets-labs.zeta-ai.io'||!source.pathname.startsWith('/assets/')||
     source.username||source.password)throw new Error('Unsupported sprite');
@@ -23,6 +23,10 @@ async function detect(url,signal,diagnosis){
   diagnosis.stage="얼굴 분석 "+image.width+"×"+image.height;
   signal.throwIfAborted();
   const face=await detector.detect(image);
+  if(eyesOnly && face){
+   const {width,height}=image;
+   return {width,height,eyes:detectEyes(face.points,width,height)};
+  }
   return face && zonesForFace(face,image.width,image.height);
  }finally{
   image.close();
@@ -41,7 +45,7 @@ function connect(event){
   const controller=request=new AbortController();
   const diagnosis={stage:"이미지 주소"};
   let face=null;
-  try{face=await detect(data.url,controller.signal,diagnosis);}catch{/* A failed detection has no hit areas. */}
+  try{face=await detect(data.url,controller.signal,diagnosis,data.eyesOnly);}catch{/* A failed detection has no hit areas. */}
   if(!controller.signal.aborted)port.postMessage({id:data.id,face,stage:diagnosis.stage});
  };
  port.postMessage({ready:true});

@@ -10,6 +10,8 @@ const layers = new Map([
   ['src/zeta/official-calibration.js', 'policy'],
   ['src/zeta/official-cheek.js', 'policy'],
   ['src/zeta/official-draft.js', 'policy'],
+  ['src/zeta/official-gaze.js', 'policy'],
+  ['src/zeta/official-gaze-view.js', 'adapter'],
   ['src/zeta/official-hair.js', 'policy'],
   ['src/zeta/official-hover-policy.js', 'policy'],
   ['src/zeta/official-scene.js', 'policy'],
