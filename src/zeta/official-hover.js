@@ -2,19 +2,11 @@
  'use strict';
  const {scaleFace,scaleEyes,placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,zoneIssue,supportsSurface,readCalibration,onActors,gaze,watchGesture}){
+ function start({root,signal,resolve,notify,registerPick,detect,zoneIssue,supportsSurface,readCalibration,onActors,gaze,watchGesture}){
   const cache=new Map();
-  const frame=document.createElement('iframe');
-  frame.hidden=true;
-  frame.tabIndex=-1;
-  frame.setAttribute('aria-hidden','true');
-  const detectorURL=chrome.runtime.getURL('src/character/detect.html');
-  frame.src=detectorURL;
-  const channel=new MessageChannel();
-  const port=channel.port1;
-  let ready=false,id=0,actors=[],pending=null,point=null,marked=null,debug=false;
-  let refreshFrame=0,paintFrame=0,timer,paused=false,detecting=false;
-  let eyeJob=null;
+  let generation=0,actors=[],pending=null,point=null,marked=null,debug=false;
+  let refreshFrame=0,paintFrame=0,paused=false;
+  let touchJob=null,eyeJob=null;
   const markers=[];
   const moving=new Set();
   const diagnostic=document.createElement('output');
@@ -293,11 +285,6 @@
   function needsOutline(actor){
    return actors.length>1&&getComputedStyle(actor.image).mixBlendMode==='plus-lighter';
   }
-  function submit(){
-   if(!ready)return;
-   if(pending && detecting)port.postMessage({id,url:pending.url,outline:needsOutline(pending)});
-   else if(eyeJob)port.postMessage({id:eyeJob.id,url:eyeJob.actor.url,eyesOnly:true,outline:eyeJob.outline});
-  }
   function sameScene(next){
    return actors.length===next.length&&actors.every(({image,url,name,width,height},i)=>
     image===next[i].image&&url===next[i].url&&name===next[i].name&&
@@ -326,8 +313,6 @@
    }
   }
   function finish(face,automatic=false,bands){
-   detecting=false;
-   clearTimeout(timer);
    if(signal.aborted||!pending)return;
    if(document.hidden||!sameScene(resolve()))return refresh();
    if(automatic){
@@ -362,26 +347,21 @@
   // depends on the active dialogue and selected speaker.
   function requestEyes(actor,scene){
    if(eyeJob||pending||paused||signal.aborted||!actors.includes(actor))return;
-   const job=eyeJob={id:++id,actor,outline:needsOutline(actor)};
+   const outline=needsOutline(actor);
+   const {promise,cancel}=detect({url:actor.url,eyesOnly:true,outline});
+   const job=eyeJob={actor,outline,cancel};
    if(scene)job.watch=watchGesture(scene,()=>cancelEyes(job));
-   job.timer=setTimeout(()=>{
-    if(eyeJob!==job)return;
-    if(ready)port.postMessage(null);
-    finishEyes(job,null);
-   },15000);
-   if(!frame.isConnected)root.append(frame);
-   submit();
+   promise.then(({face,bands})=>finishEyes(job,face,bands));
   }
   function cancelEyes(job,abort=true){
    if(!job||job!==eyeJob)return;
    eyeJob=null;
    job.watch?.cancel();
-   clearTimeout(job.timer);
-   if(abort&&ready)port.postMessage(null);
+   if(abort)job.cancel();
   }
   function finishEyes(job,result,bands){
    const {actor}=job;
-   const valid=!signal.aborted&&!document.hidden&&job===eyeJob&&job.id===id&&
+   const valid=!signal.aborted&&!document.hidden&&job===eyeJob&&
     actors.includes(actor)&&(!job.watch||job.watch.valid())&&sameDialogue(resolve());
    cancelEyes(job,false);
    if(!valid)return;
@@ -417,56 +397,45 @@
     onActors(actors);
     return;
    }
-   const request=++id,actor=pending;
+   const request=++generation,actor=pending;
    setStatus('얼굴 인식 중');
    // Read applied coordinates first. Only automatic detections are cached.
    let saved,failed=false;
    try{
     actor.bitmapSize=await bitmapSize(actor);
-    if(signal.aborted||id!==request)return;
+    if(signal.aborted||generation!==request)return;
     saved=await readCalibration(actor.url,actor.bitmapSize);
    }catch{failed=true;}
-   if(signal.aborted||id!==request||pending?.token!==actor.token)return;
+   if(signal.aborted||generation!==request||pending?.token!==actor.token)return;
    if(document.hidden||!sameScene(resolve()))return refresh();
    if(failed)notify('보정값을 읽지 못해 자동 인식을 사용해요.');
    const cached=cache.get(actor.url);
    if(saved)return finish(saved);
    if(cached?.face&&matches(actor,cached))return finish(cached.face);
-   detecting=true;
-   if(!frame.isConnected)root.append(frame);
-   submit();
-   timer=setTimeout(()=>{
-    id++;
-    if(ready)port.postMessage(null);
-    finish(null,true);
-   },15000);
+   touchJob=detect({url:actor.url,outline:needsOutline(actor)});
+   const {face,bands,stage}=await touchJob.promise;
+   if(signal.aborted||generation!==request||pending!==actor)return;
+   touchJob=null;
+   actor.stage=stage;
+   finish(face,true,bands);
   }
-  port.onmessage=({data})=>{
-   if(data.ready){ready=true;submit();return;}
-   if(eyeJob&&data.id===eyeJob.id)return finishEyes(eyeJob,data.face,data.bands);
-   if(data.id===id&&pending&&detecting){
-    pending.stage=data.stage;
-    finish(data.face,true,data.bands);
-   }
-  };
-  frame.addEventListener('load',()=>{
-   frame.contentWindow.postMessage('zeta-face-port',new URL(detectorURL).origin,[channel.port2]);
-  },{once:true,signal});
+  function cancelDetection(){
+   generation++;
+   touchJob?.cancel();
+   touchJob=null;
+   cancelEyes(eyeJob);
+  }
   const resize=new ResizeObserver(scheduleRefresh);
   function refresh(){
    refreshFrame=0;
    if(signal.aborted)return;
    const next=document.hidden?[]:resolve();
    if(!sameScene(next)){
-    id++;
-    cancelEyes(eyeJob,false);
-    detecting=false;
+    cancelDetection();
     gaze.reset();
     onActors([]);
-    clearTimeout(timer);
     clearCursor();
     resize.disconnect();
-    if(ready)port.postMessage(null);
     if(!pending&&actors.some(actor=>!actor.face))notify('');
     actors=next;
     for(const actor of actors){
@@ -546,16 +515,13 @@
   },{signal,capture:true});
   signal.addEventListener('abort',()=>{
    gaze.reset();
-   cancelEyes(eyeJob);
+   cancelDetection();
    observer.disconnect();
    resize.disconnect();
    cancelAnimationFrame(refreshFrame);
    cancelAnimationFrame(paintFrame);
-   clearTimeout(timer);
    clearCursor();
-   port.close();
    diagnostic.remove();
-   frame.remove();
    for(const marker of markers)marker.remove();
    toggle.removeAttribute('aria-description');
    moving.clear();

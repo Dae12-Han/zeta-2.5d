@@ -128,6 +128,7 @@
 
  function mount({room}){
   const controller=new AbortController();
+  const detector=globalThis.ZetaOfficialDetectorClient.createDetectorClient({root});
   const composer=createOfficialComposer({signal:controller.signal,binding});
   const owner={controller,composer,room};
   owner.actions=globalThis.ZetaOfficialActionSession.createActionSession({
@@ -141,7 +142,7 @@
   });
   session=owner;
   owner.toggleDebug=globalThis.ZetaOfficialHover.start({
-   root,signal:controller.signal,notify:inform,
+   root,signal:controller.signal,detect:detector.detect,notify:inform,
    gaze:globalThis.ZetaOfficialGazeView.createGaze({
     captureScene:pointed=>{
      const editor=composer.editor();
@@ -168,6 +169,7 @@
     toggle.setActors([]);
     owner.actions.cancel();
     controller.abort();
+    detector.dispose();
     inform('');
    },
    canEdit(token){

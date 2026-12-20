@@ -3308,8 +3308,12 @@ test('FR-18 v1: delayed eyes cannot block input or override another save, blocke
     expect(left.y).toBeCloseTo(8 + 326 * 680 / 2048, 1);
     await editor.fill('원문');
     expect(calls).toBe(0);
+    const detectors = () => page.frames().filter(frame => frame.url().endsWith('/src/character/detect.html'));
+    expect(detectors()).toHaveLength(0);
     await page.mouse.move(700, 140);
     await expect.poll(() => calls).toBe(1);
+    expect(detectors()).toHaveLength(1);
+    const [detector] = detectors();
     await page.mouse.move(815, 180, {steps: 20});
     await page.mouse.click(left.x, left.y);
     await expect(editor).toHaveValue('원문\n' + action);
@@ -3339,6 +3343,10 @@ test('FR-18 v1: delayed eyes cannot block input or override another save, blocke
     await expect(gaze).toHaveCount(0);
     expect(await changes(page, before, await page.screenshot({clip}), clip, clip)).toEqual({inside: 0, outside: 0});
     expect(failures).toBe(1);
+    expect(detectors()).toHaveLength(1);
+    expect(detectors()[0]).toBe(detector);
+    await page.getByRole('button', toggle).press('Space');
+    await expect.poll(() => detectors().length).toBe(0);
     await expect(editor).toHaveValue('원문\n' + action);
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');

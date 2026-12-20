@@ -23,6 +23,7 @@ const layers = new Map([
   ['src/zeta/official-touch-settings.js', 'policy'],
   ['src/character/face-auto.mjs', 'adapter'],
   ['src/zeta/official-input.js', 'adapter'],
+  ['src/zeta/official-detector-client.js', 'adapter'],
   ['src/zeta/official-hover.js', 'adapter'],
   ['src/zeta/official-calibration-store.js', 'adapter'],
   ['src/zeta/official-calibration-view.js', 'adapter'],

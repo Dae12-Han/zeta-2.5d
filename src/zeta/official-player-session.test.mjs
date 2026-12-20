@@ -144,6 +144,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
     bitmapSize: {width: 600, height: 800},
     image: {complete: true, naturalWidth: 300, naturalHeight: 400, getBoundingClientRect: () => ({})}
   };
+  const detectors = [];
   const bindings = [], subscriptions = [], notices = [], watches = [], writes = [], applied = [];
   let change, calibrate, view, beginHair, beginCheek, reads = 0, pointers = 0;
   const context = {
@@ -169,7 +170,13 @@ test('pagehide releases both watches, ignores storage while away and restores on
       return {show() {}, detach() {}, setActors() {}, inform: message => notices.push(message)};
     }},
     ZetaOfficialTouchSurface: {createZoneIssue: () => () => null, supportsSurface: () => true},
-    ZetaOfficialHover: {start({signal, registerPick}) {
+    ZetaOfficialDetectorClient: {createDetectorClient() {
+      const client = {detect() {}, disposals: 0, dispose() { this.disposals++; }};
+      detectors.push(client);
+      return client;
+    }},
+    ZetaOfficialHover: {start({signal, registerPick, detect}) {
+      assert.equal(detect, detectors.at(-1).detect);
       subscriptions.push(signal);
       registerPick({
         actorFor: token => token === actor.token ? actor : null, pause() {},
@@ -227,6 +234,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
   await setImmediate();
   assert.equal(reads, 2);
   assert.equal(pointers, 3);
+  assert.deepEqual(detectors.map(d => d.disposals), [1, 1, 0]);
   assert.notEqual(bindings[2], bindings[1]);
 
   calibrate(actor, {});
@@ -245,6 +253,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
   writes[1].resolve();
   assert.equal(await retry, null);
   assert.ok(view.signal.aborted);
+  assert.deepEqual(detectors.map(d => d.disposals), [1, 1, 1]);
   assert.deepEqual(watches.map(w => w.disconnects), [1, 1, 1]);
   assert.deepEqual(applied, []);
   assert.ok(!notices.includes('보정한 위치를 저장했어요.'));
