@@ -31,7 +31,7 @@
     return true; // The first primary click expires the expectation even on mismatch.
   }
 
-  // A preview can be cancelled before release anywhere on the stage.
+  // A gesture can be cancelled before release anywhere on the stage.
   // Guard only the click paired with this press, even after view disposal.
   function guardReleaseClick(win, {id, element}) {
     const lifetime = new AbortController();
@@ -79,7 +79,16 @@
       if (pointer || event.button !== 0 || event.buttons !== 1) return;
       const point = sample(event);
       const target = pick(point.x, point.y);
-      const accepted = session.down(point, target, () => { if (!pointer?.chord) release(); });
+      const accepted = session.down(point, target, dragging => {
+        if (!pointer || pointer.chord) return;
+        // Capturing a cheek prevented native image drag. A scene change
+        // releases capture early, so its synthetic follow-up click can escape.
+        if (dragging && !pointer.hair && accepted !== 'preview' &&
+            pointer.element instanceof win.HTMLImageElement && pointer.element.draggable) {
+          guardReleaseClick(win, pointer);
+        }
+        release();
+      });
       if (!accepted) return;
       // A deferred IME press needs capture and preventDefault even on hair.
       const hair = accepted !== 'deferred' && target?.zone?.part === 'hair';

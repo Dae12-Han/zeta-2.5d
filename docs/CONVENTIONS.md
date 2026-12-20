@@ -89,28 +89,58 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 - **외부 연동:** 실제 제타 입력창·Chrome 메시지·IndexedDB·얼굴 SDK는 각 연동 모듈에서 처리합니다.
 - **조립:** 공식 플레이어의 연결은 `src/zeta/official-player.js`에서, 얼굴 분석은 `src/character/detect.mjs`에서 조립합니다. 핵심 정책에서 조립 모듈을 역으로 가져오지 않습니다.
 
-새 제품 모듈을 추가하면 [아키텍처 검사](../scripts/check-architecture.mjs)의 `layers`에 역할을 등록합니다. 순수 모듈은 다른 순수 모듈에만 의존하며 DOM·Chrome 등 실행 환경의 값은 인자로 받습니다. 조립 진입점을 다른 모듈에서 참조하거나 순환 의존을 만들지 않습니다. 배포용 콘텐츠 스크립트가 사용하는 전역 API는 해당 스크립트보다 먼저 로드합니다.
+새 제품 모듈은 파일 단위로 [아키텍처 검사](../scripts/check-architecture.mjs)의 `layers`에 한 역할만 등록합니다. 아래 표는 소스에서 직접 참조할 수 있는 방향입니다.
+
+| 참조하는 역할 | 책임 | 직접 참조할 수 있는 역할 |
+| --- | --- | --- |
+| domain | 계산·검증·판정 | domain |
+| application | 세션과 작업 순서 | domain, application의 계약 전용 파일 |
+| adapters | 화면과 사용자 조작 | domain, application, adapters |
+| infrastructure | 저장소·제타 입력창·인식 연동 | domain, infrastructure, application의 계약 전용 파일 |
+| bootstrap | 플레이어와 인식 프레임의 조립 | domain, application, adapters, infrastructure |
+
+현재 외부 동작은 함수 인자로 주입하며 `applicationContracts`에 등록한 계약 전용 파일은 없습니다. 머리·볼 모듈은 계산과 세션을 함께 담아 파일 전체가 application입니다. 세션끼리 직접 참조하지 않습니다.
+
+domain과 application은 DOM·Chrome 등 실행 환경의 값을 인자로 받습니다. 모든 역할에서 순환 의존과 조립 진입점 참조를 금지합니다. 배포용 콘텐츠 스크립트가 사용하는 전역 API는 해당 스크립트보다 먼저 한 번만 등록합니다.
 
 같은 의미의 정책을 여러 소비자가 쓰면 소유 모듈을 정해 공유합니다. 모든 상수를 전역 `constants` 파일에 모으지는 않습니다.
 
 | 공유 정보 | 소유 파일 |
 | --- | --- |
-| 초안 합성, 마지막 내용 줄의 중복 판정과 길이 제한 | [official-draft.js](../src/zeta/official-draft.js) |
+| 입력 시작·취소·한 번의 확정, 입력 감시와 화면 복원 감시의 종료 | [official-action-session.js](../src/zeta/official-action-session.js) |
+| 행동별 지문, 초안 합성과 중복·길이 판정 | [official-draft.js](../src/zeta/official-draft.js) |
 | 답장 입력창 탐색, 원문 읽기와 편집 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 터치 설정값과 읽기·저장 응답 순서 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
-| 조작 대상 선택과 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
-| 대사와 캐릭터 이미지 탐색, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
+| 식별값과 대사로 조작 대상 선택 및 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
+| 대사와 이미지 탐색, 노드별 식별값 부여, 화면 좌표와 원본 크기 측정, 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
 | 기존 메뉴를 피하는 토글 위치 계산 | [official-toggle-layout.js](../src/zeta/official-toggle-layout.js) |
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
-| 방 전환, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
-| 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
+| 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
+| 브라우저 이벤트와 Chrome 저장소 연결, 세션 조립과 표시용 토큰 조회 | [official-player.js](../src/zeta/official-player.js) |
+| 수동 보정 타원 배치, 이동 한계, 반지름과 보호선 검증, 좌표 복사 | [official-calibration-geometry.js](../src/zeta/official-calibration-geometry.js) |
+| 보정 초안 편집, 적용 전 화면 검사 호출, 저장 중 잠금과 취소 | [official-calibration.js](../src/zeta/official-calibration.js) |
+| 이미지별 보정 키와 읽기·쓰기 순서 | [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
+| 자동 인식 결과의 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
 | 타원 내부 판정 | [official-touch-math.js](../src/zeta/official-touch-math.js) |
 | 화면 좌표 변환과 단일 호버 대상 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
-| 이미지 측정, 가림 확인과 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
+| 얼굴 인식 프레임 연결, 요청별 응답 확인과 시간 제한, 취소 전송 | [official-detector-client.js](../src/zeta/official-detector-client.js) |
+| 보정값과 자동 인식 결과 선택, 캐시 관리, 얼굴·눈·윤곽 요청 순서와 취소 | [official-face-resolution.js](../src/zeta/official-face-resolution.js) |
+| 화면 인물과 토큰 연결, 윤곽 필요 여부, 가림 확인과 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
 | 이미지 서버·용량·해상도 제한 | [detect.mjs](../src/character/detect.mjs) |
 | SDK 실행 자산의 경로·URL·크기·해시 | [runtime-assets.json](../scripts/runtime-assets.json) |
 
 비슷해 보여도 판정 목적이 다른 지문 규칙, 눈맞춤의 이력, 포인터별 완료·취소 방식은 차이를 확인한 뒤 공통화합니다. 중앙화로 다른 기능의 인식 범위나 안전 조건을 묵시적으로 넓히지 않습니다.
+
+### 책임 변경과 재검토
+
+기존 모듈에 기능을 더할 때는 **새로 결정하는 규칙, 독립적으로 취소할 상태, 교체 가능한 외부 기술**이 있는지 확인합니다. 예를 들어 호버의 안내 문구는 화면에서 바꿀 수 있습니다. 저장값과 자동 인식 중 어느 쪽을 먼저 쓸지 결정하는 코드는 화면이 사라져도 검증할 수 있어야 합니다.
+
+- 책임이 바뀌면 설계에 수용 기준 ID, 변경 전후 소유 모듈, 실제 소비자와 의존 변화, 확장 또는 분리 이유, 잘못 연결하면 실패할 검사를 한 번 기록합니다. 구현·리뷰에서는 그 기록과 실제 호출 경로를 대조합니다. 책임이 그대로인 작은 수정에는 별도 표가 필요 없습니다.
+- 기존 모듈 확장으로 의존 방향이 뒤집히거나 같은 상태를 두 곳에서 결정하게 되면 설계에서 소유자를 다시 정합니다. 이전 경로가 취소·실패 때도 새 결정을 우회하지 않는지 확인합니다. 파일 길이나 참조 개수만으로 분리를 강제하지 않습니다.
+
+기존 구조의 일부를 의도적으로 남길 때는 [기술 부채 기록](architecture-debt.md)을 경로와 계약으로 검색합니다. 새 항목에는 고유 ID, 기준 SHA와 코드 근거, 담당 모듈과 책임, 유지 사유와 위험, 현재 보호하는 검사, 다음 검토 계기와 해소 조건을 적습니다. 관련 없는 기존 문제까지 등록할 필요는 없습니다.
+
+관련 경로를 바꿀 때 설계자와 리뷰어는 이동·삭제된 파일도 따라갑니다. 검토 계기가 되면 같은 ID에 검토한 SHA와 결론을 남깁니다. **유지**하면 남은 위험과 다음 계기를, **재계획**하면 바뀐 작업 단위와 이유를 적습니다. **해소**하려면 이전 경로 제거와 회귀 검사 근거가 모두 필요합니다. 같은 문제가 돌아오면 그 ID를 다시 엽니다. 기록이 있어도 금지된 의존이나 실패한 검사를 허용하지 않습니다.
 
 ## 상태·데이터·전송
 

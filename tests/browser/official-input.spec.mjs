@@ -1611,7 +1611,8 @@ test('T27: only the selected cheek moves, follows its image and returns to the o
     expect(await changes(page, before, await capture('restored'), clip, patch)).toEqual({inside: 0, outside: 0});
     await page.evaluate(() => {
       const observer = new MutationObserver(() => {
-        const canvas = document.querySelector('main canvas');
+        // Moving to the second cheek can paint gaze before pointerdown.
+        const canvas = document.querySelector('main canvas:not([data-zeta-gaze])');
         if (canvas) {
           document.body.dataset.poke = String(canvas.getBoundingClientRect().x);
           observer.disconnect();
@@ -1733,8 +1734,11 @@ test(`T27: translucent sprite has no doubled patch or mesh seams, software=${sof
     await page.evaluate(() => {
       const image = document.querySelector('img');
       const zone = {x: 108, y: 108, rx: 26, ry: 24, faceWidth: 200, source: {x: 8, y: 8, width: 200, height: 200}};
-      const view = ZetaOfficialCheekView.createCheekView();
-      view.prepare({generation: 1, image, zone, valid: () => true, painted() {}, stop: () => view.reset(1)});
+      const token = Symbol();
+      const view = ZetaOfficialCheekView.createCheekView({
+        openSurface: frame => frame.token === token ? ZetaOfficialTouchSurface.openSurface({image, zone: frame.zone}) : null
+      });
+      view.prepare({generation: 1, token, zone, valid: () => true, painted() {}, stop: () => view.reset(1)});
       view.present({generation: 1, zone, dx: 16, dy: 10});
     });
     await expect(page.locator('canvas')).toBeVisible({timeout: 2000});
@@ -1890,9 +1894,11 @@ test('T27: mesh movement and draw failure recovery, prefixed masks=' + prefixed,
       const target = {token: Symbol(), zone};
       const actions = [];
       const session = ZetaOfficialCheek.createCheekSession({
-        ...ZetaOfficialCheekView.createCheekView(),
+        ...ZetaOfficialCheekView.createCheekView({
+          openSurface: frame => frame.token === target.token ? ZetaOfficialTouchSurface.openSurface({image, zone: frame.zone}) : null
+        }),
         begin: () => ({
-          image, valid: () => true, cancel() {}, commit: action => actions.push(action),
+          valid: () => true, cancel() {}, commit: action => actions.push(action),
           watchView: () => ({valid: () => true, dispose() {}})
         })
       });
@@ -2118,6 +2124,425 @@ test('M2 T07: page capture on a sibling preserves only native outside clicks', a
     await expect(page.locator('textarea')).toHaveValue(hairAction);
   } finally { await context.close(); }
 });
+
+test('M2 T06: transient dialogue changes retire a stroke even when the initial line is empty', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair');
+    const editor = page.locator('textarea'), canvas = page.locator('main canvas');
+    const actor = page.locator('main img');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    // Removing the dialogue need not mutate any ancestor of the portrait.
+    await page.locator('main section').evaluate(section => {
+      const wrapper = document.createElement('div');
+      section.before(wrapper);
+      wrapper.append(section);
+    });
+    await page.addStyleTag({content: '.player-hint {display:none} .message:empty {display:none} .shown {display:block}'});
+    const decorations = ['decorations', 'css-hidden', 'hidden-cleared'];
+    for (const change of ['paragraph', 'empty', 'text', 'container', ...decorations,
+      'cleared', 'cleared-text', 'visible-override']) {
+      await page.locator('section p').evaluateAll(([speaker, line], change) => {
+        const filled = ['paragraph', 'css-hidden', 'cleared', 'visible-override'].includes(change);
+        speaker.textContent = filled ? '인물' : '';
+        line.textContent = filled ? '첫 장면' : '';
+        if (change === 'text') line.append(document.createTextNode(''));
+      }, change);
+      await editor.fill('원문');
+      await page.mouse.move(hair.x - 6, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 6, hair.y, {steps: 3});
+      await expect(canvas).toHaveCount(1);
+      await page.locator('#line').evaluate((line, change) => {
+        const section = line.closest('section');
+        if (['css-hidden', 'hidden-cleared', 'cleared', 'visible-override'].includes(change)) {
+          const next = document.createElement('p');
+          const hidden = change === 'css-hidden' || change === 'hidden-cleared';
+          next.className = hidden ? 'player-hint' : change === 'cleared' ? 'message' : 'player-hint shown';
+          next.textContent = '다음 장면';
+          line.after(next);
+          if (next.checkVisibility() === hidden) throw new Error('Unexpected paragraph visibility');
+          if (change === 'cleared' || change === 'hidden-cleared') next.replaceChildren();
+          next.remove();
+        } else if (change === 'cleared-text') {
+          const text = document.createTextNode('다음 대사');
+          line.append(text);
+          text.data = '';
+          text.remove();
+        } else if (change === 'paragraph') {
+          const next = document.createElement('p');
+          next.innerHTML = '<span>다음 장면</span>';
+          line.after(next);
+          next.remove();
+        } else if (change === 'empty') {
+          line.textContent = '다음 장면';
+          line.textContent = '';
+        } else if (change === 'text') {
+          line.firstChild.data = '다음 장면';
+          line.firstChild.data = '';
+        } else if (change === 'container') {
+          const other = section.cloneNode(true);
+          section.replaceWith(other);
+          other.replaceWith(section);
+        } else {
+          for (const html of ['<span hidden>숨김</span>', '<span aria-hidden="true">장식</span>',
+            '<span style="display:none">숨김</span>', '<span contenteditable="true">입력</span>',
+            '<span role="tooltip">힌트</span>', '<button>버튼</button>', '<span> </span>']) {
+            line.insertAdjacentHTML('afterend', html);
+            line.nextSibling.remove();
+          }
+          const form = section.querySelector('form');
+          form.insertAdjacentHTML('beforeend', '<span>2/5000</span>');
+          form.lastChild.remove();
+        }
+      }, change);
+      await page.mouse.up();
+      await expect(canvas).toHaveCount(0);
+      await expect(actor).toHaveCSS('mask-image', 'none');
+      expect.soft(await editor.inputValue(), change).toBe(decorations.includes(change) ? '원문\n' + hairAction : '원문');
+      await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    }
+  } finally { await context.close(); }
+});
+
+test('M2 T06: detached hints and edits to an existing empty text node use the original context', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair');
+    const editor = page.locator('textarea'), line = page.locator('#line');
+    const canvas = page.locator('main canvas'), body = page.locator('body');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await page.addStyleTag({content: '.hint {display:none} #shown {display:block} .dialogue > .note {display:none}'});
+    for (const [change, visible] of [
+      ['id-override', true], ['ancestor', false], ['nested-clear', false], ['other-parent', true],
+      ['existing-text', true], ['empty-removal', false], ['whitespace', false]
+    ]) {
+      await line.evaluate((line, change) => {
+        line.parentElement.classList.toggle('dialogue', change === 'ancestor' || change === 'nested-clear');
+        line.textContent = '원래 대사';
+        line.append(document.createTextNode(''));
+      }, change);
+      await editor.fill('원문');
+      await page.mouse.move(hair.x - 6, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 6, hair.y, {steps: 3});
+      await expect(canvas).toHaveCount(1);
+      const observed = await line.evaluate((line, change) => {
+        if (['existing-text', 'empty-removal', 'whitespace'].includes(change)) {
+          const text = line.lastChild;
+          if (change !== 'empty-removal') text.data = change === 'whitespace' ? ' ' : '다음 대사';
+          const shown = line.innerText.includes('다음 대사');
+          text.data = '';
+          text.remove();
+          return shown;
+        }
+        const next = document.createElement('p');
+        next.className = change === 'id-override' ? 'hint' : 'note';
+        if (change === 'id-override') next.id = 'shown';
+        next.append(document.createElement('span'));
+        next.firstChild.textContent = '다음 대사';
+        line.after(next);
+        const shown = next.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+        if (change === 'nested-clear') next.replaceChildren();
+        next.remove();
+        return shown;
+      }, change);
+      await page.mouse.up();
+      expect(observed, change).toBe(visible);
+      await expect(canvas).toHaveCount(0);
+      await expect(page.locator('main img')).toHaveCSS('mask-image', 'none');
+      expect.soft(await editor.inputValue(), change).toBe(visible ? '원문' : '원문\n' + hairAction);
+      await expect(body).not.toHaveAttribute('data-sent', 'yes');
+      await expect(body).toHaveAttribute('data-progress', '0');
+    }
+  } finally { await context.close(); }
+});
+
+test('T06: dialogue history distinguishes moves into hidden storage from hidden decorations', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea'), line = page.locator('#line');
+    const image = page.locator('main img'), body = page.locator('body');
+    const canvas = page.locator('main canvas'), rect = await image.boundingBox();
+    const starts = {};
+    for (const part of ['hair', 'left', 'right']) {
+      const box = await page.locator('[data-zone=' + part + ']').boundingBox();
+      starts[part] = {
+        x: part === 'hair' ? box.x + box.width / 2 : part === 'left' ? box.x + box.width + 2 : box.x - 2,
+        y: part === 'hair' ? box.y + box.height + 2 : box.y + box.height / 2
+      };
+    }
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    // A type selector later in the sheet must not override a more specific rule.
+    await page.addStyleTag({content: `
+      .hint, .stage > .note {display:none}
+      .shown {display:block}
+      #shown {display:block}
+      .forced {display:none !important}
+      p {display:block}
+    `});
+    await line.evaluate(line => {
+      line.parentElement.classList.add('stage');
+      const park = document.createElement('div');
+      park.id = 'park';
+      park.hidden = true;
+      line.after(park);
+    });
+    for (const [part, start] of Object.entries(starts)) {
+      const cases = [
+        ['control', false], ['move-text', true], ['move-paragraph', true],
+        ['hidden-hint', false], ['move-empty', false], ['restored', false]
+      ];
+      if (part === 'hair') cases.push(
+        ['same-priority', true], ['id', true], ['important', false], ['hidden-parent', false],
+        ['edit-after-move', false], ['mixed', true], ['hidden-to-visible', true],
+        ['hide-after-insert', true], ['class-round-trip', true], ['hidden-throughout', false]
+      );
+      for (const [change, visible] of cases) {
+        await line.evaluate((line, change) => {
+          document.getElementById('park').replaceChildren();
+          document.getElementById('notice')?.remove();
+          if (['class-round-trip', 'hidden-throughout'].includes(change)) {
+            const notice = document.createElement('p');
+            notice.id = 'notice';
+            notice.className = 'hint';
+            notice.textContent = '다음 대사';
+            line.after(notice);
+          }
+          line.textContent = '원래 대사';
+          line.append(document.createTextNode(''));
+        }, change);
+        await editor.fill('원문');
+        await page.mouse.move(start.x, start.y);
+        await expect(page.locator('[data-hand]')).toHaveAttribute('data-hand', 'open');
+        await page.mouse.down();
+        await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height * .35, {steps: 5});
+        await expect(canvas).toHaveCount(1);
+        const observed = await line.evaluate((line, change) => {
+          const park = document.getElementById('park');
+          if (change === 'control' || change === 'restored') return false;
+          const notice = document.getElementById('notice');
+          if (notice) {
+            notice.className = change === 'class-round-trip' ? 'shown' : 'note';
+            const shown = notice.checkVisibility();
+            notice.className = 'hint';
+            return shown;
+          }
+          if (['move-text', 'move-empty', 'edit-after-move'].includes(change)) {
+            const text = line.lastChild;
+            if (change === 'edit-after-move') park.append(text);
+            if (change !== 'move-empty') text.data = '다음 대사';
+            const shown = line.innerText.includes('다음 대사');
+            text.data = '';
+            if (change !== 'edit-after-move') park.append(text);
+            return shown;
+          }
+          const next = document.createElement('p');
+          next.textContent = '다음 대사';
+          if (change === 'hidden-to-visible') park.append(next);
+          if (change === 'mixed') {
+            const hint = next.cloneNode(true);
+            hint.className = 'hint';
+            line.after(hint);
+            hint.remove();
+          }
+          if (change === 'hidden-parent') next.className = 'note';
+          if (change === 'hidden-hint') next.className = 'hint';
+          if (change === 'same-priority') next.className = 'hint shown';
+          if (change === 'id') { next.className = 'hint'; next.id = 'shown'; }
+          if (change === 'important') { next.className = 'forced'; next.style.display = 'block'; }
+          line.after(next);
+          const shown = next.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+          if (change === 'hide-after-insert') { next.id = 'notice'; next.className = 'hint'; }
+          else if (['move-paragraph', 'mixed', 'hidden-to-visible'].includes(change)) park.append(next);
+          else next.remove();
+          return shown;
+        }, change);
+        await page.mouse.up();
+        const label = part + ' ' + change;
+        expect(observed, label).toBe(visible);
+        await expect(canvas).toHaveCount(0);
+        await expect(image).toHaveCSS('mask-image', 'none');
+        const action = part === 'hair' ? hairAction : pullAction;
+        expect.soft(await editor.inputValue(), label).toBe(visible ? '원문' : '원문\n' + action);
+        await expect(body).toHaveAttribute('data-progress', '0');
+        await expect(body).not.toHaveAttribute('data-sent', 'yes');
+      }
+    }
+  } finally { await context.close(); }
+});
+
+async function checkDialogueDrag(page, part, point, visible, label, changeDialogue) {
+  const editor = page.locator('textarea'), canvas = page.locator('main canvas'), body = page.locator('body');
+  await editor.fill('원문');
+  await page.mouse.move(point.x - 6, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 6, point.y, {steps: 3});
+  await expect(canvas).toHaveCount(1);
+  const shown = await changeDialogue();
+  await page.mouse.up();
+  expect(shown, label).toBe(visible);
+  await expect(canvas).toHaveCount(0);
+  await expect(page.locator('main img')).toHaveCSS('mask-image', 'none');
+  const expected = visible ? '원문' : '원문\n' + (part === 'hair' ? hairAction : pullAction);
+  expect.soft(await editor.inputValue(), label).toBe(expected);
+  await expect(body).toHaveAttribute('data-progress', '0');
+  await expect(body).not.toHaveAttribute('data-sent', 'yes');
+}
+
+// Run the same transitions within one observer delivery and across frames.
+// Check the browser's rendered state independently of the extension's verdict.
+for (const part of ['hair', 'left', 'right']) {
+  test('T06: dialogue root and inherited visibility on ' + part, async () => {
+    const context = await open('');
+    try {
+      const page = await prepareCheeks(context);
+      const point = await cheekCenter(page, part);
+      const line = page.locator('#line');
+      await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+      await page.addStyleTag({content: `
+        .stage > .mark, #stage > .mark, .hint, .gone {display:none}
+        .conceal {visibility:hidden}
+        .transparent {opacity:0}
+        .reveal {display:block; visibility:visible; opacity:1}
+      `});
+      const cases = [
+        ['unchanged', false], ['root-show', true], ['inner-show', true], ['root-hide', false],
+        ['show-child', true], ['hide-child', false], ['display-child', false], ['restored', false]
+      ];
+      if (part === 'hair') cases.push(
+        ['root-id', true], ['stable-parent', true], ['opacity-child', false], ['nested', true]
+      );
+      for (const delayed of [false, true]) {
+        for (const [change, visible] of cases) {
+          await line.evaluate((line, change) => {
+            const root = line.parentElement;
+            root.querySelector('[data-pending]')?.remove();
+            root.classList.toggle('stage', change === 'root-show');
+            root.id = change === 'root-id' ? 'stage' : '';
+            if (!['root-show', 'inner-show', 'root-id', 'stable-parent'].includes(change)) return;
+            const pending = document.createElement('p');
+            pending.dataset.pending = '';
+            pending.className = change === 'stable-parent' ? 'conceal' : change === 'inner-show' ? 'hint' : 'mark';
+            pending.textContent = '다음 대사';
+            line.after(pending);
+          }, change);
+          const label = [part, delayed ? 'two frames' : 'same task', change].join(' ');
+          await checkDialogueDrag(page, part, point, visible, label, () => line.evaluate(async (line, {change, delayed}) => {
+            if (['unchanged', 'restored'].includes(change)) return false;
+            const root = line.parentElement, pending = root.querySelector('[data-pending]');
+            const visible = el => el.getClientRects().length > 0 &&
+              el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+            const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            if (pending && change !== 'stable-parent') {
+              if (visible(pending)) throw new Error('Expected a hidden paragraph before the change');
+              const target = change === 'inner-show' ? pending : root;
+              const key = change === 'root-id' ? 'id' : 'className';
+              const old = target[key];
+              target[key] = '';
+              const seen = visible(pending);
+              if (delayed) await frames();
+              target[key] = old;
+              if (visible(pending)) throw new Error('Expected a hidden paragraph after restoration');
+              return seen;
+            }
+            const parent = pending ?? document.createElement('p');
+            const child = document.createElement('span');
+            if (change === 'root-hide') {
+              root.classList.add('stage');
+              parent.className = 'mark';
+            } else {
+              if (!pending) parent.className = change === 'display-child' ? 'gone'
+                : change === 'opacity-child' ? 'transparent' : 'conceal';
+              if (change !== 'hide-child') child.className = 'reveal';
+            }
+            const leaf = change === 'nested' ? child.appendChild(document.createElement('em')) : child;
+            leaf.textContent = '다음 대사';
+            parent.append(child);
+            if (!pending) line.after(parent);
+            const seen = visible(leaf);
+            if (delayed) await frames();
+            if (pending) child.remove();
+            else parent.remove();
+            if (change === 'root-hide') root.classList.remove('stage');
+            return seen;
+          }, {change, delayed}));
+        }
+      }
+    } finally { await context.close(); }
+  });
+
+  test('T06: dialogue under display:contents on ' + part, async () => {
+    const context = await open('');
+    try {
+      const page = await prepareCheeks(context);
+      const point = await cheekCenter(page, part);
+      await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+      await page.addStyleTag({content: '.group {display:contents} .off {display:none}'});
+      const cases = [
+        ['insert', true], ['edit', true], ['reveal', true], ['hidden', false],
+        ['nested', true], ['direct', true], ['hidden-parent', false], ['restored', false]
+      ];
+      if (part === 'hair') cases.push(
+        ['transparent-parent', false], ['inherited', false], ['override', true], ['direct-edit', true]
+      );
+      for (const delayed of [false, true]) {
+        for (const [change, visible] of cases) {
+          await page.locator('#line').evaluate((line, change) => {
+            document.querySelector('#holder')?.remove();
+            const holder = document.createElement('div');
+            holder.id = 'holder';
+            if (change === 'hidden-parent') holder.hidden = true;
+            if (change === 'transparent-parent') holder.style.opacity = '0';
+            const host = document.createElement('div');
+            host.className = 'group';
+            if (change === 'inherited' || change === 'override') host.style.visibility = 'hidden';
+            if (change === 'nested') {
+              const wrapper = holder.appendChild(document.createElement('div'));
+              wrapper.className = 'group';
+              wrapper.append(host);
+            } else holder.append(host);
+            host.id = 'group';
+            if (change === 'reveal') host.innerHTML = '<span class="off">다음 대사</span>';
+            if (change === 'direct-edit') host.append(document.createTextNode(''));
+            line.after(holder);
+          }, change);
+          const label = [part, delayed ? 'two frames' : 'same task', change].join(' ');
+          await checkDialogueDrag(page, part, point, visible, label, () =>
+            page.locator('#group').evaluate(async (host, {change, delayed}) => {
+              if (change === 'restored') return false;
+              if (host.getClientRects().length) throw new Error('Expected a boxless wrapper');
+              const direct = change === 'direct' || change === 'direct-edit';
+              const existing = change === 'reveal' || change === 'direct-edit';
+              const child = existing ? host.firstChild :
+                direct ? document.createTextNode('다음 대사') : document.createElement('span');
+              if (change === 'reveal') child.classList.remove('off');
+              else if (change === 'direct-edit') child.data = '다음 대사';
+              else {
+                if (change === 'hidden') child.className = 'off';
+                if (change === 'override') child.style.visibility = 'visible';
+                if (!direct && change !== 'edit') child.textContent = '다음 대사';
+                host.append(child);
+                if (change === 'edit') child.textContent = '다음 대사';
+              }
+              const range = document.createRange();
+              range.selectNodeContents(child);
+              const shown = range.getClientRects().length > 0 &&
+                (direct || child.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}));
+              if (delayed) await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              if (change === 'reveal') child.classList.add('off');
+              else if (change === 'direct-edit') child.data = '';
+              else child.remove();
+              return shown;
+            }, {change, delayed}));
+        }
+      }
+    } finally { await context.close(); }
+  });
+}
 
 test('M2 T06/T40: hair aborts on scene or image change, lost canvas, Esc, disable and resize', async () => {
   const context = await open('');
@@ -3308,8 +3733,12 @@ test('FR-18 v1: delayed eyes cannot block input or override another save, blocke
     expect(left.y).toBeCloseTo(8 + 326 * 680 / 2048, 1);
     await editor.fill('원문');
     expect(calls).toBe(0);
+    const detectors = () => page.frames().filter(frame => frame.url().endsWith('/src/character/detect.html'));
+    expect(detectors()).toHaveLength(0);
     await page.mouse.move(700, 140);
     await expect.poll(() => calls).toBe(1);
+    expect(detectors()).toHaveLength(1);
+    const [detector] = detectors();
     await page.mouse.move(815, 180, {steps: 20});
     await page.mouse.click(left.x, left.y);
     await expect(editor).toHaveValue('원문\n' + action);
@@ -3339,6 +3768,10 @@ test('FR-18 v1: delayed eyes cannot block input or override another save, blocke
     await expect(gaze).toHaveCount(0);
     expect(await changes(page, before, await page.screenshot({clip}), clip, clip)).toEqual({inside: 0, outside: 0});
     expect(failures).toBe(1);
+    expect(detectors()).toHaveLength(1);
+    expect(detectors()[0]).toBe(detector);
+    await page.getByRole('button', toggle).press('Space');
+    await expect.poll(() => detectors().length).toBe(0);
     await expect(editor).toHaveValue('원문\n' + action);
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
@@ -4177,6 +4610,16 @@ test('reply brightness follows clicks and drags, restoring the last selection on
     await expect(editor).toHaveValue([action, pullAction, hairAction].join('\n'));
     await expect(second).toHaveCSS('filter', bright);
     await expect(first).toHaveCSS('filter', dim);
+    // A transient line also retires the retained highlight after a successful drag.
+    await page.locator('section').evaluate(section => {
+      const line = document.createElement('p');
+      line.textContent = '다른 장면';
+      section.append(line);
+      line.remove();
+    });
+    await expect(second).toHaveCSS('filter', dim);
+    await page.mouse.click(...center(hair));
+    await expect(second).toHaveCSS('filter', bright);
     await page.locator('form').evaluate(form => form.remove());
     await expect(second).toHaveCSS('filter', dim);
     await page.mouse.click(...center(cheek));
@@ -4389,6 +4832,47 @@ test('official VN shadow: invalid inner canvas at release cancels draft and rest
       await expect(editor).toHaveValue(child === 'intact' ? '원문\n' + pullAction : '원문', {timeout: 1000});
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T06/T50: a cleared line during a cheek drag preserves native click behaviour', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const button = page.getByRole('button', toggle), body = page.locator('body');
+    const editor = page.locator('textarea'), image = page.locator('main img');
+    const start = await cheekCenter(page, 'left'), box = await image.boundingBox();
+    const torso = {x: box.x + box.width / 2, y: box.y + box.height * .35};
+    await editor.fill('원문');
+    for (const enabled of [false, true]) {
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', String(enabled));
+      if (enabled) await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+      for (const draggable of [true, false]) {
+        await image.evaluate((img, value) => {
+          document.body.dataset.progress = '0';
+          img.draggable = value;
+        }, draggable);
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(torso.x, torso.y, {steps: 5});
+        if (enabled) await expect(page.locator('main canvas')).toHaveCount(1);
+        await page.locator('#line').evaluate(line => {
+          const next = document.createElement('p');
+          next.textContent = '다른 장면';
+          line.after(next);
+          next.replaceChildren();
+          next.remove();
+        });
+        await expect(page.locator('main canvas')).toHaveCount(0);
+        await page.mouse.up();
+        await expect(editor).toHaveValue('원문');
+        await expect(body).toHaveAttribute('data-progress', draggable ? '0' : '1');
+        await page.mouse.click(torso.x, torso.y);
+        await expect(body).toHaveAttribute('data-progress', draggable ? '1' : '2');
+      }
+    }
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
 

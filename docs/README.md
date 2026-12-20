@@ -7,6 +7,8 @@
 - [설치와 업데이트](INSTALLATION.md) · [사용법](USER_GUIDE.md) · [웹 안내 원본](USER_GUIDE.html)
 - [SRS](SRS.md) · [초기 구현 검토](implementation-review.md) · [공식 플레이어 정리 기준](plans/official-player-only.md)
 - [개발과 검증](DEVELOPMENT_GUIDE.md) · [개발·커밋 컨벤션](CONVENTIONS.md)
+- [플레이어 리팩토링과 하네스 개선 계획](plans/player-architecture.md) · [세션 경계 제안](adr/0004-player-session-boundaries.md)
+- [기술 부채와 재검토 시점](architecture-debt.md) · [단계별 검증 기록](player-architecture-validation.md)
 - [얼굴 보정과 시선 검증 기록](gaze-validation.md) · 0.15.1의 자동 검사 결과와 실제 제타에서 확인할 항목
 - [이전 버전과 외형 백업 복구](LEGACY_INSTALLATION.md)
 

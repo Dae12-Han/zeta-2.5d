@@ -3,11 +3,11 @@
  const wrapperOrigin='https://zeta-ai.io';
  const roomPath=/^\/[^/]+\/vn\/rooms\/[^/]+\/?$/;
  const setting = 'officialTouchEnabled';
- const editorPrompt = '제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.';
- const touchActions = {
-  M2: '*머리를 부드럽게 쓰다듬는다.*',
-  M9: '*볼을 손가락으로 콕 찌른다.*',
-  M10: '*볼을 살짝 잡아당긴다.*'
+ const notices = {
+  clear:'',
+  missing:'제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.',
+  replaced:'답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.',
+  composing:'글자 입력을 마친 뒤 다시 담아 주세요.'
  };
 
  const roomKey=()=>location.origin===playerOrigin&&roomPath.test(location.pathname)?
@@ -19,49 +19,63 @@
  }
  const {createOfficialComposer} = globalThis.ZetaOfficialInput;
 
- const {brighten, capture, resolveActors, visible, watchGesture} = globalThis.ZetaOfficialPlayerDOM;
+ const {capture, resolveActors, measureBitmap, visible, imageRect} = globalThis.ZetaOfficialPlayerDOM;
  const {sameScene} = globalThis.ZetaOfficialScene;
 
  // The verified editor belongs to the room. A toggle only ends the gesture session.
  let binding={};
- let session=null, room=null;
- const {supportsSurface}=globalThis.ZetaOfficialTouchSurface;
+ let session=null, suspended=false;
+ const {supportsSurface,createZoneIssue}=globalThis.ZetaOfficialTouchSurface;
+ const zoneIssue=createZoneIssue({
+  hairPatch:globalThis.ZetaOfficialHair.hairPatch,
+  reactionZone:globalThis.ZetaOfficialCheek.reactionZone
+ });
  const calibrationStore=globalThis.ZetaOfficialCalibrationStore.createCalibrationStore(chrome.storage.local);
  const toggle = globalThis.ZetaOfficialToggleView.createToggleView({
   visible,
-  onCalibrate:calibrate,
+  onCalibrate(actor,opener){
+   if(session?.targets?.actorFor(actor.token)!==actor)return;
+   session.opener=opener;
+   player.edit(actor.token);
+  },
   onToggle:()=>settings.toggle(),
   getDebugToggle:()=>session?.toggleDebug
  });
  const {root, inform} = toggle;
 
- function stop(){
-  session?.editing?.abort();
-  toggle.setActors([]);
-  session?.gesture?.cancel();
-  session?.brightness?.dispose();
-  session?.controller.abort();
-  session=null;
-  inform('');
- }
- function mountTouch({targets,controller,composer}){
-  const imageFor = token => targets.actorFor(token)?.image;
-  function beginAction(target,invalidate){
-   const handle=begin(target,invalidate);
-   if(!handle){
-    // Own only a focused IME press. Leave unrelated editors to the page.
-    return composer.isComposing() && composer.editor()===document.activeElement?{deferred:true}:null;
-   }
-   return {...handle,commit:id=>handle.commit(touchActions[id])};
+ const player=globalThis.ZetaOfficialPlayerSession.createPlayerSession({
+  resetBinding:()=>{binding={};},
+  showToggle:toggle.show,
+  detachToggle:toggle.detach,
+  mount
+ });
+
+ function mountTouch(owner){
+  const {targets,controller,actions}=owner;
+  const imageFor=token=>session===owner && token!=null ? targets.actorFor(token)?.image : null;
+  function openSurface({token,zone,patch}){
+   const image=imageFor(token);
+   return image ? globalThis.ZetaOfficialTouchSurface.openSurface({image,zone,patch}) : null;
+  }
+  function beginAction({token},invalidate){
+   const handle=actions.begin({token},invalidate);
+   if(!handle)return null;
+   if(handle.deferred)return {deferred:true};
+   const {preview,valid,cancel,commit,select}=handle;
+   return {
+    preview,valid,cancel,commit,select,
+    watchView(generation,notify){
+     const watch=handle.watchView(generation,notify);
+     return watch && {valid:watch.valid,dispose:watch.dispose};
+    }
+   };
   }
   const cheek=globalThis.ZetaOfficialCheek.createCheekSession({
-   ...globalThis.ZetaOfficialCheekView.createCheekView(),
+   ...globalThis.ZetaOfficialCheekView.createCheekView({openSurface}),
    begin:beginAction
   });
   const hair=globalThis.ZetaOfficialHair.createHairSession({
-   ...globalThis.ZetaOfficialHairView.createHairView({
-    openSurface:view=>globalThis.ZetaOfficialTouchSurface.openSurface({...view,image:imageFor(view.token)})
-   }),
+   ...globalThis.ZetaOfficialHairView.createHairView({openSurface}),
    begin:beginAction
   });
   const router=globalThis.ZetaOfficialTouchRouter.createTouchRouter({hair,cheek});
@@ -70,202 +84,168 @@
    isEditorScroll:target=>target===binding.node
   });
  }
- function zoneIssue(zone,rect){
-  const {surfaceBounds}=globalThis.ZetaOfficialTouchSurface;
-  const hair=zone.part==='hair';
-  const patch=hair?globalThis.ZetaOfficialHair.hairPatch(zone,rect):undefined;
-  if(hair&&!patch)return 'hair';
-  const target=hair?zone:globalThis.ZetaOfficialCheek.reactionZone(zone);
-  const {issue}=surfaceBounds(target,rect,patch);
-  return issue==='bounds'?(hair?'hair':'cheek'):issue;
+ function editScene(owner,actor){
+  const scene=capture(roomKey(),owner.composer.editor(),actor);
+  return scene && scene.snapshot.key===owner.room && scene.snapshot.sprite.name===actor.name ? scene : null;
  }
- function calibrate(actor,opener){
-  const owner=session;
-  if(!owner||owner.editing||owner.targets.actorFor(actor.token)!==actor)return;
-  const current=()=>capture(roomKey(),owner.composer.editor(),actor);
-  const start=current();
-  if(!start||start.key!==room||start.sprite.name!==actor.name)return;
+
+ function openEdit(owner,token,onClose){
+  const actor=owner.targets.actorFor(token);
+  const current=()=>editScene(owner,actor);
+  const start=actor && current();
+  if(!start)return null;
   const {image,width,height,url}=actor;
-  if(!actor.bitmapSize){
-   inform('이미지 원본 크기를 확인하지 못했어요. 다시 열어 주세요.');
-   return;
-  }
   const controller=new AbortController();
   const {signal}=controller;
   const abort=()=>controller.abort();
-  owner.editing=controller;
-  owner.cancelTouch();
-  owner.gesture?.cancel();
-  // A pending draft confirmation no longer owns the notice while editing.
-  owner.gesture=null;
-  owner.targets.pause(true);
-  inform('');
-  const watch=watchGesture(start,abort);
-  document.addEventListener('visibilitychange',abort,{signal});
-  const valid=()=>!signal.aborted&&session===owner&&owner.targets.actorFor(actor.token)===actor&&
+  const watch=start.watch(abort);
+  const valid=()=>!signal.aborted&&session===owner&&owner.targets.actorFor(token)===actor&&
    image.complete&&image.naturalWidth===width&&image.naturalHeight===height&&
-   watch.valid()&&sameScene(start,current());
-  const editor=globalThis.ZetaOfficialCalibration.createCalibration({
-   size:{width,height},face:actor.face,valid,
-   save:face=>calibrationStore.write(url,globalThis.ZetaOfficialHoverPolicy.scaleFace(face,actor.bitmapSize)),
-   placementIssue(face){
-    if(!supportsSurface(image))return 'surface';
-    const rect=image.getBoundingClientRect();
-    const zones=globalThis.ZetaOfficialHoverPolicy.project(face,rect,getComputedStyle(image).objectPosition);
-    return zones.map(zone=>zoneIssue(zone,rect)).find(Boolean)??null;
-   }
-  });
-  function onClose(result){
-   const apply=result&&valid();
+   watch.valid()&&sameScene(start.snapshot,current()?.snapshot);
+  let closed=false;
+  function dispose(){
+   closed=true;
    watch.cancel();
-   owner.editing=null;
    abort();
-   owner.targets.pause(false);
-   if(apply){
-    owner.targets.apply(actor,result);
-    inform('보정한 위치를 저장했어요.');
-   }
+  }
+  function finish(result){
+   if(closed)return;
+   const apply=result&&valid();
+   dispose();
+   onClose(apply?result:null);
   }
   try{
-   globalThis.ZetaOfficialCalibrationView.openCalibration({image,opener,session:editor,signal,onClose});
-  }catch{
-   if(owner.editing===controller)onClose(null);
-   inform('이미지를 확인한 뒤 다시 보정해 주세요.');
-  }
- }
- function sync(){
-  const next=roomKey();
-  if(next!==room){
-   stop();
-   binding={};
-   room=next;
-  }
-  if(!room){toggle.detach();return;}
-  const enabled=settings.enabled;
-  toggle.show(enabled);
-  if(!enabled)stop();
-  else if(!session){
-   const controller=new AbortController();
-   const composer=createOfficialComposer({signal:controller.signal,binding});
-   session={controller,composer};
-   session.toggleDebug=globalThis.ZetaOfficialHover.start({
-    root,signal:controller.signal,notify:inform,
-    gaze:globalThis.ZetaOfficialGazeView.createGaze({
-     captureScene:pointed=>{
-      const editor=composer.editor();
-      const scene=editor && roomKey()===room && capture(room,editor,null,pointed);
-      return scene && {...scene,editor};
-     },
-     currentEditor:composer.editor,watchGesture
-    }),
-    watchGesture,readCalibration:calibrationStore.read,
-    onActors(actors){
-     if(!actors.length){
-      session.editing?.abort();
-      session.brightness?.dispose();
-      session.brightness=null;
-     }
-     toggle.setActors(actors);
-    },
-    zoneIssue,supportsSurface,
-    registerPick(targets){session.targets=targets;},
-    resolve:()=>roomKey()===room ? resolveActors() : []
+   document.addEventListener('visibilitychange',abort,{signal});
+   const editor=globalThis.ZetaOfficialCalibration.createCalibration({
+    size:{width,height},face:actor.face,valid,
+    save:face=>calibrationStore.write(url,globalThis.ZetaOfficialHoverPolicy.scaleFace(face,actor.bitmapSize)),
+    placementIssue(face){
+     if(!supportsSurface(image))return 'surface';
+     const rect=imageRect(image);
+     const zones=globalThis.ZetaOfficialHoverPolicy.project(face,rect,getComputedStyle(image).objectPosition);
+     return zones.map(zone=>zoneIssue(zone,rect)).find(Boolean)??null;
+    }
    });
-   // Register after hover so its passive listener sees captured presses too.
-   if(session.targets)session.cancelTouch=mountTouch(session);
+   globalThis.ZetaOfficialCalibrationView.openCalibration({
+    image,opener:owner.opener,session:editor,signal,onClose:finish
+   });
+   return abort;
+  }catch(error){
+   dispose();
+   throw error;
   }
  }
 
- // Gesture handlers call begin on pointerdown, then commit once on a valid release.
- // This object stays inside the isolated extension world, never on the page window.
- function begin(target,onInvalid){
-  const owner=session;
-  if(!owner||owner.editing)return null;
-  const selected=target && owner.targets?.actorFor(target.token);
-  if(target && !selected)return null;
-  const {node:editor,hasVisibleEditor}=owner.composer.editorState();
-  const start=capture(roomKey(),editor,selected);
-  if(!start || start.key!==room)return null;
-  // Even a deferred press owns its notice while the previous write settles.
-  owner.gesture?.cancel();
-  owner.gesture=null;
-  if(target && owner.composer.isComposing()){
-   inform('글자 입력을 마친 뒤 다시 담아 주세요.');
-   return null;
-  }
-  if(!editor && (hasVisibleEditor || !selected)){
-   inform(editorPrompt);
-   return null;
-  }
-  inform('');
-  const watch=watchGesture(start,onInvalid);
-  // Keep the previous scene watcher alive until release, so a cancelled
-  // drag can restore its selection only if it still belongs to this reply.
-  let pending=!!(selected&&editor);
-  const previous=owner.brightness;
-  if(pending)previous?.hide();
-  const highlight=pending?brighten(start,editor):null;
-  function cancel(){
-   watch.cancel();
-   if(!pending)return;
-   pending=false;
-   highlight?.dispose();
-   if(owner.brightness===previous)previous?.resume();
-  }
-  const gesture={cancel};
-  owner.gesture=gesture;
-  let finished=false;
-  const matches=()=>sameScene(start,capture(roomKey(),editor,selected));
-  const currentScene=()=>session===owner && watch.valid() && matches();
+ function mount({room}){
+  const controller=new AbortController();
+  const detector=globalThis.ZetaOfficialDetectorClient.createDetectorClient({root});
+  const composer=createOfficialComposer({signal:controller.signal,binding});
+  const owner={controller,composer,room};
+  owner.actions=globalThis.ZetaOfficialActionSession.createActionSession({
+   captureAction:token=>captureAction(owner,token),
+   notify(code,error){
+    if(session!==owner)return;
+    if(code==='failure'){
+     inform(typeof error?.code==='string'&&error.code ? error.message : '입력창을 확인해 주세요.');
+    }else inform(notices[code]);
+   }
+  });
+  session=owner;
+  owner.toggleDebug=globalThis.ZetaOfficialHover.start({
+   root,signal:controller.signal,notify:inform,
+   createResolution({actorFor,...view}){
+    return globalThis.ZetaOfficialFaceResolution.createFaceResolution({
+     ...view,detect:detector.detect,readCalibration:calibrationStore.read,
+     measureBitmap:token=>measureBitmap(actorFor(token))
+    });
+   },
+   gaze:globalThis.ZetaOfficialGazeView.createGaze({
+    captureScene:pointed=>{
+     const editor=composer.editor();
+     return editor && roomKey()===room && capture(room,editor,null,pointed);
+    },
+    currentEditor:composer.editor,imageRect
+   }),
+   imageRect,
+   onActors(actors){
+    if(session!==owner)return;
+    if(!actors.length){
+     owner.actions.clearSelection();
+     player.cancelEdit();
+    }
+    toggle.setActors(actors);
+   },
+   zoneIssue,supportsSurface,
+   registerPick(targets){owner.targets=targets;},
+   resolve:()=>roomKey()===room ? resolveActors() : []
+  });
+  // Register after hover so its passive listener sees captured presses too.
+  const cancelPointer=owner.targets && mountTouch(owner);
   return {
-   preview:!editor,
-   image:start.sprite.image,
-   signal:owner.controller.signal,
-   valid(){
-    if(!currentScene())return false;
-    if(!editor)return true;
-    const now=owner.composer.editor();
-    if(now===editor)return true;
-    if(owner.gesture===gesture)inform(now?'답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.':editorPrompt);
+   stop(){
+    session=null;
+    toggle.setActors([]);
+    owner.actions.cancel();
+    owner.actions.clearSelection();
+    controller.abort();
+    detector.dispose();
+    inform('');
+   },
+   canEdit(token){
+    const actor=owner.targets?.actorFor(token);
+    if(!actor||!editScene(owner,actor))return false;
+    if(actor.bitmapSize)return true;
+    inform('이미지 원본 크기를 확인하지 못했어요. 다시 열어 주세요.');
     return false;
    },
-   select(){
-    if(!pending)return;
-    pending=false;
-    previous?.dispose();
-    owner.brightness=highlight;
+   cancelTouch(){
+    cancelPointer?.();
+    owner.actions.cancel();
+    inform('');
    },
-   cancel:gesture.cancel,
-   // The view can outlive a duplicate or an 80ms composer check.
-   watchView(generation,notify){
-    const view=watchGesture(start,()=>notify(generation));
-    const dispose=()=>{
-     view.cancel();
-     owner.controller.signal.removeEventListener('abort',abort);
-    };
-    function abort(){dispose();notify(generation);}
-    owner.controller.signal.addEventListener('abort',abort,{once:true});
-    return {valid:()=>session===owner && view.valid() && matches(),dispose};
+   pause:value=>owner.targets.pause(value),
+   openEdit:(token,close)=>openEdit(owner,token,close),
+   applyFace:(token,face)=>owner.targets.apply(token,face),
+   notify:code=>inform(code==='saved'?'보정한 위치를 저장했어요.':'이미지를 확인한 뒤 다시 보정해 주세요.')
+  };
+ }
+
+ function sync(){
+  if(!suspended)player.sync(roomKey(),settings.enabled);
+ }
+
+ // Keep the original editor and sprite in the adapter, including during confirmation.
+ function captureAction(owner,token){
+  if(session!==owner||player.editing)return null;
+  const selected=token===undefined?null:owner.targets?.actorFor(token);
+  if(token!==undefined&&!selected)return null;
+  const {composer}=owner;
+  const {node:editor,hasVisibleEditor}=composer.editorState();
+  const start=capture(roomKey(),editor,selected);
+  if(!start||start.snapshot.key!==owner.room)return null;
+  return {
+   hasEditor:!!editor,hasVisibleEditor,
+   composing:composer.isComposing(),
+   focused:!!editor&&editor===document.activeElement,
+   watch:start.watch,brighten:start.brighten,
+   sameScene:()=>session===owner && (!selected || owner.targets.actorFor(token)===selected) &&
+    sameScene(start.snapshot,capture(roomKey(),editor,selected)?.snapshot),
+   editorState(){
+    const now=composer.editor();
+    return now===editor?'same':now?'replaced':'missing';
    },
-   async commit(action){
-    if(finished)return false;
-    finished=true;
-    try{
-     // Only a reply present at pointerdown can receive this action.
-     if(!editor)return false;
-     const result=await owner.composer.stage(action,currentScene,editor);
-     return result.changed;
-    }catch(error){
-     if(session===owner && owner.gesture===gesture)inform(error.code && typeof error.code==='string'?error.message:'입력창을 확인해 주세요.');
-     return false;
-    }finally{
-     gesture.cancel();
-     if(owner.gesture===gesture)owner.gesture=null;
-    }
+   async stage(text,isCurrent){
+    const {changed}=await composer.stage(text,isCurrent,editor);
+    return {changed};
    }
   };
  }
- globalThis.ZetaOfficialPlayer=Object.freeze({begin,pick:(x,y)=>session?.targets?.pick(x,y)??null});
+
+ // Isolated composer callers supply text directly, gestures supply action IDs.
+ globalThis.ZetaOfficialPlayer=Object.freeze({
+  begin:()=>session?.actions.begin()??null,
+  pick:(x,y)=>session?.targets?.pick(x,y)??null
+ });
 
  const settings=globalThis.ZetaOfficialTouchSettings.createTouchSettings({
   read:async()=>(await chrome.storage.local.get(setting))[setting],
@@ -277,7 +257,11 @@
   if(area==='local' && Object.hasOwn(changes,setting))settings.apply(changes[setting].newValue);
  });
  window.navigation.addEventListener('currententrychange',sync);
- window.addEventListener('pagehide',()=>{stop();binding={};toggle.detach();});
- window.addEventListener('pageshow',event=>{if(event.persisted)settings.load();});
+ window.addEventListener('pagehide',()=>{suspended=true;player.leave();});
+ window.addEventListener('pageshow',event=>{
+  if(!event.persisted)return;
+  suspended=false;
+  settings.load();
+ });
  settings.load();
 })();

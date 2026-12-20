@@ -153,6 +153,17 @@
     return {x, y, width, height, extent};
   }
 
+  function createZoneIssue({hairPatch, reactionZone}) {
+    return (zone, rect, pixelRatio) => {
+      const hair = zone.part === 'hair';
+      const patch = hair ? hairPatch(zone, rect) : undefined;
+      if (hair && !patch) return 'hair';
+      const target = hair ? zone : reactionZone(zone);
+      const {issue} = surfaceBounds(target, rect, patch, pixelRatio);
+      return issue === 'bounds' ? (hair ? 'hair' : 'cheek') : issue;
+    };
+  }
+
   function supportsSurface(image, style = getComputedStyle(image)) {
     // A gesture may be re-grabbed while our own mask is still recovering.
     const effect = owners.get(image);
@@ -404,7 +415,7 @@
     }
   }
 
-  const api = {supportsSurface, surfaceBounds, openSurface, drawTriangles, drawPixelAligned, surfaceReady, inUse: image => owners.has(image)};
+  const api = {supportsSurface, surfaceBounds, createZoneIssue, openSurface, drawTriangles, drawPixelAligned, surfaceReady, inUse: image => owners.has(image)};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialTouchSurface = Object.freeze(api);
 })();
