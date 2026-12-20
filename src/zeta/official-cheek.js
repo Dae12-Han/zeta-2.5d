@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const {inside, threshold, measureStroke} =
+  const {inside, threshold, acceptsRelease, measureStroke} =
     typeof module === 'object' && module.exports ? require('./official-touch-math.js') : globalThis.ZetaOfficialTouchMath;
 
   function measure(press, point, history) {
@@ -151,8 +151,7 @@
       if (!press || point.id !== press.id) return;
       // A fast release can be the only sample beyond the threshold.
       const sample = measure(press, point);
-      if (target?.token !== press.token || target.zone.part !== press.zone.part ||
-          !inside(press.zone, point) || !press.handle.valid() ||
+      if (!acceptsRelease(press, point, target, sample.dragging) || !press.handle.valid() ||
           (canRelease && !canRelease(press.generation))) {
         if (active === press) cancel();
         return;

@@ -4282,3 +4282,110 @@ test('official VN shadow: invalid inner canvas at release cancels draft and rest
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
+
+test('T50: drag from each ellipse to the torso, reject transparent pixels and controls', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea'), body = page.locator('body');
+    const image = page.locator('main img');
+    const rect = await image.boundingBox();
+    const torso = {x: rect.x + rect.width / 2, y: rect.y + rect.height * .35};
+    const margin = {x: torso.x - rect.height * .25, y: rect.y + rect.height * .08};
+    const drag = async (part, end) => {
+      const start = await cheekCenter(page, part);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(end.x, end.y, {steps: 5});
+      await expect(editor).toHaveValue('원문');
+      await page.mouse.up();
+    };
+    await page.mouse.move(torso.x, torso.y);
+    await expect(page.locator('[data-hand]')).toHaveCount(0);
+    for (const part of ['hair', 'left', 'right']) {
+      await editor.fill('원문');
+      await drag(part, torso);
+      await expect(editor).toHaveValue('원문\n' + (part === 'hair' ? hairAction : pullAction), {timeout: 2000});
+      await expect(body).toHaveAttribute('data-progress', '0');
+    }
+    await editor.fill('원문');
+    await drag('hair', margin);
+    await drag('right', margin);
+    await drag('left', await cheekCenter(page, 'right'));
+    await page.evaluate(({x, y}) => {
+      const button = document.createElement('button');
+      button.style.cssText = 'position:fixed;width:40px;height:40px;left:' + (x-20) + 'px;top:' + (y-20) + 'px';
+      document.body.append(button);
+    }, torso);
+    await drag('left', torso);
+    await expect(editor).toHaveValue('원문');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T50: distinguish a visible shoulder from overlapping pixels on the same VN stage', async () => {
+  const context = await open('');
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    // Offset the foreground sprite by 44px. Its sloping shoulder crosses
+    // the back portrait's centre line between these two release points.
+    await page.locator('img[alt="둘째"]').evaluate(img => { img.parentElement.style.left = '-4px'; });
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const editor = page.locator('textarea');
+    const rect = await page.locator('img[alt="인물"]').boundingBox();
+    const cheek = await page.locator('[data-zone=left]').first().boundingBox();
+    for (const [height, expected] of [[.215, ''], [.195, pullAction]]) {
+      await page.mouse.move(cheek.x + cheek.width / 2, cheek.y + cheek.height / 2);
+      await expect(page.locator('[data-hand]')).toHaveCount(1);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height * height, {steps: 5});
+      await page.mouse.up();
+      await expect(editor).toHaveValue(expected, {timeout: 2000});
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T50: a saved VN portrait owns only its own body with and without a reply', async () => {
+  const context = await open('');
+  try {
+    await legacyCalibrations(context);
+    const page = context.pages()[0];
+    await shadowStage(page);
+    const editor = page.locator('textarea'), body = page.locator('body');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const image = page.locator('img[alt="인물"]');
+    const rect = await image.boundingBox();
+    const torso = {x: rect.x + rect.width / 2, y: rect.y + rect.height * .35};
+    const second = await page.locator('img[alt="둘째"]').boundingBox();
+    const drag = async (part, x, cancel = false) => {
+      const start = await page.locator('[data-zone=' + part + ']').first().boundingBox();
+      await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x, torso.y, {steps: 6});
+      if (cancel) await page.keyboard.press('Escape');
+      await page.mouse.up();
+    };
+    await page.locator('[data-zone=right]').first().hover({force: true});
+    await expect(image).toHaveCSS('mask-image', /gradient/);
+    await drag('right', second.x + second.width / 2);
+    await expect(editor).toHaveValue('');
+    await drag('hair', torso.x);
+    await expect(editor).toHaveValue(hairAction, {timeout: 2000});
+    await drag('left', torso.x);
+    await expect(editor).toHaveValue(hairAction + '\n' + pullAction);
+    await page.locator('form').evaluate(form => form.remove());
+    for (const part of ['hair', 'left']) {
+      await drag(part, torso.x);
+      await drag(part, torso.x, true);
+    }
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+    await page.mouse.click(torso.x, torso.y);
+    await expect(body).toHaveAttribute('data-progress', '1');
+  } finally { await context.close(); }
+});

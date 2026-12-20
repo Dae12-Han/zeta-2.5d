@@ -3,16 +3,22 @@ import {detectEyes,zonesForFace} from './official-zones.mjs';
 
 const detector=new FaceAuto();
 let request;
-// Conservative silhouette bounds, not pixels. Empty margins on a passive
-// foreground portrait must not swallow a neighbouring face. Never read the
-// page's cross-origin canvas or fetch another copy of the image.
-function silhouette(image){
+// Use the decoded bitmap once. Keep only binary coverage, not image colours.
+// The coarser bands are still used for conservative gaze occlusion tests.
+function silhouette(image,diagnosis,outline){
  const {width,height}=image;
- if(width*height>4000000)return null;
+ const scale=Math.min(1,Math.sqrt(4000000/(width*height)));
+ const cols=Math.max(1,Math.floor(width*scale)),rows=Math.max(1,Math.floor(height*scale));
  try{
-  const ctx=new OffscreenCanvas(width,height).getContext('2d');
-  ctx.drawImage(image,0,0);
-  const {data}=ctx.getImageData(0,0,width,height);
+  const ctx=new OffscreenCanvas(cols,rows).getContext('2d');
+  ctx.drawImage(image,0,0,cols,rows);
+  const {data}=ctx.getImageData(0,0,cols,rows);
+  const bits=new Uint8Array(Math.ceil(cols*rows/8));
+  for(let i=0;i<cols*rows;i++){
+   if(data[i*4+3])bits[i>>3]|=1<<(i&7);
+  }
+  diagnosis.coverage={width,height,cols,rows,bits};
+  if(!outline||scale<1)return null;
   const bands=Array.from({length:32},()=>[1,0]);
   for(let y=0;y<height;y++){
    const row=bands[Math.floor(y*bands.length/height)];
@@ -42,12 +48,12 @@ async function detect(url,signal,diagnosis,eyesOnly,outline){
  try{
   signal.throwIfAborted();
   if(image.width*image.height>24000000)throw new Error('Image too large');
+  diagnosis.bands=silhouette(image,diagnosis,outline);
   diagnosis.stage="모델 로드";
   await detector.detector();
   diagnosis.stage="얼굴 분석 "+image.width+"×"+image.height;
   signal.throwIfAborted();
   const face=await detector.detect(image);
-  if(outline&&face)diagnosis.bands=silhouette(image);
   if(eyesOnly && face){
    const {width,height}=image;
    return {width,height,eyes:detectEyes(face.points,width,height)};
@@ -71,7 +77,7 @@ function connect(event){
   const diagnosis={stage:"이미지 주소"};
   let face=null;
   try{face=await detect(data.url,controller.signal,diagnosis,data.eyesOnly,data.outline);}catch{/* A failed detection has no hit areas. */}
-  if(!controller.signal.aborted)port.postMessage({id:data.id,face,bands:diagnosis.bands,stage:diagnosis.stage});
+  if(!controller.signal.aborted)port.postMessage({id:data.id,face,...diagnosis});
  };
  port.postMessage({ready:true});
 }
