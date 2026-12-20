@@ -102,7 +102,8 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 | 대사와 캐릭터 이미지 탐색, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
 | 기존 메뉴를 피하는 토글 위치 계산 | [official-toggle-layout.js](../src/zeta/official-toggle-layout.js) |
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
-| 방 전환, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
+| 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
+| 브라우저 이벤트, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
 | 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
 | 타원 내부 판정 | [official-touch-math.js](../src/zeta/official-touch-math.js) |
 | 화면 좌표 변환과 단일 호버 대상 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |

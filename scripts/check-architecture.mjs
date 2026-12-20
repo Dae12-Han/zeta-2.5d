@@ -14,6 +14,7 @@ const layers = new Map([
   ['src/zeta/official-gaze-view.js', 'adapter'],
   ['src/zeta/official-hair.js', 'policy'],
   ['src/zeta/official-hover-policy.js', 'policy'],
+  ['src/zeta/official-player-session.js', 'policy'],
   ['src/zeta/official-scene.js', 'policy'],
   ['src/zeta/official-toggle-layout.js', 'policy'],
   ['src/zeta/official-touch-math.js', 'policy'],

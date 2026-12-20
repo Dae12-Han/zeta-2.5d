@@ -120,6 +120,7 @@
       onInvalid?.();
     }
     function cancel(){
+      if(stale)return;
       stale=true;
       observer.disconnect();
     }

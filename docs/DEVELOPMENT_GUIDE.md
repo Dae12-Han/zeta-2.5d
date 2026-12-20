@@ -4,7 +4,7 @@
 
 ## 로컬 구현 구조
 
-[Manifest](../extension/manifest.json)가 각 정책을 사용하는 모듈보다 먼저 로드합니다. 마지막에 실행되는 플레이어가 장면 감시, 터치 토글과 제스처를 연결합니다. 방 진입과 이탈, 허용된 상위 프레임은 플레이어에서 다시 확인합니다.
+[Manifest](../extension/manifest.json)가 각 정책을 사용하는 모듈보다 먼저 로드합니다. 마지막에 실행되는 플레이어가 장면 감시, 터치 토글과 제스처를 연결합니다. 플레이어가 URL과 상위 프레임을 확인하고 방 키와 터치 설정을 세션에 전달합니다. 세션은 같은 방에서 터치를 끌 때 입력창 식별 정보를 유지하고 방을 바꾸거나 떠날 때 초기화합니다.
 
 | 변경하려는 동작 | 시작할 파일 |
 | --- | --- |
@@ -14,13 +14,14 @@
 | 대사와 캐릭터 이미지 탐색, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
 | 기존 메뉴를 피하는 토글 위치 계산 | [official-toggle-layout.js](../src/zeta/official-toggle-layout.js) |
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
-| 방 전환, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
+| 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
+| 브라우저 이벤트, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
 | 원문과 지문 합성, 중복 지문과 길이 제한 | [official-draft.js](../src/zeta/official-draft.js) |
 | 입력창 탐색과 변경 감지, 한글 조합 보호, 편집과 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 화면 좌표 변환과 여러 인물의 호버 영역 중첩 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
 | 인식 요청 취소, 방별 좌표 캐시, 이미지 측정과 가림 확인, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
 | 홍채와 눈꺼풀 검증, 시선 방향 계산과 화면 복원 | [official-zones.mjs](../src/character/official-zones.mjs), [official-gaze.js](../src/zeta/official-gaze.js), [official-gaze-view.js](../src/zeta/official-gaze-view.js) |
-| 타원 판정, 최대 이동 거리와 격자 계산, Canvas 패치와 원본 마스크 관리 | [official-touch-math.js](../src/zeta/official-touch-math.js)와 [official-touch-surface.js](../src/zeta/official-touch-surface.js) |
+| 타원 판정, 최대 이동 거리와 격자 계산, 호버·보정의 표시 가능 여부와 Canvas 패치·마스크 관리 | [official-touch-math.js](../src/zeta/official-touch-math.js)와 [official-touch-surface.js](../src/zeta/official-touch-surface.js) |
 | 머리와 볼 전환, 머리 판정과 복원 | [official-touch-router.js](../src/zeta/official-touch-router.js), [official-hair.js](../src/zeta/official-hair.js), [official-hair-view.js](../src/zeta/official-hair-view.js) |
 | 볼 클릭과 당김 판정, 조작 취소, 복원과 재잡기 | [official-cheek.js](../src/zeta/official-cheek.js) |
 | 마우스 캡처와 후속 클릭 처리, 볼 변형과 정리 | [official-cheek-pointer.js](../src/zeta/official-cheek-pointer.js)와 [official-cheek-view.js](../src/zeta/official-cheek-view.js) |

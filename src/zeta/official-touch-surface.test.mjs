@@ -20,3 +20,19 @@ test('touch surface enforces the same texture limit for explicit hair patches', 
   assert.equal(bounds(256, 4).extent, 256);
   assert.equal(bounds(257, 4).issue, 'size');
 });
+
+test('hover and calibration use the same part-specific patch and surface limits', () => {
+  const rect = {left: 0, top: 0, width: 512, height: 512};
+  const issue = surface.createZoneIssue({
+    hairPatch: zone => zone.patch,
+    reactionZone: zone => zone.reaction
+  });
+  assert.equal(issue({part: 'hair'}, rect, 1), 'hair');
+  assert.equal(issue({part: 'hair', patch: rect}, rect, 2), undefined);
+  assert.equal(issue({part: 'hair', patch: rect}, rect, 3), 'size');
+  assert.equal(issue({part: 'hair', patch: {...rect, left: -1}}, rect, 1), 'hair');
+  const cheek = {part: 'left', reaction: {x: 40, y: 40, rx: 10, ry: 10}};
+  assert.equal(issue(cheek, rect, 1), undefined);
+  cheek.reaction.x = 10;
+  assert.equal(issue(cheek, rect, 1), 'cheek');
+});
