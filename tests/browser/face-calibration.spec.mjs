@@ -10,7 +10,8 @@ async function fixture(info, detected = null) {
   await mkdir(folder, {recursive: true});
   const {manifest_version, name, version, key, permissions, content_scripts} =
     JSON.parse(await readFile('dist/extension/manifest.json', 'utf8'));
-  const js = ['official-calibration.js', 'official-calibration-store.js', 'official-calibration-view.js'];
+  const js = ['official-calibration-geometry.js', 'official-calibration.js',
+    'official-calibration-store.js', 'official-calibration-view.js'];
   for (const file of js) await copyFile(path.join('src/zeta', file), path.join(folder, file));
   await writeFile(path.join(folder, 'manifest.json'), JSON.stringify({
     manifest_version, name, version, key, permissions,

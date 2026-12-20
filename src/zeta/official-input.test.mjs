@@ -43,7 +43,8 @@ test('official input loads in its own frame script without legacy chat handlers'
  assert.equal(entry.all_frames,true);
  assert.deepEqual(entry.js,[
   'src/zeta/official-draft.js','src/zeta/official-action-session.js','src/zeta/official-input.js','src/zeta/official-touch-math.js',
-  'src/zeta/official-calibration.js','src/zeta/official-calibration-store.js','src/zeta/official-calibration-view.js',
+  'src/zeta/official-calibration-geometry.js','src/zeta/official-calibration.js',
+  'src/zeta/official-calibration-store.js','src/zeta/official-calibration-view.js',
   'src/zeta/official-hover-policy.js','src/zeta/official-face-resolution.js',
   'src/zeta/official-detector-client.js','src/zeta/official-hover.js',
   'src/zeta/official-touch-surface.js','src/zeta/official-gaze.js','src/zeta/official-gaze-view.js',

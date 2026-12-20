@@ -2,7 +2,7 @@
   'use strict';
 
   const {issue, snapshot} = typeof module === 'object' && module.exports ?
-    require('./official-calibration.js') : globalThis.ZetaOfficialCalibration;
+    require('./official-calibration-geometry.js') : globalThis.ZetaOfficialCalibrationGeometry;
 
   async function imageKey(url) {
     const bytes = new TextEncoder().encode(url);

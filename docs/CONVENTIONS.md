@@ -105,7 +105,10 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
 | 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
 | 브라우저 이벤트와 Chrome 저장소 연결, 세션 조립과 표시용 토큰 조회 | [official-player.js](../src/zeta/official-player.js) |
-| 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
+| 수동 보정 타원 배치, 이동 한계, 반지름과 보호선 검증, 좌표 복사 | [official-calibration-geometry.js](../src/zeta/official-calibration-geometry.js) |
+| 보정 초안 편집, 적용 전 화면 검사 호출, 저장 중 잠금과 취소 | [official-calibration.js](../src/zeta/official-calibration.js) |
+| 이미지별 보정 키와 읽기·쓰기 순서 | [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
+| 자동 인식 결과의 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
 | 타원 내부 판정 | [official-touch-math.js](../src/zeta/official-touch-math.js) |
 | 화면 좌표 변환과 단일 호버 대상 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
 | 얼굴 인식 프레임 연결, 요청별 응답 확인과 시간 제한, 취소 전송 | [official-detector-client.js](../src/zeta/official-detector-client.js) |

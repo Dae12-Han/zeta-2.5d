@@ -8,7 +8,10 @@
 
 | 변경하려는 동작 | 시작할 파일 |
 | --- | --- |
-| 얼굴 위치 계산과 편집 세션, 영역 지정 화면, 이미지별 보정값 저장 | [official-calibration.js](../src/zeta/official-calibration.js), [official-calibration-view.js](../src/zeta/official-calibration-view.js), [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
+| 보정 타원 배치, 이동 한계, 반지름과 보호선 검증, 좌표 복사 | [official-calibration-geometry.js](../src/zeta/official-calibration-geometry.js) |
+| 보정 초안 편집과 저장 중 잠금, 적용과 취소 | [official-calibration.js](../src/zeta/official-calibration.js) |
+| 얼굴 영역 지정, 보호선 이동과 부위별 크기 조절 화면 | [official-calibration-view.js](../src/zeta/official-calibration-view.js) |
+| 이미지별 보정 키와 로컬 저장소 읽기·쓰기 순서 | [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
 | 터치 설정의 기본값, 복원과 저장 실패 처리 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
 | 식별값과 대사로 조작 대상 선택 및 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
 | 대사와 이미지 탐색, 노드별 식별값 부여, 화면 좌표와 원본 크기 측정, 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
@@ -39,6 +42,8 @@
 `official-player-dom.js`는 대사 영역과 이미지에 노드별 식별값을 부여합니다. 장면 판정에는 식별값과 문자열만 전달하고, 원본 노드와 답장 폼은 변경 감시에 사용합니다. 호버는 인물별 토큰과 영역으로 후보를 고른 뒤 실제 이미지가 가려졌는지 확인합니다. [조립 시험](../src/zeta/official-touch-contract.test.mjs)은 세션과 표시기에 전달한 값, 장면 판정과 화면 좌표 계산에 들어간 인자를 검사합니다.
 
 플레이어는 터치 세션마다 얼굴 좌표 선택 모듈에 원본 크기 측정, 보정값 읽기와 인식 클라이언트의 `detect`를 연결합니다. 호버는 인물별 토큰, 이미지 주소와 자연 크기를 전달합니다. 선택 모듈은 보정값을 먼저 읽고 원본 크기가 맞는 자동 인식 결과를 최대 12개 주소까지 재사용합니다. 터치 영역을 먼저 표시하고 눈과 윤곽은 같은 인식기에서 한 번에 한 건씩 처리합니다.
+
+보정 편집 세션과 저장소는 먼저 로드된 `official-calibration-geometry.js`의 `issue`와 `snapshot`을 공유합니다. 편집 세션은 적용 직전에 플레이어가 제공한 `placementIssue`로 현재 화면에서 변형할 여백도 확인합니다. 저장소는 이미지 원본 크기에 맞는 보정값만 복원합니다. [보정 시험](../src/zeta/official-calibration.test.mjs)에서 편집 세션을 로드하지 않고 저장과 복원을 별도로 확인합니다.
 
 인식 클라이언트는 첫 요청에 숨김 프레임을 붙이고 준비 시간까지 포함해 요청마다 최대 15초를 기다립니다. 인물이 바뀌면 선택 모듈이 이전 요청을 취소합니다. 전송 전에는 요청을 버리고 전송 후에는 포트로 `null`을 보냅니다. 대사 컨테이너만 바뀌면 터치 좌표를 유지하고 눈과 윤곽 요청을 중단합니다. 탭을 숨기면 목록을 비우고 터치를 끄거나 방을 떠나면 캐시와 인식 프레임도 정리합니다.
 

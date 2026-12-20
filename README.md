@@ -35,7 +35,7 @@ npm run check:build
 
 [터치 라우터](src/zeta/official-touch-router.js)는 처음 누른 부위에 따라 [머리](src/zeta/official-hair.js)와 [볼](src/zeta/official-cheek.js) 중 한 곳에만 조작을 전달합니다. 플레이어는 처음 누른 인물의 토큰으로 현재 이미지를 찾습니다. 대상이 바뀌면 표시와 입력을 취소합니다. [행동 입력 세션](src/zeta/official-action-session.js)은 처음 누른 시점의 장면과 입력창을 확인해 지문을 한 번만 요청합니다. [초안 모듈](src/zeta/official-draft.js)은 행동별 문구를 정하고 마지막 내용 줄과 같은 지문을 건너뜁니다. [입력 모듈](src/zeta/official-input.js)은 기존 글을 보존하며 입력창에 지문을 추가합니다.
 
-[위치 보정](src/zeta/official-calibration.js)에서 적용한 좌표와 이미지 크기는 [이미지 주소의 해시](src/zeta/official-calibration-store.js)를 키로 Chrome 로컬 저장소에 보관합니다. 터치 설정은 모든 방에서 공유합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
+[위치 보정](src/zeta/official-calibration.js)과 저장소는 같은 [좌표 계산 모듈](src/zeta/official-calibration-geometry.js)로 타원의 크기와 겹침, 머리 보호선을 확인합니다. 적용한 좌표와 이미지 크기는 [이미지 주소의 해시](src/zeta/official-calibration-store.js)를 키로 Chrome 로컬 저장소에 보관합니다. 터치 설정은 모든 방에서 공유합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
 
 ## AI 기반 개발 및 검증
 
