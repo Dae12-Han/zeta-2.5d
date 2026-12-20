@@ -85,9 +85,18 @@
     }
   }
 
+  // Brightness changes RGB independently at each pixel. Spatial filters
+  // (blur, shadows) cannot be reproduced on a cropped patch.
+  function supportedFilter(filter) {
+    if (filter === 'none') return true;
+    const match = /^brightness\(([\d.]+)\)$/.exec(filter);
+    const factor = Number(match?.[1]);
+    return factor > 0 && factor <= 1;
+  }
+
   function translations(image, style) {
     if (!image.complete || !image.naturalWidth || !image.isConnected ||
-        style.objectFit !== 'contain' || style.opacity !== '1' || style.filter !== 'none' ||
+        style.objectFit !== 'contain' || style.opacity !== '1' || !supportedFilter(style.filter) ||
         style.clipPath !== 'none' || style.mixBlendMode !== 'normal' ||
         !defaultMask(style) ||
         style.backgroundImage !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)') return false;
@@ -174,10 +183,10 @@
       source.width * sx, source.height * sy);
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'all:initial;display:block;position:absolute;left:0;top:0;pointer-events:none';
-    Object.assign(canvas.style, {width: width + 'px', height: height + 'px', zIndex: style.zIndex});
+    Object.assign(canvas.style, {width: width + 'px', height: height + 'px', zIndex: style.zIndex, filter: style.filter});
     const effect = {overlay, image, canvas, ctx, texture, rect, x, y, width, height, left, top,
       url: image.currentSrc || image.src,
-      position: style.objectPosition, dx: 0, dy: 0, clips: [],
+      filter: style.filter, position: style.objectPosition, dx: 0, dy: 0, clips: [],
       original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
     owners.set(image, effect);
     return {
@@ -270,7 +279,7 @@
     const style = getComputedStyle(image);
     const box = image.getBoundingClientRect();
     const shift = translations(image, style);
-    if (ctx.isContextLost() || !shift || style.objectPosition !== effect.position ||
+    if (ctx.isContextLost() || !shift || style.filter !== effect.filter || style.objectPosition !== effect.position ||
         box.width !== rect.width || box.height !== rect.height || style.zIndex !== canvas.style.zIndex ||
         (effect.published && !canvas.isConnected) ||
         (effect.applied ? !ownsMask(effect) : style.getPropertyValue(maskImage) !== 'none')) return null;
@@ -279,10 +288,11 @@
 
   // CSS sizing and the canvas bitmap can change independently. Neither
   // invalidates the context when a page hides or resizes our replacement.
-  function patchBounds({canvas, texture, width, height}) {
+  function patchBounds({canvas, texture, width, height, filter}) {
+    const style = getComputedStyle(canvas);
     if (canvas.width !== texture.width || canvas.height !== texture.height ||
         !canvas.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) ||
-        getComputedStyle(canvas).pointerEvents !== 'none') return null;
+        style.pointerEvents !== 'none' || style.filter !== filter) return null;
     const box = canvas.getBoundingClientRect();
     // A fractional translation can introduce float error in the DOMRect.
     if (Math.abs(box.width - width) > .001 || Math.abs(box.height - height) > .001) return null;

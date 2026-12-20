@@ -3783,3 +3783,90 @@ test('calibration: partial detection announces manual placement before opening t
     await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toBeEmpty();
   } finally { await context.close(); }
 });
+
+test('official VN lighting: calibration, T44 gaze and pull preserve the sprite effect', async () => {
+  const context = await open('');
+  try {
+    const {page, image, a} = await reactionScene(context);
+    const editor = page.locator('textarea');
+    const body = page.locator('body');
+    const gaze = page.locator('[data-zeta-gaze]');
+    await image.evaluate(img => { img.style.filter = 'brightness(0.65)'; });
+    await calibrationButton(page, '위치 보정').click();
+    const apply = calibrationButton(page, '적용');
+    await expect(apply).toBeEnabled({timeout: 2000});
+    await apply.click();
+    await expect(calibrationDialog(page)).toHaveCount(0);
+    const clip = {x: 360, y: 146, width: 210, height: 150};
+    const eyes = {x: 426, y: 205, width: 90, height: 20};
+    const capture = () => page.screenshot({clip});
+    const before = await capture();
+    await page.mouse.move(900, 214);
+    await expect(gaze).toBeVisible();
+    await expect(gaze).toHaveCSS('filter', 'brightness(0.65)');
+    await page.waitForTimeout(310);
+    const diff = await changes(page, before, await capture(), clip, eyes, 'x');
+    expect(diff.offsets.map(Math.sign)).toEqual([1, 1]);
+    expect(diff.outside).toBe(0);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 12, a.y);
+    const cheek = page.locator('main canvas:not([data-zeta-gaze])');
+    await expect(cheek).toBeVisible();
+    await expect(cheek).toHaveCSS('filter', 'brightness(0.65)');
+    await page.mouse.up();
+    await expect(editor).toHaveValue(pullAction);
+    await expect(cheek).toHaveCount(0);
+    await page.mouse.move(-10, -10);
+    await expect(image).toHaveCSS('mask-image', 'none');
+    await expect(image).toHaveCSS('filter', 'brightness(0.65)');
+    expect(await changes(page, before, await capture(), clip, clip)).toEqual({inside: 0, outside: 0});
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+    await expect(body).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
+test('official VN lighting: reject unsafe filters and retire stale hair or gaze patches', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const image = page.locator('main img');
+    const filter = value => image.evaluate((img, value) => { img.style.filter = value; }, value);
+    const canvas = page.locator('main canvas');
+    const editor = page.locator('textarea');
+    const hair = await cheekCenter(page, 'hair');
+    await editor.fill('원문');
+    await filter('brightness(1)');
+    await page.mouse.move(715, 250);
+    await expect(page.locator('[data-zeta-gaze]')).toBeVisible();
+    await filter('brightness(0.65) blur(1px)');
+    await expect(canvas).toHaveCount(0);
+    await calibrationButton(page, '위치 보정').click();
+    const apply = calibrationButton(page, '적용');
+    await expect(apply).toBeDisabled();
+    for (const value of ['brightness(0)', 'blur(1px)', 'drop-shadow(0px 1px 2px black)']) {
+      await filter('brightness(0.65)');
+      await expect(apply).toBeEnabled();
+      await filter(value);
+      await expect(apply).toBeDisabled();
+    }
+    await calibrationButton(page, '취소').click();
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    expect(await page.evaluate(() => window.lastPress.defaultPrevented)).toBe(false);
+    await page.mouse.up();
+    await filter('brightness(0.65)');
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 8, hair.y);
+    await expect(canvas).toHaveCSS('filter', 'brightness(0.65)');
+    await filter('brightness(1)');
+    await expect(canvas).toHaveCount(0);
+    await page.mouse.up();
+    await expect(image).toHaveCSS('mask-image', 'none');
+    await expect(editor).toHaveValue('원문');
+    await touch(page, hair, 'hair');
+    await expect(editor).toHaveValue('원문\n' + hairAction);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
