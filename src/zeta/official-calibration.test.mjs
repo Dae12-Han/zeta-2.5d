@@ -140,7 +140,7 @@ test('T33/34/36: per-image storage, stale dimensions, malformed records and fail
   assert.equal(saved.zones[1].shape, undefined);
   for (const change of [f => f.zones.pop(), f => f.zones.reverse(),
     f => f.zones[0].rx = Infinity, f => f.zones[0].x = 0, f => f.faceTop = -1,
-    f => f.zones[0].y = 38, f => f.zones[1].y = 380,
+    f => f.estimatedFaceTop = 'true', f => f.zones[0].y = 38, f => f.zones[1].y = 380,
     f => f.zones[1].x = 154, f => f.faceWidth = 0]) {
     const broken = manual();
     change(broken);
@@ -182,6 +182,34 @@ test('T35: recheck projected patch clearance at apply time without losing the pr
   assert.deepEqual(saved, [manual()]);
 });
 
+test('T33/35: a restored manual selection can be redrawn lower and saved again', async () => {
+  const records = {};
+  const local = store.createCalibrationStore({
+    get: async () => records, set: async entry => Object.assign(records, entry)
+  });
+  const url = 'https://assets-labs.zeta-ai.io/assets/manual.webp';
+  const save = value => local.write(url, value);
+  const first = edit({save});
+  first.draw(a, b);
+  await first.apply();
+  const restored = await local.read(url, size);
+  assert.equal(restored.faceTop, 60);
+  const session = edit({face: restored, save});
+  const from = {x: 100, y: 200}, to = {x: 300, y: 400};
+  session.draw(from, to);
+  assert.equal(session.issue, null);
+  assert.equal(session.face.faceTop, 260);
+  assert.deepEqual(await session.apply(), calibration.placeFace(size, from, to));
+  assert.deepEqual(await local.read(url, size), session.face);
+
+  // Without a provenance marker, the saved boundary could have been detected.
+  delete records[Object.keys(records)[0]].estimatedFaceTop;
+  const legacy = edit({face: await local.read(url, size), save: assert.fail});
+  legacy.draw({x: 100, y: 300}, to);
+  assert.equal(legacy.face.faceTop, 260);
+  assert.equal(await legacy.apply(), null);
+});
+
 test('T18/33: redraw, persistence and rounded M2 patches respect the original forehead', async () => {
   const face = zonesForFace({bounds: {x: 380, y: 20, width: 380, height: 420},
     anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
@@ -213,7 +241,14 @@ test('T18/33: redraw, persistence and rounded M2 patches respect the original fo
     if (height === 100) assert.equal(patch, null);
     else assert.ok(patch && patch.top + patch.height <= 20 * height / 2048);
   }
-  const noHair = edit({size: face, face: {...face, faceTop: 0}, save: assert.fail});
+});
+
+test('T18: no redraw can fit hair above a detected forehead at the image edge', async () => {
+  const face = zonesForFace({bounds: {x: 380, y: 0, width: 380, height: 420},
+    anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
+  const noHair = edit({size: face, face, save: assert.fail});
+  assert.equal(noHair.issue, 'noHairSpace');
   noHair.draw({x: 380, y: 0}, {x: 760, y: 440});
+  assert.equal(noHair.issue, 'noHairSpace');
   assert.equal(await noHair.apply(), null);
 });
