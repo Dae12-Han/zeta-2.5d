@@ -2,20 +2,30 @@
 import {execFileSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {
-  existsSync, linkSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync,
+  existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {parseArgs} from 'node:util';
+import {isDeepStrictEqual, parseArgs} from 'node:util';
 
 const skills = ['scope-guard', 'pr-review', 'pjt-dev-spec'];
 const findings = ['defect', 'caught', 'missed', 'inconclusive'];
-const folder = () => resolve(process.env.ZETA_HARNESS_DIR || '.harness');
+const folder = () => process.env.ZETA_HARNESS_DIR ? resolve(process.env.ZETA_HARNESS_DIR) : sharedFolder();
 const now = () => new Date().toISOString();
 const disabled = () => Boolean(process.env.CI) || process.env.ZETA_HARNESS === 'off';
 
 function ensure(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+function sharedFolder() {
+  const common = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+  }).replace(/\r?\n$/, '');
+  ensure(common, 'Git 공용 폴더를 찾을 수 없습니다.');
+  const dir = resolve(common, 'zeta-harness');
+  ensure(!lstatSync(dir, {throwIfNoEntry: false})?.isSymbolicLink(), '공용 기록 폴더가 심볼릭 링크입니다.');
+  return dir;
 }
 
 function revision() {
@@ -61,8 +71,9 @@ function save(name, event) {
 
 function openTask(id) {
   ensure(/^[a-f0-9-]{36}$/.test(id), '작업 ID를 확인하세요.');
-  const start = JSON.parse(readFileSync(join(folder(), id + '.start.json'), 'utf8'));
-  ensure(start.id === id && !existsSync(join(folder(), id + '.finish.json')), '이미 마친 작업입니다.');
+  const dir = folder();
+  const start = JSON.parse(readFileSync(join(dir, id + '.start.json'), 'utf8'));
+  ensure(start.id === id && !existsSync(join(dir, id + '.finish.json')), '이미 마친 작업입니다.');
   return start;
 }
 
@@ -161,23 +172,123 @@ function validEvent(event, name) {
       [item.source, item.rule, item.evidence].every(field => typeof field === 'string' && field.trim()));
 }
 
-function summary(options) {
-  const dir = folder();
-  const pr = number(options.pr, 1);
-  const events = [];
+function legacyFolders() {
+  const list = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {encoding: 'utf8'});
+  const dirs = [];
+  for (const entry of list.split('\0\0')) {
+    const [path, ...fields] = entry.split('\0');
+    if (!path.startsWith('worktree ') || fields.includes('bare') ||
+        fields.some(field => field.startsWith('prunable'))) continue;
+    dirs.push(join(path.slice('worktree '.length), '.harness'));
+  }
+  return dirs;
+}
+
+function collectFiles(candidates, all) {
+  const directories = new Set();
+  const skippedDirectories = [];
+  const files = new Map();
+  const conflicts = new Set();
   let skippedFiles = 0;
-  for (const name of existsSync(dir) ? readdirSync(dir).sort() : []) {
-    if (!/^[0-9a-f-]{36}\.(start|finish|verify)\.json$/.test(name)) continue;
+  let duplicateFiles = 0;
+  const configured = process.env.ZETA_HARNESS_DIR ? folder() : null;
+  for (const candidate of candidates) {
+    let dir, names;
     try {
-      const event = JSON.parse(readFileSync(join(dir, name), 'utf8'));
-      ensure(validEvent(event, name), '유효하지 않은 기록입니다.');
-      if (event.type === 'finish') event.observations = distinctObservations(event.observations);
-      events.push(event);
-    } catch {
-      skippedFiles++;
+      if (all && candidate !== configured && lstatSync(candidate).isSymbolicLink()) {
+        skippedDirectories.push(candidate);
+        continue;
+      }
+      dir = all ? realpathSync(candidate) : candidate;
+      if (directories.has(dir)) continue;
+      names = readdirSync(dir).sort();
+      directories.add(dir);
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      if (!all) throw error;
+      skippedDirectories.push(candidate);
+      continue;
+    }
+    for (const name of names) {
+      if (!/^[0-9a-f-]{36}\.(start|finish|verify)\.json$/.test(name)) continue;
+      const path = join(dir, name);
+      let event, data;
+      try {
+        ensure(!all || lstatSync(path).isFile(), '일반 파일이 아닙니다.');
+        data = readFileSync(path);
+        event = JSON.parse(data.toString('utf8'));
+        ensure(validEvent(event, name), '유효하지 않은 기록입니다.');
+      } catch {
+        skippedFiles++;
+        continue;
+      }
+      // Verification IDs identify tasks. Only the filename identifies a single attempt.
+      const previous = files.get(name);
+      if (!previous) {
+        files.set(name, {event, data, sources: [dir]});
+      } else if (!isDeepStrictEqual(previous.event, event)) {
+        conflicts.add(name);
+      } else {
+        previous.sources.push(dir);
+      }
     }
   }
+  for (const name of conflicts) files.delete(name);
+  for (const {sources} of files.values()) duplicateFiles += sources.length - 1;
   if (skippedFiles) console.warn(`[기록] 읽지 못하거나 지원하지 않는 파일 ${skippedFiles}건을 제외했습니다.`);
+  if (skippedDirectories.length) console.warn(`[기록] 읽지 못하거나 지원하지 않는 폴더 ${skippedDirectories.length}곳을 제외했습니다.`);
+  if (conflicts.size) console.warn(`[기록] 이름이 같고 내용이 다른 기록 ${conflicts.size}건을 제외했습니다.`);
+  return {files, directories: [...directories], skippedDirectories, skippedFiles, duplicateFiles,
+    conflicts: [...conflicts]};
+}
+
+function migrate() {
+  ensure(!process.env.ZETA_HARNESS_DIR, '이관할 때는 ZETA_HARNESS_DIR 설정을 해제하세요.');
+  const directory = sharedFolder();
+  const {files, ...report} = collectFiles(legacyFolders(), true);
+  let copied = 0;
+  let existing = 0;
+  if (files.size) mkdirSync(directory, {recursive: true, mode: 0o700});
+  for (const [name, {event, data}] of files) {
+    const path = join(directory, name);
+    try {
+      publish(path, data);
+      copied++;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      // A concurrent writer may have published the same filename since discovery.
+      if (matchesFile(path, event)) existing++;
+      else report.conflicts.push(name);
+    }
+  }
+  return {directory, ...report, copied, existing};
+}
+
+function matchesFile(path, event) {
+  try {
+    return lstatSync(path).isFile() && isDeepStrictEqual(JSON.parse(readFileSync(path, 'utf8')), event);
+  } catch {
+    return false;
+  }
+}
+
+function readEvents(all) {
+  const directory = folder();
+  const candidates = all ? [...legacyFolders(), directory] : [directory];
+  if (all && process.env.ZETA_HARNESS_DIR) candidates.push(sharedFolder());
+  const {files, skippedFiles, ...info} = collectFiles(new Set(candidates), all);
+  const events = [];
+  for (const {event, sources} of files.values()) {
+    if (event.type === 'finish') event.observations = distinctObservations(event.observations);
+    if (all) event.directories = sources;
+    events.push(event);
+  }
+  return {events, source: all ? info : {directory}, skippedFiles};
+}
+
+function summary(options) {
+  const pr = number(options.pr, 1);
+  const {events, source, skippedFiles} = readEvents(options['all-worktrees']);
   const ends = new Map(events.filter(e => e.type === 'finish').map(e => [e.id, e]));
   const tasks = events.filter(e => e.type === 'start').map(start => {
     const end = ends.get(start.id);
@@ -196,7 +307,7 @@ function summary(options) {
       failed: attempts.filter(r => !r.passed).length,
       durationMs: attempts.reduce((total, r) => total + r.durationMs, 0)};
   }
-  return {directory: dir, skippedFiles, pr, tasks: tasks.length, open: tasks.length - closed.length,
+  return {...source, skippedFiles, pr, tasks: tasks.length, open: tasks.length - closed.length,
     done: closed.filter(e => e.status === 'done').length, partial: closed.filter(e => e.status === 'partial').length,
     verification, unlinkedRuns: runs.filter(r => !r.id).length,
     agentReported: {...counts(observations),
@@ -215,20 +326,26 @@ export function harness(action, ...args) {
   const repeated = {type: 'string', multiple: true};
   const {positionals, values} = parseArgs({args, allowPositionals: true, options: {
     pr: string,
-    ...(action === 'summary' ? {details: {type: 'boolean'}} : {}),
+    ...(action === 'summary' ? {details: {type: 'boolean'}, 'all-worktrees': {type: 'boolean'}} : {}),
     ...(action === 'finish' ? {skill: repeated, tokens: string, rework: string, partial: {type: 'boolean'},
       ...Object.fromEntries(findings.map(k => [k, repeated]))} : {}),
   }});
   if (action === 'summary' && !positionals.length) return summary(values);
   if (disabled()) return;
+  if (action === 'migrate' && !positionals.length && values.pr === undefined) return migrate();
   if (action === 'start' && positionals.length === 1) return start(positionals[0], values);
   if (action === 'finish' && positionals.length === 1) return finish(positionals[0], values);
-  throw new Error('node scripts/harness.mjs start <kind> | finish <id> | summary [--pr N] [--details]');
+  throw new Error('node scripts/harness.mjs start <kind> | finish <id> | migrate | summary [--all-worktrees] [--pr N] [--details]');
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
     const result = harness(...process.argv.slice(2));
+    if (process.argv[2] === 'migrate' && (!result || result.skippedFiles ||
+        result.skippedDirectories.length || result.conflicts.length)) {
+      console.error('[기록] 이관이 완료되지 않았습니다. 원본 작업 트리를 보존하세요.');
+      process.exitCode = 1;
+    }
     if (result !== undefined) console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
   } catch (error) {
     console.error('[기록]', error.message);
