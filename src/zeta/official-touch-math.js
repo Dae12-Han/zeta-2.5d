@@ -4,8 +4,11 @@
   const finite = Number.isFinite;
   const position = ({x, y}) => ({x, y});
 
-  function inside({x, y, rx, ry}, point) {
-    return ((point.x - x) / rx) ** 2 + ((point.y - y) / ry) ** 2 <= 1;
+  // Extra reach is input-only. Keep the original radii for painting and travel.
+  function inside({x, y, rx, ry, part, faceTop}, point, near = false) {
+    if (near && part === 'hair' && point.y >= faceTop) return false;
+    const pad = near ? Math.min(5, Math.max(2, Math.min(rx, ry) / 2)) : 0;
+    return ((point.x - x) / (rx + pad)) ** 2 + ((point.y - y) / (ry + pad)) ** 2 <= 1;
   }
 
   function threshold({rx, ry}) {
@@ -15,10 +18,10 @@
   function acceptsRelease(press, point, target, dragging) {
     if (!finite(point.x) || !finite(point.y) || target?.token !== press.token ||
         target.zone.part !== press.zone.part) return false;
-    if (target.onPortrait) {
-      return dragging && press.zone.rx === target.zone.rx && press.zone.ry === target.zone.ry;
-    }
-    return inside(press.zone, point) && inside(target.zone, point);
+    if ((target.onPortrait || target.near || press.near) &&
+        (press.zone.rx !== target.zone.rx || press.zone.ry !== target.zone.ry)) return false;
+    if (target.onPortrait) return dragging;
+    return inside(press.zone, point, press.near || target.near) && inside(target.zone, point, target.near);
   }
 
   // Travel is retained for the entire press. The pending extreme expires when its stroke is shown.

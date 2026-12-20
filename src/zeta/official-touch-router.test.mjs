@@ -100,3 +100,27 @@ test('T50: only a drag can end on the original portrait outside the pressed elli
     assert.deepEqual(actions, [target === top ? 'M2' : 'M10']);
   }
 });
+
+test('T51: reach never changes the patch, drag threshold or ownership', () => {
+  for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
+    const {session, actions, views} = fixture();
+    const nearby = {...target, near: true};
+    const point = {...start, x: 190};
+    assert.equal(session.down(point, target), false);
+    assert.equal(session.down({...point, x: 191}, nearby), false);
+    assert.ok(session.down(point, nearby));
+    assert.deepEqual(views[0].zone, target.zone);
+    session.up({...point, x: 185}, target);
+    const tap = target === top ? [] : ['M9'];
+    assert.deepEqual(actions, tap);
+    session.down(point, nearby);
+    session.up(point, {...nearby, token: Symbol()});
+    session.down(point, nearby);
+    session.up({...point, x: 191}, {...target, onPortrait: true});
+    assert.deepEqual(actions, tap);
+    session.down(point, nearby);
+    session.move({...point, x: 184});
+    session.up(point, nearby);
+    assert.deepEqual(actions, [...tap, target === top ? 'M2' : 'M10']);
+  }
+});

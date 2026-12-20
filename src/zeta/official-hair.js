@@ -91,7 +91,7 @@
       const previous = view;
       const zone = target?.zone;
       const eligible = target?.token && finite(point.id) && finite(point.x) && finite(point.y) &&
-        hairPatch(zone) && inside(zone, point);
+        hairPatch(zone) && inside(zone, point, target.near);
       let carry = null;
       if (previous) {
         if (eligible && previous.token === target.token && sameScale(previous.zone, zone) &&
@@ -103,7 +103,7 @@
       const press = {
         state: 'preparing', start: {...point}, token: target.token, zone: {...zone, source: {...zone.source}},
         generation: ++generation, peak: 0, pending: null,
-        threshold: threshold(zone)
+        near: target.near, threshold: threshold(zone)
       };
       // A watcher may report invalidation synchronously while it is being installed.
       function invalidate() {

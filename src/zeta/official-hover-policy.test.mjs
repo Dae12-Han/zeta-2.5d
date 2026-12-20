@@ -143,3 +143,40 @@ test('T50: release requires unambiguous coverage, including holes and letterboxi
   actor.coverage = null;
   assert.equal(pick(170, 110), null);
 });
+
+test('T51: only a unique nearby zone over visible pixels extends the press', () => {
+  const source = {x: 0, y: 0, width: 100, height: 100};
+  const filled = {cols: 1, rows: 1, bits: Uint8Array.of(1)};
+  const left = {part: 'left', x: 25, y: 30, rx: 8, ry: 6};
+  const actor = {token: Symbol(), face: true, coverage: filled};
+  const other = {token: Symbol(), face: true, coverage: filled};
+  const pick = (x, y, zones = [left], extra = []) =>
+    hover.pickTouch([{actor, zones, source}, ...extra], {x, y});
+  assert.equal(pick(36, 30).match.zone, left);
+  assert.equal(pick(36, 30).match.near, true);
+  assert.equal(pick(36.01, 30).match, undefined);
+  assert.equal(pick(35, 38).match, undefined);
+  const right = {...left, part: 'right', x: 45};
+  assert.equal(pick(35, 30, [left, right]).match, undefined);
+  const close = {...right, x: 43};
+  for (const zones of [[left, close], [close, left]]) {
+    assert.equal(pick(33, 30, zones).match.zone, left);
+    assert.equal(pick(35, 30, zones).match.zone, close);
+  }
+  const front = {actor: other, source, zones: []};
+  assert.equal(pick(35, 30, [left], [front]).match, undefined);
+  other.coverage = null;
+  assert.equal(pick(35, 30, [left], [front]).match, undefined);
+  other.coverage = {...filled, bits: Uint8Array.of(0)};
+  assert.equal(pick(35, 30, [left], [front]).match.zone, left);
+  actor.coverage = other.coverage;
+  assert.equal(pick(35, 30).match, undefined);
+  actor.coverage = undefined;
+  assert.equal(pick(35, 30).waiting, actor);
+  assert.equal(pick(35, 30).match, undefined);
+  assert.equal(pick(25, 30).match.zone, left);
+  actor.coverage = filled;
+  const hair = {...left, part: 'hair', faceTop: 38};
+  assert.equal(pick(25, 37, [hair]).match.zone, hair);
+  assert.equal(pick(25, 38, [hair]).match, undefined);
+});
