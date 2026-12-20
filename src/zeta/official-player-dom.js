@@ -37,15 +37,26 @@
     return null;
   }
   const ignoredText='button,[role="button"],[contenteditable],textarea,[aria-hidden="true"],[role="tooltip"],script,style,svg';
-  function dialogueArea(element,replyForm){
-    return element && !replyForm?.contains(element) && !element.closest(ignoredText) && visible(element);
+  // A display:contents wrapper has no box, but its text and children can render.
+  // Keep its inherited visibility and check subtree blockers on the nearest box.
+  function dialogueVisibility(element,replyForm){
+    if(!element || replyForm?.contains(element) || element.closest(ignoredText))return null;
+    let box=element;
+    let style=getComputedStyle(box);
+    const visibility=style.visibility;
+    while(style.display==='contents'){
+      box=box.parentElement;
+      if(!box)return null;
+      style=getComputedStyle(box);
+    }
+    return box.getClientRects().length && box.checkVisibility({checkOpacity:true}) ? visibility : null;
   }
   function readDialogue(dialogue,nodes,replyForm){
     // A reply form can include visible counters and validation messages.
     // Never exclude the dialogue itself if a form wraps the entire player.
     const walker=document.createTreeWalker(dialogue,NodeFilter.SHOW_TEXT,{
       acceptNode(node){
-        return node.textContent.trim() && dialogueArea(node.parentElement,replyForm)
+        return node.textContent.trim() && dialogueVisibility(node.parentElement,replyForm)==='visible'
           ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
     });
@@ -195,11 +206,11 @@
         path.push(element);
         if(element===dialogue)break;
       }
-      if(changed<0)return dialogueArea(path[0],replyForm);
+      if(changed<0)return dialogueVisibility(path[0],replyForm)==='visible';
       // The dialogue root can itself have historical attributes.
       const anchor=path[changed+1]??dialogue.parentElement;
-      if(!anchor||anchor.closest(ignoredText)||!anchor.checkVisibility({checkOpacity:true}))return false;
-      let visibility=getComputedStyle(anchor).visibility;
+      let visibility=dialogueVisibility(anchor,replyForm);
+      if(visibility===null)return false;
 
       // No live page insertion, text copy or execution of page components.
       inert??=document.implementation.createHTMLDocument('');
