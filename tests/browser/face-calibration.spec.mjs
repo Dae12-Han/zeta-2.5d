@@ -271,8 +271,8 @@ test('FR-09: cropped hair requires redraw even when only a cheek moves', async (
   } finally { await context.close(); }
 });
 
-test('FR-09: no space above the face blocks apply without suggesting a redraw', async ({}, info) => {
-  const face = zonesForFace({bounds: {x: 380, y: 0, width: 380, height: 420},
+for (const y of [0, -5]) test('FR-09: no space above the face at y=' + y, async ({}, info) => {
+  const face = zonesForFace({bounds: {x: 380, y, width: 380, height: 420},
     anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
   const context = await (await fixture(info, face))();
   try {
@@ -282,6 +282,11 @@ test('FR-09: no space above the face blocks apply without suggesting a redraw', 
     await expect(page.getByRole('status')).toContainText('보정을 적용할 수 없어요');
     await expect(button(page, '적용')).toBeDisabled();
     await expect(button(page, '다시 지정')).toBeDisabled();
+    await expect(page.getByRole('dialog')).not.toContainText('드래그');
+    const box = await page.locator('canvas').boundingBox();
+    await drag(page, {x: box.x + 40, y: box.y + 1}, {x: box.x + 190, y: box.y + 150});
+    await expect(page.getByRole('status')).toContainText('보정을 적용할 수 없어요');
+    await expect(button(page, '적용')).toBeDisabled();
     await button(page, '취소').click();
     await expect(page.locator('body')).toHaveAttribute('data-result', 'cancelled');
   } finally { await context.close(); }
