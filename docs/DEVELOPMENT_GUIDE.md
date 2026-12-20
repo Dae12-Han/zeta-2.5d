@@ -19,14 +19,14 @@
 | 화면 좌표 변환과 여러 인물의 호버 영역 중첩 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
 | 인식 요청 취소, 방별 좌표 캐시, 이미지 측정과 가림 확인, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
 | 타원 판정, 최대 이동 거리와 격자 계산, Canvas 패치와 원본 마스크 관리 | [official-touch-math.js](../src/zeta/official-touch-math.js)와 [official-touch-surface.js](../src/zeta/official-touch-surface.js) |
-| 시험 사본의 머리와 볼 전환, 머리 판정과 복원 | [official-touch-router.js](../src/zeta/official-touch-router.js), [official-hair.js](../src/zeta/official-hair.js), [official-hair-view.js](../src/zeta/official-hair-view.js) |
+| 머리와 볼 전환, 머리 판정과 복원 | [official-touch-router.js](../src/zeta/official-touch-router.js), [official-hair.js](../src/zeta/official-hair.js), [official-hair-view.js](../src/zeta/official-hair-view.js) |
 | 볼 클릭과 당김 판정, 조작 취소, 복원과 재잡기 | [official-cheek.js](../src/zeta/official-cheek.js) |
 | 마우스 캡처와 후속 클릭 처리, 볼 변형과 정리 | [official-cheek-pointer.js](../src/zeta/official-cheek-pointer.js)와 [official-cheek-view.js](../src/zeta/official-cheek-view.js) |
 | 이미지 서버 제한, 다운로드, 디코딩, 프레임 통신 | [detect.html](../src/character/detect.html)과 [detect.mjs](../src/character/detect.mjs) |
 | MediaPipe 실행과 전신 일러스트 재시도 | [face-auto.mjs](../src/character/face-auto.mjs) |
 | 얼굴 경계와 눈·입 기준점, 머리와 양쪽 볼의 타원 | [face-geometry.mjs](../src/character/face-geometry.mjs)와 [official-zones.mjs](../src/character/official-zones.mjs) |
 
-터치를 켜면 `mountCheeks`가 호버의 대상 판정과 볼 세션을 연결합니다. 플레이어는 같은 볼에서 놓으면 M9 또는 M10을 한 줄의 지문으로 바꿔 기존 초안 편집기에 넘깁니다. 복원 중에는 장면을 계속 감시합니다. 터치를 끄거나 방을 떠나면 세션의 중단 신호로 포인터와 표시를 정리합니다. 머리는 호버만 지원하며 확장은 대사를 전송하지 않습니다.
+터치를 켜면 `mountTouch`가 포인터를 한 번 등록합니다. 라우터가 처음 누른 부위에 따라 머리와 볼 세션 중 하나를 선택합니다. 같은 부위 안에서 놓으면 플레이어가 머리 쓰다듬기(M2), 볼 찌르기(M9), 볼 당기기(M10)를 지문으로 바꿔 기존 초안 편집기에 넘깁니다. 머리 클릭은 시각 효과만 표시합니다. 한글 조합 중인 답장 칸에 포커스가 있으면 해당 누름만 차단합니다. 입력이 끝나도 복원 중에는 장면을 감시하며 터치를 끄거나 방을 떠나면 포인터와 표시를 정리합니다. 확장은 대사를 전송하지 않습니다.
 
 ## 빌드와 테스트
 
@@ -61,9 +61,9 @@ README, docs 아래 Markdown, 사용법 HTML과 문서 이미지만 변경되면
 ## 검증 현황
 
 - 단위 검사는 얼굴 위치와 영역 판정, 지문 합성, 확장 ID와 권한, 잘못된 빌드 경로와 교체 실패 시 복원을 확인합니다.
-- [Chromium 검사](../tests/browser/official-input.spec.mjs)는 모의 제타 화면에서 번들 모델과 샘플 일러스트를 사용합니다. 볼 조작 검사는 빌드된 확장을 그대로 로드하고 마우스 입력부터 초안과 화면 복원까지 확인합니다. 편집기 단독 검사에는 별도 테스트 호출부를 사용합니다. 실제 서버 답변이나 개인 프로필 복원은 검사하지 않습니다.
-- `npm run test:browser -- --grep "stage 3"`로 [머리 쓰다듬기 3단계](plans/head-stroke.md)를 확인합니다. 배포본은 볼 지문 M9·M10과 머리 호버를 유지합니다. 시험용 확장 사본에서만 머리와 볼을 포인터 하나에 연결하고 M2 발생을 기록합니다. M2 초안 입력은 4단계에서 연결합니다.
-- `npm run test:browser -- --grep NFR-01`로 클릭과 당김을 각각 20회 측정할 수 있습니다. 테스트 결과 폴더의 `reply-ms.json`에 버튼 해제부터 입력 이벤트까지의 시간을 밀리초로 남깁니다.
+- [Chromium 검사](../tests/browser/official-input.spec.mjs)는 모의 제타 화면에서 번들 모델과 샘플 일러스트를 사용합니다. 머리와 볼 조작 검사는 빌드된 확장을 그대로 로드하고 마우스 입력부터 초안과 화면 복원까지 확인합니다. 편집기 단독 검사에는 별도 테스트 호출부를 사용합니다. 실제 서버 답변이나 개인 프로필 복원은 검사하지 않습니다.
+- `npm run test:browser -- --grep "M2|T22|FR-13"`로 [머리 쓰다듬기](plans/head-stroke.md)의 효과와 초안 입력, 한글 조합, 복원 중 장면 교체를 확인합니다. [4단계 검증 기록](head-stroke-validation.md)에 모의 화면 결과와 실제 서비스에서 확인할 항목을 정리했습니다.
+- `npm run test:browser -- --grep NFR-01`로 쓰다듬기, 볼 클릭과 당김을 각각 20회 측정할 수 있습니다. 테스트 결과 폴더의 `reply-ms.json`에 버튼 해제부터 입력 이벤트까지의 시간을 밀리초로 남깁니다.
 - 실제 플레이 화면에서는 터치를 켜고 Shift를 누른 채 터치 버튼을 클릭하면 인식 영역이 표시됩니다. 녹색은 현재 손이 닿은 부위입니다. 같은 조작으로 숨길 수 있습니다. 인물 이동, 메뉴 겹침, 터치 끄기에도 손이 남지 않는지 확인하세요.
 
 [정리 기준과 검증 계획](plans/official-player-only.md) · [과거 검증 기록](README.md) · [이전 개발 안내](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/docs/DEVELOPMENT_GUIDE.md)

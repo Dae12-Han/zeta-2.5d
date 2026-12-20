@@ -1,5 +1,5 @@
 import {test,expect,chromium} from '@playwright/test';
-import {cp,mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
 import path from 'node:path';
 
 const extension=path.resolve('dist/extension');
@@ -7,6 +7,7 @@ const room='https://labs.zeta-ai.io/ko/vn/rooms/test';
 const toggle={name:'캐릭터 터치'};
 const action='*볼을 손가락으로 콕 찌른다.*';
 const pullAction='*볼을 살짝 잡아당긴다.*';
+const hairAction='*머리를 부드럽게 쓰다듬는다.*';
 const html=`<!doctype html><meta charset=utf-8>
 <main><img alt="인물" width="230" height="300" style="object-fit:contain"
  src="https://assets-labs.zeta-ai.io/assets/actor.webp">
@@ -729,17 +730,24 @@ test('T04: rich drafts distinguish a terminal caret break from an intentional bl
   } finally { await context.close(); }
 });
 
-test('T22: composing on a cheek keeps focus and suppresses only that click', async () => {
+async function touch(page, {x, y}, part) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  if (part === 'hair') await page.mouse.move(x + 8, y);
+  await page.mouse.up();
+}
+
+for (const part of ['hair', 'left']) test('T22: composition keeps focus on ' + part, async () => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
-    const {x, y} = await cheekCenter(page, 'left');
+    const {x, y} = await cheekCenter(page, part);
     const editor = page.locator('textarea'), body = page.locator('body');
     const cdp = await context.newCDPSession(page);
     await editor.fill('원문');
     await editor.evaluate(el => el.addEventListener('compositionend', () => document.body.dataset.ended = 'yes'));
     await cdp.send('Input.imeSetComposition', {text: '한', selectionStart: 1, selectionEnd: 1});
-    await page.mouse.click(x, y);
+    await touch(page, {x, y}, part);
     expect(await body.getAttribute('data-progress')).toBe('0');
     await expect(editor).toBeFocused();
     await expect(body).not.toHaveAttribute('data-ended', 'yes');
@@ -747,8 +755,8 @@ test('T22: composing on a cheek keeps focus and suppresses only that click', asy
     await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toContainText('글자 입력');
     await cdp.send('Input.insertText', {text: '한'});
     await expect(body).toHaveAttribute('data-ended', 'yes');
-    await page.mouse.click(x, y);
-    await expect(editor).toHaveValue('원문한\n' + action);
+    await touch(page, {x, y}, part);
+    await expect(editor).toHaveValue('원문한\n' + (part === 'hair' ? hairAction : action));
     await page.locator('main img').click({position: {x: 10, y: 10}});
     await expect(body).toHaveAttribute('data-progress', '1');
   } finally { await context.close(); }
@@ -949,31 +957,33 @@ test('FR-06: changing the reply editor before or after release gives the right n
   } finally { await context.close(); }
 });
 
-test('T08/T22/T30/T31: packaged cheek input never queues a blocked or disabled action', async () => {
+for (const part of ['hair', 'left'])
+test('T08/T22/T30/T31: no queued input after blocking or disabling ' + part, async () => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const editor = page.locator('textarea'), body = page.locator('body');
-    const {x, y} = await cheekCenter(page, 'left');
+    const {x, y} = await cheekCenter(page, part);
+    const expected = part === 'hair' ? hairAction : action;
     const status = page.locator('[data-zeta-official-touch] output[role="status"]');
     await editor.fill('원문');
     for (const [attribute, value, reason] of [
       ['readonly', '', '답장을 입력'], ['maxlength', '4', '입력 한도']
     ]) {
       await editor.evaluate((el, pair) => el.setAttribute(...pair), [attribute, value]);
-      await page.mouse.click(x, y);
+      await touch(page, {x, y}, part);
       await expect(status).toContainText(reason);
       await editor.evaluate((el, attr) => el.removeAttribute(attr), attribute);
       await expect(page.locator('main canvas')).toHaveCount(0);
       await expect(editor).toHaveValue('원문');
     }
     await editor.dispatchEvent('compositionstart');
-    await page.mouse.click(x, y);
+    await touch(page, {x, y}, part);
     await expect(status).toContainText('글자 입력');
     await editor.dispatchEvent('compositionend');
     await expect(editor).toHaveValue('원문');
-    await page.mouse.click(x, y);
-    await expect(editor).toHaveValue('원문\n' + action);
+    await touch(page, {x, y}, part);
+    await expect(editor).toHaveValue('원문\n' + expected);
     const button = page.getByRole('button', toggle);
     await button.press('Space');
     await expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -984,14 +994,14 @@ test('T08/T22/T30/T31: packaged cheek input never queues a blocked or disabled a
     await page.mouse.move(x + 4, y);
     await page.mouse.up();
     await expect(page.locator('main canvas,[data-hand]')).toHaveCount(0);
-    await expect(editor).toHaveValue('원문\n' + action);
+    await expect(editor).toHaveValue('원문\n' + expected);
     await editor.fill('');
     await expect(button).toBeEnabled();
     await button.press('Space');
     await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
     await expect(editor).toHaveValue('');
-    await page.mouse.click(x, y);
-    await expect(editor).toHaveValue(action);
+    await touch(page, {x, y}, part);
+    await expect(editor).toHaveValue(expected);
     await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
@@ -1027,11 +1037,10 @@ test('T40: scrolling a long draft keeps the pull, scrolling the scene cancels it
   } finally { await context.close(); }
 });
 
-test('NFR-01: packaged cheek releases write once within the input budget', async ({}, info) => {
+test('NFR-01: packaged touch releases write once within the input budget', async ({}, info) => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
-    const {x, y} = await cheekCenter(page, 'left');
     const editor = page.locator('textarea');
     const requests = [];
     context.on('request', request => requests.push(request.method()));
@@ -1047,7 +1056,8 @@ test('NFR-01: packaged cheek releases write once within the input budget', async
       }, true);
     });
     const measurements = {};
-    for (const [id, delta, expected] of [['M9', 0, action], ['M10', 4, pullAction]]) {
+    for (const [id, delta, expected] of [['M2', 8, hairAction], ['M9', 0, action], ['M10', 4, pullAction]]) {
+      const {x, y} = await cheekCenter(page, id === 'M2' ? 'hair' : 'left');
       const samples = [];
       for (let i = 0; i < 20; i++) {
         await editor.fill('');
@@ -1720,23 +1730,24 @@ test('T28/T40/T42: small cheeks, cancellation, page styles and re-grabbing', asy
   } finally { await context.close(); }
 });
 
-test('T27: replacing a line or image during recovery preserves the committed draft', async () => {
+for (const part of ['hair', 'left'])
+test('FR-13: replacing a line or image during recovery preserves the draft on ' + part, async () => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const body = page.locator('body'), editor = page.locator('textarea');
-    const left = page.locator('[data-zone="left"]');
-    const expected = '원문\n' + action;
+    const marker = page.locator('[data-zone="' + part + '"]');
+    const expected = '원문\n' + (part === 'hair' ? hairAction : action);
     for (const delay of [10, 100]) {
       for (const replaceImage of [false, true]) {
         await editor.fill(delay === 10 ? expected : '원문');
         // A replaced sprite can still have its predecessor's debug marker for one frame.
         await page.mouse.move(0, 0);
-        await expect(left).not.toHaveAttribute('aria-label', /호버$/);
-        await expect(left).toBeVisible();
-        const box = await left.boundingBox();
+        await expect(marker).not.toHaveAttribute('aria-label', /호버$/);
+        await expect(marker).toBeVisible();
+        const box = await marker.boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await expect(left).toHaveAttribute('aria-label', /호버$/);
+        await expect(marker).toHaveAttribute('aria-label', /호버$/);
         await page.evaluate(({delay, replaceImage}) => {
           const log = document.body.dataset;
           delete log.replaced;
@@ -1755,7 +1766,12 @@ test('T27: replacing a line or image during recovery preserves the committed dra
             }, delay);
           }, {capture: true, once: true});
         }, {delay, replaceImage});
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        if (part === 'hair') {
+          await page.mouse.move(box.x + box.width / 2 + 8, box.y + box.height / 2);
+          await expect(page.locator('main canvas')).toBeVisible();
+        }
+        await page.mouse.up();
         await expect(body).toHaveAttribute('data-replaced', JSON.stringify({shown: true, cleared: true}), {timeout: 2000});
         await expect(editor).toHaveValue(expected);
       }
@@ -1846,52 +1862,7 @@ test('T27: mesh movement and draw failure recovery, prefixed masks=' + prefixed,
   } finally { await context.close(); }
 });
 
-// Stage 3 replaces only the composition root in a temporary copy. The real
-// detector, pointer, player guards and compositor run in the isolated world.
-async function withHair(info) {
-  const folder = info.outputPath('touch-extension');
-  await cp(extension, folder, {recursive: true});
-  const manifestPath = path.join(folder, 'manifest.json');
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  const entry = manifest.content_scripts.find(s => s.js.includes('src/zeta/official-player.js'));
-  const player = entry.js.pop();
-  expect(player).toBe('src/zeta/official-player.js');
-  for (const name of ['hair', 'hair-view', 'touch-router']) {
-    const file = 'src/zeta/official-' + name + '.js';
-    await copyFile(file, path.join(folder, file));
-    entry.js.push(file);
-  }
-  entry.js.push(player);
-  await writeFile(manifestPath, JSON.stringify(manifest));
-  const file = path.join(folder, player);
-  const source = await readFile(file, 'utf8');
-  const mount = 'globalThis.ZetaOfficialCheekPointer.mount({';
-  expect(source.split(mount)).toHaveLength(2);
-  expect(source).toContain('session:cheeks,');
-  const testPlayer = source.replace('registerPick(targets){', 'acceptHair:ZetaOfficialHair.hairPatch, registerPick(targets){')
-    .replace('session:cheeks,', 'session:router, imageFor,')
-    .replace(mount, `
-      const imageFor = token => targets.actorFor(token)?.image;
-      const hair = ZetaOfficialHair.createHairSession({
-        ...ZetaOfficialHairView.createHairView({
-          openSurface: view => ZetaOfficialTouchSurface.openSurface({...view, image: imageFor(view.token)})
-        }),
-        begin(target, invalidate) {
-          const handle = begin(target, invalidate);
-          if (!handle) return null;
-          return {...handle, commit(id) {
-            handle.cancel();
-            document.body.dataset.actions = (document.body.dataset.actions || '') + id;
-          }};
-        }
-      });
-      const router = ZetaOfficialTouchRouter.createTouchRouter({hair, cheek: cheeks});
-      ${mount}`);
-  await writeFile(file, testPlayer);
-  return open('', folder);
-}
-
-test('stage 3: packaged hair remains hover-only, cheeks still write M9 and M10', async () => {
+test('M2: packaged strokes, cheek clicks and pulls write in order', async () => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
@@ -1901,21 +1872,21 @@ test('stage 3: packaged hair remains hover-only, cheeks still write M9 and M10',
     await page.mouse.down();
     await page.mouse.move(hair.x + 8, hair.y);
     await page.mouse.up();
-    await expect(editor).toHaveValue('');
+    await expect(editor).toHaveValue(hairAction);
     await expect(page.locator('main canvas')).toHaveCount(0);
     await page.mouse.click(left.x, left.y);
-    await expect(editor).toHaveValue(action);
+    await expect(editor).toHaveValue(hairAction + '\n' + action);
     await page.mouse.move(left.x, left.y);
     await page.mouse.down();
     await page.mouse.move(left.x + 8, left.y);
     await page.mouse.move(left.x, left.y);
     await page.mouse.up();
-    await expect(editor).toHaveValue(action + '\n' + pullAction);
+    await expect(editor).toHaveValue([hairAction, action, pullAction].join('\n'));
   } finally { await context.close(); }
 });
 
-test('stage 3: hair and cheek share a single patch and independent release actions', async ({}, info) => {
-  const context = await withHair(info);
+test('M2: hair and cheek share a single patch and independent release actions', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
@@ -1937,8 +1908,7 @@ test('stage 3: hair and cheek share a single patch and independent release actio
     await page.mouse.up();
     await page.mouse.click(left.x, left.y);
     await page.mouse.click(hair.x, hair.y);
-    await expect(editor).toHaveValue('원문\n' + action);
-    await expect(body).toHaveAttribute('data-actions', 'M2');
+    await expect(editor).toHaveValue(['원문', hairAction, action].join('\n'));
     await expect(canvas).toHaveCount(0);
     expect(await page.evaluate(() => window.layers)).toBe(1);
     await expect(page.locator('main img')).toHaveCSS('mask-image', 'none');
@@ -1947,8 +1917,8 @@ test('stage 3: hair and cheek share a single patch and independent release actio
   } finally { await context.close(); }
 });
 
-test('stage 3 T07: outside release preserves native clicks, both chord orders consume only the primary click', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T07: outside release preserves native clicks, both chord orders consume only the primary click', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
@@ -1981,13 +1951,56 @@ test('stage 3 T07: outside release preserves native clicks, both chord orders co
       await expect(body).toHaveAttribute('data-menu', String(++menus));
     }
     await expect(page.locator('textarea')).toHaveValue('');
-    await expect(body).not.toHaveAttribute('data-actions', /M2/);
     await expect(page.locator('main canvas')).toHaveCount(0);
   } finally { await context.close(); }
 });
 
-test('stage 3 T07: page capture on a sibling preserves only native outside clicks', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T07: a passive foreground portrait owns the stroke over a draggable image', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'hair');
+    const editor = page.locator('textarea'), body = page.locator('body');
+    const button = page.getByRole('button', toggle);
+    await page.locator('main img').evaluate(front => {
+      const back = front.cloneNode();
+      back.alt = '뒤 인물';
+      back.style.cssText = 'position:fixed;left:180px;top:8px;object-fit:contain;z-index:1';
+      front.before(back);
+      Object.assign(front.style, {position: 'relative', pointerEvents: 'none', zIndex: 2});
+      back.addEventListener('click', () => document.body.dataset.progress++);
+      back.addEventListener('dragstart', event => {
+        setTimeout(() => { document.body.dataset.blocked = String(event.defaultPrevented); }, 0);
+      });
+    });
+    await expect(page.locator('[data-zone="hair"]')).toHaveCount(2);
+    async function drag(startY, handled) {
+      await body.evaluate(el => { delete el.dataset.blocked; });
+      await page.mouse.move(x, startY);
+      if (handled) await expect(page.locator('[data-hand]')).toBeVisible();
+      await page.mouse.down();
+      await page.mouse.move(x + 10, startY, {steps: 5});
+      await page.mouse.move(x + 12, startY);
+      await expect(body).toHaveAttribute('data-blocked', String(handled), {timeout: 2000});
+      if (handled) await expect(page.locator('img[alt="인물"] + canvas')).toBeVisible();
+      await page.mouse.up();
+    }
+    await drag(y, true);
+    await expect(editor).toHaveValue(hairAction);
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    await editor.fill('');
+    await drag(600, false);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await drag(y, false);
+    await expect(editor).toHaveValue('');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('M2 T07: page capture on a sibling preserves only native outside clicks', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
@@ -2001,10 +2014,10 @@ test('stage 3 T07: page capture on a sibling preserves only native outside click
       layer.addEventListener('click', () => document.body.dataset.progress++);
     });
     async function drag(end) {
+      await page.locator('textarea').fill('');
       await body.evaluate(el => {
         el.dataset.progress = '0';
         delete el.dataset.captured;
-        delete el.dataset.actions;
       });
       await page.mouse.move(hair.x, hair.y);
       await page.mouse.down();
@@ -2023,18 +2036,18 @@ test('stage 3 T07: page capture on a sibling preserves only native outside click
       await button.click();
       await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
       expect(await drag(left)).toBe(baseline);
-      await expect(body).not.toHaveAttribute('data-actions', /M2/);
+      await expect(page.locator('textarea')).toHaveValue('');
       expect(await drag(hair)).toBe('0');
-      await expect(body).toHaveAttribute('data-actions', 'M2');
+      await expect(page.locator('textarea')).toHaveValue(hairAction);
     }
     await page.getByRole('button', {name: '신고'}).click();
     await expect(body).toHaveAttribute('data-menu', '1');
-    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('textarea')).toHaveValue(hairAction);
   } finally { await context.close(); }
 });
 
-test('stage 3 T06/T40: hair aborts on scene or image change, lost canvas, Esc, disable and resize', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T06/T40: hair aborts on scene or image change, lost canvas, Esc, disable and resize', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const button = page.getByRole('button', toggle);
@@ -2062,7 +2075,7 @@ test('stage 3 T06/T40: hair aborts on scene or image change, lost canvas, Esc, d
       await expect(canvas).toHaveCount(0);
       await expect(actor).toHaveCSS('mask-image', 'none');
       await page.mouse.up();
-      await expect(page.locator('body')).not.toHaveAttribute('data-actions', /M2/);
+      await expect(page.locator('textarea')).toHaveValue('');
     }
     // Keyboard presses do not wait for the pending storage write to enable the toggle.
     await expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -2073,13 +2086,12 @@ test('stage 3 T06/T40: hair aborts on scene or image change, lost canvas, Esc, d
     await page.mouse.down();
     await page.mouse.move(hair.x + 8, hair.y);
     await page.mouse.up();
-    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M2');
-    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('textarea')).toHaveValue(hairAction);
   } finally { await context.close(); }
 });
 
-test('stage 3 T07: compare native image drag, selection and wheel with touch disabled', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T07: compare native image drag, selection and wheel with touch disabled', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
@@ -2123,12 +2135,12 @@ test('stage 3 T07: compare native image drag, selection and wheel with touch dis
     await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
     expect(await outside()).toEqual(withoutDrag);
     await expect(page.locator('main canvas')).toHaveCount(0);
-    await expect(page.locator('body')).not.toHaveAttribute('data-actions', /M2/);
+    await expect(page.locator('textarea')).toHaveValue('');
   } finally { await context.close(); }
 });
 
-test('stage 3 T07/T40: interrupted hair drags preserve the native click baseline', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T07/T40: interrupted hair drags preserve the native click baseline', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
@@ -2163,13 +2175,12 @@ test('stage 3 T07/T40: interrupted hair drags preserve the native click baseline
         await expect(body).toHaveAttribute('data-menu', String(++menus));
       }
     }
-    await expect(body).not.toHaveAttribute('data-actions', /M2/);
     await expect(page.locator('textarea')).toHaveValue('');
   } finally { await context.close(); }
 });
 
-test('stage 3 T07: cancelled native drag cannot advance dialogue across exit, blur or remount', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T07: cancelled native drag cannot advance dialogue across exit, blur or remount', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
@@ -2220,13 +2231,12 @@ test('stage 3 T07: cancelled native drag cannot advance dialogue across exit, bl
         await expect(body).toHaveAttribute('data-menu', String(++menus));
       }
     }
-    await expect(body).not.toHaveAttribute('data-actions', /M2/);
     await expect(page.locator('textarea')).toHaveValue('');
   } finally { await context.close(); }
 });
 
-test('stage 3 T06/T11/T15/T40: frame exit and room changes invalidate a held stroke', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T06/T11/T15/T40: frame exit and room changes invalidate a held stroke', async () => {
+  const context = await open('');
   try {
     const page = context.pages()[0];
     await page.setViewportSize({width: 1000, height: 900});
@@ -2253,17 +2263,15 @@ test('stage 3 T06/T11/T15/T40: frame exit and room changes invalidate a held str
       }
       if (step !== 'return') await expect(canvas).toHaveCount(0);
       await page.mouse.move(x, y);
-      await expect(body).not.toHaveAttribute('data-actions', /M2/);
-      await page.mouse.up();
-      if (step === 'return') await expect(body).toHaveAttribute('data-actions', 'M2');
-      else await expect(body).not.toHaveAttribute('data-actions', /M2/);
       await expect(player.locator('textarea')).toHaveValue('');
+      await page.mouse.up();
+      await expect(player.locator('textarea')).toHaveValue(step === 'return' ? hairAction : '');
     }
   } finally { await context.close(); }
 });
 
-test('stage 3 T07/T16/T17: occluded, cropped and missing hair cannot start a stroke', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T07/T16/T17: occluded, cropped and missing hair cannot start a stroke', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     await mockEmptyImage(page);
@@ -2276,7 +2284,6 @@ test('stage 3 T07/T16/T17: occluded, cropped and missing hair cannot start a str
       await page.mouse.move(x + 8, top);
       await page.mouse.up();
       await expect(page.locator('main canvas')).toHaveCount(0);
-      await expect(page.locator('body')).not.toHaveAttribute('data-actions', /M2/);
       await expect(page.locator('textarea')).toHaveValue('');
     }
     await actor.evaluate(img => {
@@ -2301,8 +2308,8 @@ test('stage 3 T07/T16/T17: occluded, cropped and missing hair cannot start a str
   } finally { await context.close(); }
 });
 
-test('stage 3 T11: large hair round trip and chord cancellation on both parts', async ({}, info) => {
-  const context = await withHair(info);
+test('M2 T11: large hair round trip and chord cancellation on both parts', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     await page.setViewportSize({width: 1850, height: 1850});
@@ -2347,16 +2354,15 @@ test('stage 3 T11: large hair round trip and chord cancellation on both parts', 
     await page.mouse.move(hair.x + 20, hair.y);
     await expect(page.locator('main canvas')).toBeVisible();
     await page.mouse.move(hair.x, hair.y);
-    await expect(body).not.toHaveAttribute('data-actions', /M2/);
-    await page.mouse.up();
-    await expect(body).toHaveAttribute('data-actions', 'M2');
-    await expect(body).toHaveAttribute('data-progress', '0');
     await expect(editor).toHaveValue('');
+    await page.mouse.up();
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(editor).toHaveValue(hairAction);
   } finally { await context.close(); }
 });
 
-test('stage 3: a stationary stroke follows changes to the portrait clip', async ({}, info) => {
-  const context = await withHair(info);
+test('M2: a stationary stroke follows changes to the portrait clip', async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const img = page.locator('main img'), canvas = page.locator('main canvas');
@@ -2380,14 +2386,14 @@ test('stage 3: a stationary stroke follows changes to the portrait clip', async 
     await img.evaluate(img => { img.parentElement.style.width = ''; });
     await expect(canvas).toHaveCSS('clip-path', 'none');
     await page.mouse.up();
-    await expect(page.locator('body')).toHaveAttribute('data-actions', 'M2');
+    await expect(page.locator('textarea')).toHaveValue(hairAction);
     await expect(canvas).toHaveCount(0);
   } finally { await context.close(); }
 });
 
 for (const [selector, capture] of [['main img', false], ['main', false], ['main', true]])
-test('stage 3: stopping dragstart at ' + selector + ', capture=' + capture, async ({}, info) => {
-  const context = await withHair(info);
+test('M2: stopping dragstart at ' + selector + ', capture=' + capture, async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const {x, y} = await cheekCenter(page, 'hair');
@@ -2404,15 +2410,15 @@ test('stage 3: stopping dragstart at ' + selector + ', capture=' + capture, asyn
     await page.mouse.up();
     const body = page.locator('body');
     await expect(body).toHaveAttribute('data-drag', 'seen');
-    await expect(body).toHaveAttribute('data-actions', 'M2');
+    await expect(page.locator('textarea')).toHaveValue(hairAction);
     await expect(body).toHaveAttribute('data-progress', '0');
     await expect(page.locator('main canvas')).toHaveCount(0);
   } finally { await context.close(); }
 });
 
 for (const part of ['hair', 'left'])
-test('stage 3: losing the painted canvas during drag or at release cancels ' + part, async ({}, info) => {
-  const context = part === 'hair' ? await withHair(info) : await open('');
+test('M2: losing the painted canvas during drag or at release cancels ' + part, async () => {
+  const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const {x, y} = await cheekCenter(page, part);
@@ -2453,14 +2459,129 @@ test('stage 3: losing the painted canvas during drag or at release cancels ' + p
       await expect(body).toHaveAttribute('data-loss', loss);
       await expect(canvas).toHaveCount(0);
       await expect(image).toHaveCSS('mask-image', 'none');
-      await expect(body).not.toHaveAttribute('data-actions', /M2/);
       await expect(editor).toHaveValue('원문');
     }
     await drag();
     await page.mouse.up();
-    if (part === 'hair') await expect(body).toHaveAttribute('data-actions', 'M2');
-    else await expect(editor).toHaveValue('원문\n' + pullAction);
+    await expect(editor).toHaveValue('원문\n' + (part === 'hair' ? hairAction : pullAction));
     await expect(canvas).toHaveCount(0);
     await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+for (const rich of [false, true])
+test('M2 T05/T21/T23–25/T38: strokes preserve the draft and suppress only consecutive repeats, rich=' + rich, async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    await page.setViewportSize({width: 1000, height: 1100});
+    const hair = await cheekCenter(page, 'hair'), cheek = await cheekCenter(page, 'left');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    const original = '오늘 많이 힘들었지?';
+    if (rich) await page.locator('textarea').evaluate(el => {
+      el.outerHTML = '<div contenteditable="true" role="textbox" style="white-space:pre-wrap" aria-label="행동이나 대사를 입력하세요"><b>오늘 많이 힘들었지?</b></div>';
+    });
+    const editor = page.getByRole('textbox'), body = page.locator('body');
+    const read = () => rich ? editor.innerText() : editor.inputValue();
+    if (!rich) await editor.fill(original);
+    await editor.evaluate(el => {
+      el.focus();
+      if (el.isContentEditable) {
+        const text = el.querySelector('b').firstChild;
+        getSelection().setBaseAndExtent(text, 3, text, 5);
+      } else el.setSelectionRange(3, 5);
+      document.body.dataset.effects = '0';
+      new MutationObserver(records => {
+        for (const {addedNodes} of records) for (const node of addedNodes) {
+          if (node.nodeName === 'CANVAS') document.body.dataset.effects++;
+        }
+      }).observe(document.querySelector('main'), {childList: true, subtree: true});
+    });
+    const stroke = () => touch(page, hair, 'hair');
+    const poke = () => page.mouse.click(cheek.x, cheek.y);
+    const clear = async () => {
+      await editor.selectText();
+      await page.keyboard.press('Backspace');
+    };
+    for (let i = 1; i <= 2; i++) {
+      await stroke();
+      await expect(body).toHaveAttribute('data-effects', String(i));
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      expect(await read()).toBe(original + '\n' + hairAction);
+    }
+    await poke();
+    await expect(body).toHaveAttribute('data-effects', '3');
+    expect(await read()).toBe([original, hairAction, action].join('\n'));
+    if (rich) await expect(editor.locator('b').first()).toHaveText(original);
+
+    await clear();
+    for (let i = 1; i <= 3; i++) {
+      await stroke();
+      await expect(body).toHaveAttribute('data-effects', String(3 + i));
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      expect(await read()).toBe(hairAction);
+    }
+    await poke();
+    await stroke();
+    expect(await read()).toBe([hairAction, action, hairAction].join('\n'));
+    await clear();
+    await stroke();
+    expect(await read()).toBe(hairAction);
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.insertText('괜찮아?');
+    await stroke();
+    expect(await read()).toBe([hairAction, '괜찮아?', hairAction].join('\n'));
+    await clear();
+    await page.keyboard.insertText('하나');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.insertText('둘');
+    await page.keyboard.press('Shift+Enter');
+    await poke();
+    await stroke();
+    expect(await read()).toBe(['하나', '둘', action, hairAction].join('\n'));
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('M2 NFR-04: resizing leaves the old position inactive and the new one usable', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea');
+    const before = await cheekCenter(page, 'hair');
+    await page.locator('main img').evaluate(el => { el.style.width = '75vw'; });
+    await page.setViewportSize({width: 600, height: 950});
+    await expect.poll(async () => (await cheekCenter(page, 'hair')).x).toBeLessThan(before.x - 100);
+    const after = await cheekCenter(page, 'hair');
+    await touch(page, before, 'hair');
+    await expect(editor).toHaveValue('');
+    await touch(page, after, 'hair');
+    await expect(editor).toHaveValue(hairAction);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('M2 FR-04: a rejected write and a page-owned mask survive recovery without retries', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea'), image = page.locator('main img');
+    await editor.fill('원문');
+    await editor.evaluate(el => {
+      el.dataset.writes = '0';
+      el.oninput = () => {
+        el.dataset.writes++;
+        el.value = '원문';
+        document.querySelector('main img').style.maskImage = 'linear-gradient(black, black)';
+      };
+    });
+    await touch(page, await cheekCenter(page, 'hair'), 'hair');
+    await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toContainText('담긴 문장을 직접 확인');
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    await expect(image).toHaveCSS('mask-image', /linear-gradient/);
+    await expect(editor).toHaveValue('원문');
+    await expect(editor).toHaveAttribute('data-writes', '1');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });

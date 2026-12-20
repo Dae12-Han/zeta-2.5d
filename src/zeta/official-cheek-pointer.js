@@ -80,8 +80,10 @@
       if (pointer || event.button !== 0 || event.buttons !== 1) return;
       const point = sample(event);
       const target = pick(point.x, point.y);
-      if (!session.down(point, target, () => { if (!pointer?.chord) release(); })) return;
-      const hair = target?.zone?.part === 'hair';
+      const accepted = session.down(point, target, () => { if (!pointer?.chord) release(); });
+      if (!accepted) return;
+      // A deferred IME press needs capture and preventDefault even on hair.
+      const hair = accepted !== 'deferred' && target?.zone?.part === 'hair';
       pointer = {element: event.target, id: point.id, chord: false, hair};
       if (hair) {
         // Track on the document without retargeting native outside clicks.
@@ -150,7 +152,11 @@
     function preventImageDrag(event) {
       const atEnd = event.currentTarget === win && event.eventPhase === Event.BUBBLING_PHASE;
       if (!atEnd && !event.cancelBubble) return;
-      if (!event.isTrusted || !pointer?.hair || pointer.image !== event.target || event.defaultPrevented) return;
+      if (!event.isTrusted || !pointer?.hair || event.defaultPrevented) return;
+      // A pointer-events:none portrait can own the stroke while the image
+      // underneath received the press and starts Chromium's native drag.
+      const pressedImage = event.target === pointer.element && event.target instanceof win.HTMLImageElement;
+      if (event.target !== pointer.image && !pressedImage) return;
       event.preventDefault();
       if (event.defaultPrevented && !pointer.blockedDrag) {
         pointer.blockedDrag = true;

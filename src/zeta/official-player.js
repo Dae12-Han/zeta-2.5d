@@ -4,7 +4,8 @@
  const roomPath=/^\/[^/]+\/vn\/rooms\/[^/]+\/?$/;
  const setting = 'officialTouchEnabled';
  const editorPrompt = '제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.';
- const cheekActions = {
+ const touchActions = {
+  M2: '*머리를 부드럽게 쓰다듬는다.*',
   M9: '*볼을 손가락으로 콕 찌른다.*',
   M10: '*볼을 살짝 잡아당긴다.*'
  };
@@ -37,20 +38,29 @@
   session=null;
   inform('');
  }
- function mountCheeks({targets,controller,composer}){
-  const cheeks=globalThis.ZetaOfficialCheek.createCheekSession({
-   ...globalThis.ZetaOfficialCheekView.createCheekView(),
-   begin(target,invalidate){
-    const handle=begin(target,invalidate);
-    if(!handle){
-     // Leave unrelated editors and ambiguous reply boxes to the page.
-     return composer.isComposing() && composer.editor()===document.activeElement?{deferred:true}:null;
-    }
-    return {...handle,commit:id=>handle.commit(cheekActions[id])};
+ function mountTouch({targets,controller,composer}){
+  const imageFor = token => targets.actorFor(token)?.image;
+  function beginAction(target,invalidate){
+   const handle=begin(target,invalidate);
+   if(!handle){
+    // Own only a focused IME press. Leave unrelated editors to the page.
+    return composer.isComposing() && composer.editor()===document.activeElement?{deferred:true}:null;
    }
+   return {...handle,commit:id=>handle.commit(touchActions[id])};
+  }
+  const cheek=globalThis.ZetaOfficialCheek.createCheekSession({
+   ...globalThis.ZetaOfficialCheekView.createCheekView(),
+   begin:beginAction
   });
+  const hair=globalThis.ZetaOfficialHair.createHairSession({
+   ...globalThis.ZetaOfficialHairView.createHairView({
+    openSurface:view=>globalThis.ZetaOfficialTouchSurface.openSurface({...view,image:imageFor(view.token)})
+   }),
+   begin:beginAction
+  });
+  const router=globalThis.ZetaOfficialTouchRouter.createTouchRouter({hair,cheek});
   globalThis.ZetaOfficialCheekPointer.mount({
-   pick:targets.pick,session:cheeks,signal:controller.signal,
+   pick:targets.pick,session:router,imageFor,signal:controller.signal,
    isEditorScroll:target=>target===binding.node
   });
  }
@@ -71,11 +81,12 @@
    session={controller,composer};
    session.toggleDebug=globalThis.ZetaOfficialHover.start({
     root,signal:controller.signal,notify:inform,
+    acceptHair:globalThis.ZetaOfficialHair.hairPatch,
     registerPick(targets){session.targets=targets;},
     resolve:()=>roomKey()===room ? resolveActors() : []
    });
    // Register after hover so its passive listener sees captured presses too.
-   if(session.targets)mountCheeks(session);
+   if(session.targets)mountTouch(session);
   }
  }
 

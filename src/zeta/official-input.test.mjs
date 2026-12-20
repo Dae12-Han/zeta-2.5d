@@ -45,7 +45,8 @@ test('official input loads in its own frame script without legacy chat handlers'
   'src/zeta/official-draft.js','src/zeta/official-input.js','src/zeta/official-touch-math.js',
   'src/zeta/official-hover-policy.js','src/zeta/official-hover.js',
   'src/zeta/official-touch-surface.js','src/zeta/official-cheek.js',
-  'src/zeta/official-cheek-pointer.js','src/zeta/official-cheek-view.js',
+  'src/zeta/official-cheek-view.js','src/zeta/official-hair.js','src/zeta/official-hair-view.js',
+  'src/zeta/official-cheek-pointer.js','src/zeta/official-touch-router.js',
   'src/zeta/official-touch-settings.js','src/zeta/official-scene.js','src/zeta/official-player-dom.js',
   'src/zeta/official-toggle-layout.js','src/zeta/official-toggle-view.js','src/zeta/official-player.js'
  ]);
