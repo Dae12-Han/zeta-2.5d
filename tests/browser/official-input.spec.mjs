@@ -3878,19 +3878,50 @@ test('official VN shadow: reject unsafe filters and retire stale hair or gaze pa
     await page.mouse.up();
     await expect(image).toHaveCSS('mask-image', 'none');
     await expect(editor).toHaveValue('원문');
-    // The cancelled stroke must yield to a new one under the 25px shadow.
-    // Confirm hit testing and the new painted frame before releasing.
+    // Keep the immediate retry and also force a native selection drag:
+    // crossing a passive image can leave exactly its node selected.
     const next = await cheekCenter(page, 'hair');
-    await page.mouse.move(next.x, next.y);
-    await expect(page.locator('[data-hand=open]')).toBeVisible();
-    await page.mouse.down();
-    await page.mouse.move(next.x + 8, next.y, {steps: 4});
-    await expect(page.locator('main img + div')).toHaveCSS('filter', shadowFilter(25));
-    await expect(image).toHaveCSS('mask-image', /gradient/);
+    async function stroke(held = false) {
+      await page.mouse.move(next.x, next.y);
+      await expect(page.locator('[data-hand=open]')).toBeVisible();
+      await page.mouse.down();
+      // On macOS a quick move starts a new selection instead of dragging it.
+      if (held) await page.waitForTimeout(400);
+      await page.mouse.move(next.x + 8, next.y, {steps: 4});
+    }
+    async function releaseStroke() {
+      await expect(page.locator('main img + div')).toHaveCSS('filter', shadowFilter(25));
+      await expect(image).toHaveCSS('mask-image', /gradient/);
+      await page.mouse.up();
+      await expect(editor).toHaveValue('원문\n' + hairAction);
+      await expect(canvas).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+    }
+    await stroke();
+    await releaseStroke();
+    await editor.fill('원문');
+    await image.evaluate(img => {
+      const range = document.createRange();
+      range.selectNode(img);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      document.querySelector('main').addEventListener('dragstart', event => {
+        setTimeout(() => { document.body.dataset.blocked = String(event.defaultPrevented); }, 0);
+      });
+    });
+    await stroke(true);
+    await expect(page.locator('body')).toHaveAttribute('data-blocked', 'true');
+    await releaseStroke();
+    // The same press on a selection including dialogue belongs to the browser.
+    await editor.fill('원문');
+    await page.evaluate(() => {
+      delete document.body.dataset.blocked;
+      getSelection().selectAllChildren(document.querySelector('main'));
+    });
+    await stroke(true);
     await page.mouse.up();
-    await expect(editor).toHaveValue('원문\n' + hairAction);
-    await expect(canvas).toHaveCount(0);
-    await expect(image).toHaveCSS('mask-image', 'none');
+    await expect(page.locator('body')).toHaveAttribute('data-blocked', 'false', {timeout: 2000});
+    await expect(editor).toHaveValue('원문');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
