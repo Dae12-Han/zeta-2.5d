@@ -127,19 +127,27 @@
     return {tx, ty, parentX: tx - imageX, parentY: ty - imageY};
   }
 
+  // Use identical rounding and texture limits for hover, preview and press.
+  function surfaceBounds(zone, rect, patch, pixelRatio = devicePixelRatio) {
+    const x = patch ? patch.left - rect.left : Math.floor(zone.x - rect.left - zone.rx) - 1;
+    const y = patch ? patch.top - rect.top : Math.floor(zone.y - rect.top - zone.ry) - 1;
+    const width = patch?.width ?? Math.ceil(zone.x - rect.left + zone.rx) + 1 - x;
+    const height = patch?.height ?? Math.ceil(zone.y - rect.top + zone.ry) + 1 - y;
+    const extent = Math.max(width, height);
+    if (!(extent > 0) || x < 0 || y < 0 || x + width > rect.width || y + height > rect.height ||
+        extent * Math.max(2, pixelRatio) > 1024) return null;
+    return {x, y, width, height, extent};
+  }
+
   function openSurface({image, zone, patch}) {
     if (!image || owners.has(image)) return null;
     const {source} = zone;
     const style = getComputedStyle(image);
     if (!translations(image, style) || style.getPropertyValue(maskImage) !== 'none' || !(zone.faceWidth > 0)) return null;
     const rect = image.getBoundingClientRect();
-    const x = patch ? patch.left - rect.left : Math.floor(zone.x - rect.left - zone.rx) - 1;
-    const y = patch ? patch.top - rect.top : Math.floor(zone.y - rect.top - zone.ry) - 1;
-    const width = patch?.width ?? Math.ceil(zone.x - rect.left + zone.rx) + 1 - x;
-    const height = patch?.height ?? Math.ceil(zone.y - rect.top + zone.ry) + 1 - y;
-    const extent = Math.max(width, height);
-    if (x < 0 || y < 0 || x + width > rect.width || y + height > rect.height ||
-        extent * Math.max(2, devicePixelRatio) > 1024) return null;
+    const bounds = surfaceBounds(zone, rect, patch);
+    if (!bounds) return null;
+    const {x, y, width, height, extent} = bounds;
     // Supersample shared edges at high DPI within the existing texture budget.
     const density = Math.min(2 * Math.max(1, devicePixelRatio), 1024 / extent);
     const canvas = document.createElement('canvas');
@@ -314,7 +322,7 @@
     }
   }
 
-  const api = {openSurface, drawTriangles, drawPixelAligned, surfaceReady};
+  const api = {surfaceBounds, openSurface, drawTriangles, drawPixelAligned, surfaceReady};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialTouchSurface = Object.freeze(api);
 })();

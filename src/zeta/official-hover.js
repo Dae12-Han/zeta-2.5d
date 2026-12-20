@@ -1,8 +1,8 @@
 (() => {
  'use strict';
- const {project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
+ const {fitDetection,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,acceptHair,readCalibration,onActors}){
+ function start({root,signal,resolve,notify,registerPick,acceptZone,readCalibration,onActors}){
   const cache=new Map();
   const frame=document.createElement('iframe');
   frame.hidden=true;
@@ -97,7 +97,7 @@
     if(under)layers.push(image);
     if(!face)continue;
     const projected=project(face,rect,getComputedStyle(image).objectPosition)
-     .filter(zone=>zone.part!=='hair'||!acceptHair||acceptHair(zone,rect));
+     .filter(zone=>acceptZone(zone,rect));
     zones.push(...projected);
     if(under)candidates.push({actor,zones:projected});
    }
@@ -233,11 +233,12 @@
    if(data.ready){ready=true;submit();return;}
    if(data.id===id&&pending&&detecting){
     pending.stage=data.stage;
-    if(data.face){
+    const face=fitDetection(data.face,pending);
+    if(face){
      if(cache.size>=12)cache.delete(cache.keys().next().value);
-     cache.set(pending.url,data.face);
+     cache.set(pending.url,face);
     }
-    finish(data.face);
+    finish(face);
    }
   };
   frame.addEventListener('load',()=>{

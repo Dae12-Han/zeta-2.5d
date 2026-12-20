@@ -68,6 +68,14 @@
    isEditorScroll:target=>target===binding.node
   });
  }
+ function acceptZone(zone,rect){
+  const {surfaceBounds}=globalThis.ZetaOfficialTouchSurface;
+  if(zone.part==='hair'){
+   const patch=globalThis.ZetaOfficialHair.hairPatch(zone,rect);
+   return patch&&surfaceBounds(zone,rect,patch);
+  }
+  return surfaceBounds(globalThis.ZetaOfficialCheek.reactionZone(zone),rect);
+ }
  function calibrate(actor,opener){
   const owner=session;
   if(!owner||owner.editing||owner.targets.actorFor(actor.token)!==actor)return;
@@ -81,6 +89,8 @@
   owner.editing=controller;
   owner.cancelTouch();
   owner.gesture?.cancel();
+  // A pending draft confirmation no longer owns the notice while editing.
+  owner.gesture=null;
   owner.targets.pause(true);
   inform('');
   const watch=watchGesture(start,abort);
@@ -89,7 +99,13 @@
    image.complete&&image.naturalWidth===width&&image.naturalHeight===height&&
    watch.valid()&&sameScene(start,current());
   const editor=globalThis.ZetaOfficialCalibration.createCalibration({
-   size:{width,height},face:actor.face,valid,save:face=>calibrationStore.write(url,face)
+   size:{width,height},face:actor.face,valid,save:face=>calibrationStore.write(url,face),
+   placementIssue(face){
+    const rect=image.getBoundingClientRect();
+    const zones=globalThis.ZetaOfficialHoverPolicy.project(face,rect,getComputedStyle(image).objectPosition);
+    const blocked=zones.find(zone=>!acceptZone(zone,rect));
+    return blocked?(blocked.part==='hair'?'hair':'cheek'):null;
+   }
   });
   function onClose(result){
    const apply=result&&valid();
@@ -131,7 +147,7 @@
      if(!actors.length)session.editing?.abort();
      toggle.setActors(actors);
     },
-    acceptHair:globalThis.ZetaOfficialHair.hairPatch,
+    acceptZone,
     registerPick(targets){session.targets=targets;},
     resolve:()=>roomKey()===room ? resolveActors() : []
    });

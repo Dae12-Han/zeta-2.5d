@@ -2784,3 +2784,118 @@ test('calibration T37: actor selection and invalidation discard an unfinished ed
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
+
+for (const part of ['hair', 'left']) test('calibration patch clearance and recovery: ' + part, async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hair = part === 'hair';
+    const button = name => calibrationButton(page, name);
+    const marker = button(hair ? '머리' : '왼쪽 볼');
+    const apply = button('적용');
+    const status = calibrationDialog(page).locator('output');
+    const move = async dy => {
+      const box = await marker.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + dy, {steps: 5});
+      await page.mouse.up();
+    };
+    await button('위치 보정').click();
+    if (hair) {
+      await move(66);
+      await expect(apply).toBeDisabled();
+      await expect(status).toContainText('머리');
+      await move(-63);
+    } else {
+      await button('전체 보기').click();
+      const board = await calibrationDialog(page).locator('canvas').boundingBox();
+      const box = await marker.boundingBox();
+      await move(board.y + board.height - box.y);
+      await expect(apply).toBeDisabled();
+      await expect(status).toContainText('가장자리');
+      // One source pixel is still less than one CSS pixel at this scale.
+      await marker.press('ArrowUp');
+      await expect(apply).toBeDisabled();
+      await expect(status).toContainText('볼');
+      for (let i = 0; i < 5; i++) await marker.press('ArrowUp');
+      await expect(apply).toBeEnabled();
+      await page.locator('main img').evaluate(img => { img.height = 300; });
+      await expect(apply).toBeDisabled();
+      await page.locator('main img').evaluate(img => { img.height = 680; });
+    }
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    const saved = await cheekCenter(page, part);
+    await button('위치 보정').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    expect(await cheekCenter(page, part)).toEqual(saved);
+    if (!hair) {
+      const image = page.locator('main img');
+      await image.evaluate(img => { img.height = 300; });
+      await expect(page.locator('[data-zone=left]')).toHaveCount(0);
+      const rect = await image.boundingBox();
+      await page.mouse.move(rect.x + rect.width / 2 + (saved.x - rect.x - rect.width / 2) * 300 / 680,
+        rect.y + (saved.y - rect.y) * 300 / 680);
+      await expect(page.locator('[data-hand]')).toHaveCount(0);
+      await image.evaluate(img => { img.height = 680; });
+      await expect(page.locator('[data-zone=left]')).toBeVisible();
+    }
+    await page.mouse.move(saved.x, saved.y);
+    await expect(page.locator('[data-hand]')).toBeVisible();
+    await touch(page, saved, part);
+    await expect(page.locator('textarea')).toHaveValue(hair ? hairAction : action);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('calibration srcset 2x: detected markers, edit, restore and hit the same spot', async () => {
+  const context = await open('');
+  try {
+    await context.route(room, route => route.fulfill({contentType: 'text/html',
+      body: html.replace('src="https://assets-labs.zeta-ai.io/assets/actor.webp"',
+        'srcset="https://assets-labs.zeta-ai.io/assets/actor.webp 2x"')}));
+    const page = await prepareCheeks(context);
+    await expect(page.locator('main img')).toHaveJSProperty('naturalWidth', 576);
+    const before = await cheekCenter(page, 'left');
+    await calibrationButton(page, '위치 보정').click();
+    await expect(calibrationDialog(page).locator('[data-part]:visible')).toHaveCount(3);
+    await adjustCheek(page);
+    await calibrationButton(page, '적용').click();
+    await expect(page.locator('[data-zone=left]')).toBeVisible();
+    const saved = await cheekCenter(page, 'left');
+    expect(saved.y).toBeGreaterThan(before.y + 10);
+    await prepareCheeks(context);
+    expect(await cheekCenter(page, 'left')).toEqual(saved);
+    await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
+    await touch(page, saved, 'left');
+    await expect(page.locator('textarea')).toHaveValue(action);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('calibration during draft confirmation does not report a scene change', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const edit = await calibrationButton(page, '위치 보정').boundingBox();
+    const cdp = await context.newCDPSession(page);
+    await page.mouse.move(x, y);
+    await editDuringConfirmation(page, cdp, async () => {
+      await page.mouse.click(edit.x + edit.width / 2, edit.y + edit.height / 2);
+      await expect(calibrationDialog(page)).toBeVisible();
+    });
+    await expect(page.locator('textarea')).toHaveValue(action);
+    await page.keyboard.press('Escape');
+    await expect(calibrationDialog(page)).toHaveCount(0);
+    await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toBeEmpty({timeout: 500});
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});

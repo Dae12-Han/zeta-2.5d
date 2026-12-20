@@ -89,3 +89,17 @@ test('T27: asymmetric jaws change the shape independently of the projected hit e
  assert.deepEqual(fallback.zones[1],face.zones[1]);
  assert.ok(fallback.zones[2].shape);
 });
+
+test('srcset: convert bitmap coordinates once and preserve normalized jaw offsets', () => {
+  const raw = structuredClone(face);
+  raw.zones[1].shape = {x: .1, y: .05, fixed: [[.2, .3]]};
+  const original = structuredClone(raw);
+  const half = hover.fitDetection(raw, {width: 150, height: 200});
+  const box = {left: 17, top: 21, width: 380, height: 280};
+  assert.deepEqual(hover.project(half, box), hover.project(raw, box));
+  assert.equal(half.faceTop, raw.faceTop / 2);
+  assert.equal(half.faceWidth, raw.faceWidth / 2);
+  assert.deepEqual(raw, original);
+  assert.equal(hover.fitDetection(raw, raw), raw);
+  assert.equal(hover.fitDetection(null, raw), null);
+});
