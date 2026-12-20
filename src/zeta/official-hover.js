@@ -131,7 +131,7 @@
    if(waiting)return {actor:waiting,waiting:true};
    return candidate&&{actor:candidate,waiting:false};
   }
-  function touchExposed(image,point,target){
+  function touchExposed(image,point,target,testedLayers){
    if(target===image)return true;
    if(!stageLayer(target,image))return false;
    for(const el of document.elementsFromPoint(point.x,point.y)){
@@ -139,6 +139,12 @@
     if(el===target)continue;
     const other=actors.find(a=>a.image===el);
     if(!other)return false;
+    // pickPortrait already proved each other candidate transparent at
+    // this pixel. A whole silhouette band can cover the gap again.
+    if(testedLayers){
+     if(!testedLayers.includes(el)||!supportsSurface(el))return false;
+     continue;
+    }
     const box=placement(other,el.getBoundingClientRect(),getComputedStyle(el).objectPosition).source;
     if(!clearMargin(other,box,{left:point.x,top:point.y,width:0,height:0}))return false;
    }
@@ -217,7 +223,8 @@
    const onPortrait=!!pressed&&!direct&&!uncertain;
    const match=onPortrait?pickPortrait(candidates,point,pressed):direct;
    const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
-    withHitLayers(layers,changed=>touchExposed(match.actor.image,point,changed?document.elementFromPoint(point.x,point.y):target));
+    withHitLayers(layers,changed=>touchExposed(match.actor.image,point,
+     changed?document.elementFromPoint(point.x,point.y):target,onPortrait?layers:null));
    return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone,onPortrait}:null};
   }
   registerPick?.({

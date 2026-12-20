@@ -4323,6 +4323,32 @@ test('T50: drag from each ellipse to the torso, reject transparent pixels and co
   } finally { await context.close(); }
 });
 
+test('T50: distinguish a visible shoulder from overlapping pixels on the same VN stage', async () => {
+  const context = await open('');
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    // Offset the foreground sprite by 44px. Its sloping shoulder crosses
+    // the back portrait's centre line between these two release points.
+    await page.locator('img[alt="둘째"]').evaluate(img => { img.parentElement.style.left = '-4px'; });
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const editor = page.locator('textarea');
+    const rect = await page.locator('img[alt="인물"]').boundingBox();
+    const cheek = await page.locator('[data-zone=left]').first().boundingBox();
+    for (const [height, expected] of [[.215, ''], [.195, pullAction]]) {
+      await page.mouse.move(cheek.x + cheek.width / 2, cheek.y + cheek.height / 2);
+      await expect(page.locator('[data-hand]')).toHaveCount(1);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height * height, {steps: 5});
+      await page.mouse.up();
+      await expect(editor).toHaveValue(expected, {timeout: 2000});
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('T50: a saved VN portrait owns only its own body with and without a reply', async () => {
   const context = await open('');
   try {
