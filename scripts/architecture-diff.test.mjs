@@ -66,6 +66,21 @@ test('one analyzer resolves unregistered historical modules and retains absolute
   assert.match(checkArchitecture(forbidden, [])[0], /역방향 의존/);
 });
 
+test('a forbidden store-to-session edge remains comparable and fails the absolute check', t => {
+  const {commit, compare} = fixture(t);
+  const store = 'src/zeta/official-calibration-store.js';
+  const session = 'src/zeta/official-calibration.js';
+  const scripts = [session, store];
+  const files = {[session]: 'globalThis.ZetaOfficialCalibration = {};', [store]: ''};
+  const base = commit(files, scripts);
+  files[store] = 'globalThis.ZetaOfficialCalibration;';
+  const target = commit(files, scripts);
+  assert.ok(compare(base, target).includes('추가 참조 (1)\n  ' + store + ' → ' + session));
+  const errors = checkArchitecture(new Map(Object.entries(files)), scripts);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /official-calibration-store\.js:1 역방향 의존 infrastructure → application .*official-calibration\.js/);
+});
+
 test('committed trees only, same source, moved lines and repeated reads of an allowed API', t => {
   const {git, write, commit, compare} = fixture(t);
   const base = commit({[draft]: publish, [hover]: '', 'src/zeta/ignored.test.cjs': 'invalid(',

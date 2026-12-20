@@ -89,7 +89,19 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 - **외부 연동:** 실제 제타 입력창·Chrome 메시지·IndexedDB·얼굴 SDK는 각 연동 모듈에서 처리합니다.
 - **조립:** 공식 플레이어의 연결은 `src/zeta/official-player.js`에서, 얼굴 분석은 `src/character/detect.mjs`에서 조립합니다. 핵심 정책에서 조립 모듈을 역으로 가져오지 않습니다.
 
-새 제품 모듈을 추가하면 [아키텍처 검사](../scripts/check-architecture.mjs)의 `layers`에 역할을 등록합니다. 순수 모듈은 다른 순수 모듈에만 의존하며 DOM·Chrome 등 실행 환경의 값은 인자로 받습니다. 조립 진입점을 다른 모듈에서 참조하거나 순환 의존을 만들지 않습니다. 배포용 콘텐츠 스크립트가 사용하는 전역 API는 해당 스크립트보다 먼저 로드합니다.
+새 제품 모듈은 파일 단위로 [아키텍처 검사](../scripts/check-architecture.mjs)의 `layers`에 한 역할만 등록합니다. 아래 표는 소스에서 직접 참조할 수 있는 방향입니다.
+
+| 참조하는 역할 | 책임 | 직접 참조할 수 있는 역할 |
+| --- | --- | --- |
+| domain | 계산·검증·판정 | domain |
+| application | 세션과 작업 순서 | domain, application의 계약 전용 파일 |
+| adapters | 화면과 사용자 조작 | domain, application, adapters |
+| infrastructure | 저장소·제타 입력창·인식 연동 | domain, infrastructure, application의 계약 전용 파일 |
+| bootstrap | 플레이어와 인식 프레임의 조립 | domain, application, adapters, infrastructure |
+
+현재 외부 동작은 함수 인자로 주입하며 `applicationContracts`에 등록한 계약 전용 파일은 없습니다. 머리·볼 모듈은 계산과 세션을 함께 담아 파일 전체가 application입니다. 세션끼리 직접 참조하지 않습니다.
+
+domain과 application은 DOM·Chrome 등 실행 환경의 값을 인자로 받습니다. 모든 역할에서 순환 의존과 조립 진입점 참조를 금지합니다. 배포용 콘텐츠 스크립트가 사용하는 전역 API는 해당 스크립트보다 먼저 한 번만 등록합니다.
 
 같은 의미의 정책을 여러 소비자가 쓰면 소유 모듈을 정해 공유합니다. 모든 상수를 전역 `constants` 파일에 모으지는 않습니다.
 
