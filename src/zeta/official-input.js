@@ -4,6 +4,8 @@
 const {composeDraft} = typeof module === 'object' && module.exports
  ? require('./official-draft.js') : globalThis.ZetaOfficialDraft;
 const EDITORS = 'textarea,[contenteditable="true"],[contenteditable="plaintext-only"]';
+// Bare contenteditable counts for ambiguity but is not a supported write target.
+const EDITOR_CANDIDATES = EDITORS + ',[contenteditable=""]';
 const PROMPT = '행동이나 대사를 입력하세요';
 
 function fail(code, message) {
@@ -19,7 +21,7 @@ function findEditor(doc, binding) {
  // Keep proof of each rich editor's prompt within this room. An ambiguous
  // lookup must not make a still-visible draft disappear from the next count.
  const richLabels = binding.richLabels ??= new WeakMap();
- const visible = [...doc.querySelectorAll(EDITORS)].filter(input =>
+ const visible = [...doc.querySelectorAll(EDITOR_CANDIDATES)].filter(input =>
   input.isConnected && input.getClientRects().length &&
   input.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}));
  const matches = visible.filter(input => {
@@ -36,7 +38,8 @@ function findEditor(doc, binding) {
   richLabels.delete(input);
   return false;
  });
- return {node: matches.length === 1 ? matches[0] : null, hasVisibleEditor: visible.length > 0};
+ const node = matches.length === 1 && matches[0].matches(EDITORS) ? matches[0] : null;
+ return {node, hasVisibleEditor: visible.length > 0};
 }
 
 function officialEditor(doc, binding = {}) {

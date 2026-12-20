@@ -877,6 +877,50 @@ test('FR-06: a deferred second press keeps its notice after the first confirmati
   } finally { await context.close(); }
 });
 
+test('FR-01/07: bare contenteditable replies block preview and preserve native clicks', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'right');
+    const status = page.locator('[data-zeta-official-touch] output[role=status]');
+    const body = page.locator('body');
+    await page.locator('textarea').evaluate(el => {
+      el.outerHTML = '<div contenteditable aria-label="행동이나 대사를 입력하세요">첫째</div>' +
+        '<div contenteditable="" aria-label="행동이나 대사를 입력하세요">둘째</div>';
+      document.addEventListener('input', () => document.body.dataset.edited = 'yes');
+      new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node.nodeName === 'CANVAS' && !node.hasAttribute('data-zeta-gaze')) document.body.dataset.painted = 'yes';
+        }
+      }).observe(document.querySelector('main'), {childList: true, subtree: true});
+    });
+    const replies = page.locator('[contenteditable]');
+    async function expectBlocked(clicks) {
+      await page.mouse.click(x, y);
+      await expect(status).toContainText('입력창을 하나만', {timeout: 2000});
+      await expect(body).toHaveAttribute('data-progress', String(clicks));
+      await expect(body).not.toHaveAttribute('data-painted', 'yes');
+    }
+    await expectBlocked(1);
+    await replies.last().evaluate(el => { el.hidden = true; });
+    await expectBlocked(2);
+    await replies.last().evaluate(el => {
+      el.hidden = false;
+      el.contentEditable = 'true';
+    });
+    await expectBlocked(3);
+
+    await replies.evaluateAll(nodes => nodes.forEach(node => { node.hidden = true; }));
+    await page.mouse.click(x, y);
+    await expect(status).toBeEmpty();
+    await expect(body).toHaveAttribute('data-painted', 'yes');
+    await expect(body).toHaveAttribute('data-progress', '3');
+    await expect(replies).toHaveText(['첫째', '둘째']);
+    await expect(body).not.toHaveAttribute('data-edited', 'yes');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('FR-01/06: repeated presses cannot switch drafts when a rich editor loses its prompt', async () => {
   const context = await open('');
   try {
