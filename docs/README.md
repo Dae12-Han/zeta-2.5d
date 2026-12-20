@@ -7,6 +7,7 @@
 - [설치와 업데이트](INSTALLATION.md) · [사용법](USER_GUIDE.md) · [웹 안내 원본](USER_GUIDE.html)
 - [SRS](SRS.md) · [초기 구현 검토](implementation-review.md) · [공식 플레이어 정리 기준](plans/official-player-only.md)
 - [개발과 검증](DEVELOPMENT_GUIDE.md) · [개발·커밋 컨벤션](CONVENTIONS.md)
+- [얼굴 보정과 시선 검증 기록](gaze-validation.md) · 0.15.1의 자동 검사 결과와 실제 제타에서 확인할 항목
 - [이전 버전과 외형 백업 복구](LEGACY_INSTALLATION.md)
 
 아래 문서는 작성 당시의 개발 기록입니다. 예전 패널의 코드와 실행 명령은 [정리 전 소스](https://github.com/Dae12-Han/zeta-2.5d/tree/b657fd04b79401a1a00af79d672517c181ee5701)에서 확인하세요.
