@@ -3669,6 +3669,38 @@ test('T48: moving the face boundary enables the corrected hair in the packaged p
   } finally { await context.close(); }
 });
 
+test('T49: shrinking a detected cheek changes the packaged hit area without advancing', async ({}, info) => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    const cheek = page.locator('[data-zone="left"]');
+    const before = await cheek.boundingBox();
+    const centre = await cheekCenter(page, 'left');
+    const hand = page.locator('[data-hand]');
+    const edge = () => page.mouse.move(centre.x - before.width * .35, centre.y);
+    await edge();
+    await expect(hand).toBeVisible();
+    await calibrationButton(page, '위치 보정').click();
+    await calibrationButton(page, '왼쪽 볼 크기').click();
+    await calibrationDialog(page).getByRole('slider', {name: '왼쪽 볼 가로'}).press('Home');
+    await calibrationDialog(page).screenshot({path: info.outputPath('cheek.png')});
+    await calibrationButton(page, '적용').click();
+    await expect(cheek).toBeVisible();
+    expect((await cheek.boundingBox()).width).toBeCloseTo(before.width / 4, 1);
+    await page.mouse.move(centre.x, centre.y);
+    await expect(hand).toBeVisible();
+    await edge();
+    await expect(hand).toHaveCount(0);
+    await expect(editor).toHaveValue('원문');
+    await touch(page, centre, 'left');
+    await expect(editor).toHaveValue('원문\n' + action);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('calibration: fractional movement updates hair clearance without resizing', async () => {
   const context = await open('');
   try {

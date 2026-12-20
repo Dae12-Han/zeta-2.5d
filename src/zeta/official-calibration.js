@@ -87,12 +87,26 @@
       return !closed && !saving && valid();
     }
 
-    function move(part, point) {
+    function move(part, point, origin) {
       if (!canEdit() || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
       const zone = draft?.zones.find(z => z.part === part);
       if (!zone) return;
-      zone.x = clamp(point.x, zone.rx, size.width - zone.rx);
-      zone.y = clamp(point.y, zone.ry, size.height - zone.ry);
+      // A resize can leave the preview across an edge. Allow returning to the
+      // press point without letting the drag increase the original overhang.
+      const start = origin ?? zone;
+      const along = (value, initial, radius, limit) => {
+        if (!fits(initial, limit)) return clamp(value, radius, limit - radius);
+        return clamp(value, Math.min(initial, radius), Math.max(initial, limit - radius));
+      };
+      zone.x = along(point.x, start.x, zone.rx, size.width);
+      zone.y = along(point.y, start.y, zone.ry, size.height);
+    }
+
+    function resize(part, rx, ry) {
+      if (!draft || !canEdit() || !fits(rx, size.width / 2) || !fits(ry, size.height / 2) ||
+          rx === 0 || ry === 0) return;
+      const zone = draft.zones.find(z => z.part === part);
+      if (zone) Object.assign(zone, {rx, ry});
     }
 
     function moveBoundary(y) {
@@ -129,7 +143,7 @@
         if (next) draft = next;
         return Boolean(next);
       },
-      move, moveBoundary, apply,
+      move, resize, moveBoundary, apply,
       cancel() { closed = true; draft = null; }
     };
   }

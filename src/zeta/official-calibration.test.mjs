@@ -88,6 +88,72 @@ test('T18/43: edits from detection never change original shape or commit after c
   assert.notEqual(face.zones[1].x, 40);
 });
 
+test('T49: independent diameters keep centres, boundary and untouched axes across storage', async () => {
+  const data = {};
+  const local = store.createCalibrationStore({
+    get: async () => data, set: async entry => Object.assign(data, entry)
+  });
+  const url = 'https://assets-labs.zeta-ai.io/assets/size.webp';
+  const bitmap = {width: 600, height: 800};
+  const face = manual();
+  const session = edit({face, save: next => local.write(url, hover.scaleFace(next, bitmap))});
+  session.resize('hair', 60, 16);
+  session.resize('left', 30, 20);
+  session.resize('right', 26, 12.5);
+  const expected = manual();
+  Object.assign(expected.zones[0], {rx: 60, ry: 16});
+  expected.zones[1].rx = 30;
+  expected.zones[2].ry = 12.5;
+  assert.deepEqual(face, manual());
+  assert.deepEqual(await session.apply(), expected);
+  const restored = await local.read(url, bitmap);
+  assert.equal(restored.zones[2].ry, 25);
+  assert.deepEqual(hover.scaleFace(restored, size), expected);
+  const again = edit({face: expected, save: assert.fail});
+  again.resize('left', 10, 10);
+  again.cancel();
+  again.resize('right', 15, 15);
+  assert.deepEqual(await local.read(url, bitmap), restored);
+});
+
+test('T49: resizing rejects invalid input and cannot bypass bounds, overlap or hair clearance', async () => {
+  const session = edit({save: assert.fail});
+  session.resize('hair', 1, 1);
+  session.draw(a, b);
+  for (const args of [['left', NaN, 10], ['left', 10, 0], ['right', -1, 10],
+    ['hair', 151, 20], ['right', 10, 201], ['other', 1, 1]]) session.resize(...args);
+  assert.deepEqual(session.face, manual());
+  session.resize('left', 46, 20);
+  assert.equal(session.issue, 'bounds');
+  session.resize('left', 26, 20);
+  session.move('left', {x: 94, y: 130});
+  session.resize('left', 34, 20);
+  assert.equal(session.issue, 'overlap');
+  assert.equal(await session.apply(), null);
+  session.resize('left', 26, 20);
+  session.move('hair', {x: 100, y: 35});
+  session.resize('hair', 70, 25);
+  assert.equal(session.issue, 'hair');
+  assert.equal(await session.apply(), null);
+  session.resize('hair', 70, 24);
+  assert.equal(session.issue, null);
+});
+
+test('T49: a resized edge preview can move inward or return without jumping on the other axis', async () => {
+  const session = edit({face: manual(), save: assert.fail});
+  session.move('right', {x: 270, y: 375});
+  session.resize('right', 45, 35);
+  const start = session.face.zones[2];
+  session.move('right', {x: 269, y: 375});
+  assert.deepEqual(session.face.zones[2], {...start, x: 269});
+  session.move('right', {x: 220, y: 330}, start);
+  assert.equal(session.issue, null);
+  session.move('right', {x: 310, y: 405}, start);
+  assert.deepEqual(session.face.zones[2], start);
+  assert.equal(session.issue, 'bounds');
+  assert.equal(await session.apply(), null);
+});
+
 test('T37: invalidate before save and ignore late success even on A → B → A', async () => {
   let valid = false, finish;
   const session = edit({face: manual(), valid: () => valid,
@@ -99,6 +165,7 @@ test('T37: invalidate before save and ignore late success even on A → B → A'
   assert.equal(session.saving, true);
   assert.equal(await session.apply(), null);
   session.moveBoundary(100);
+  session.resize('left', 10, 10);
   session.move('left', a);
   assert.deepEqual(session.face, manual());
   session.cancel();

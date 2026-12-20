@@ -200,6 +200,104 @@ test('T18/33–36/43: isolated calibration editor, storage and restart', async (
   }
 });
 
+test('T49: resize each manual ellipse, reset one and keep saved sizes on cancel', async ({}, info) => {
+  const context = await (await fixture(info))();
+  try {
+    const page = context.pages()[0];
+    await page.goto(room + 'a');
+    const click = name => button(page, name).click();
+    const slider = name => page.getByRole('slider', {name, exact: true});
+    const geometry = () => page.locator('dialog [data-part]').evaluateAll(nodes =>
+      nodes.map(({style}) => [style.left, style.top, style.width, style.height]));
+    await click('위치 보정');
+    await expect(button(page, '원래 크기')).toBeHidden();
+    const board = await page.locator('canvas').boundingBox();
+    await drag(page, {x: board.x + 45, y: board.y + 55}, {x: board.x + 185, y: board.y + 205});
+    await click('전체 보기');
+    const before = await geometry();
+    const line = slider('얼굴 보호선');
+    const boundary = await line.getAttribute('aria-valuenow');
+    await slider('머리 세로').press('End');
+    await expect(button(page, '적용')).toBeDisabled();
+    await click('원래 크기');
+    expect(await geometry()).toEqual(before);
+    await slider('머리 가로').press('Home');
+    await click('왼쪽 볼');
+    const track = await slider('왼쪽 볼 세로').boundingBox();
+    await drag(page, {x: track.x + track.width * .43, y: track.y + track.height / 2},
+      {x: track.x + track.width * .7, y: track.y + track.height / 2});
+    await click('오른쪽 볼 크기');
+    await slider('오른쪽 볼 가로').press('ArrowRight');
+    await slider('오른쪽 볼 세로').press('ArrowLeft');
+    await click('원래 크기');
+    expect((await geometry())[2]).toEqual(before[2]);
+    await slider('오른쪽 볼 가로').press('ArrowRight');
+    const edited = await geometry();
+    expect(edited.map(z => z.slice(0, 2))).toEqual(before.map(z => z.slice(0, 2)));
+    expect(parseFloat(edited[0][2])).toBeCloseTo(parseFloat(before[0][2]) / 4);
+    expect(edited[0][3]).toBe(before[0][3]);
+    expect(edited[1][2]).toBe(before[1][2]);
+    expect(parseFloat(edited[1][3])).toBeGreaterThan(parseFloat(before[1][3]));
+    expect(parseFloat(edited[2][2])).toBeCloseTo(parseFloat(before[2][2]) * 1.01);
+    expect(edited[2][3]).toBe(before[2][3]);
+    await expect(line).toHaveAttribute('aria-valuenow', boundary);
+    await click('얼굴 확대');
+    await page.getByRole('dialog').screenshot({path: info.outputPath('sizes.png')});
+    await page.setViewportSize({width: 320, height: 560});
+    await expect(button(page, '적용')).toBeInViewport({ratio: 1});
+    await click('적용');
+    await page.setViewportSize({width: 640, height: 800});
+    await click('위치 보정');
+    await slider('머리 가로').press('End');
+    await page.keyboard.press('Escape');
+    await click('위치 보정');
+    await click('전체 보기');
+    expect(await geometry()).toEqual(edited);
+    await click('다시 지정');
+    await expect(button(page, '원래 크기')).toBeHidden();
+    await click('취소');
+    await expect(page.getByRole('textbox')).toHaveValue('원문');
+  } finally { await context.close(); }
+});
+
+test('T49: selecting or cancelling a drag on an enlarged edge ellipse preserves its centre', async ({}, info) => {
+  const context = await (await fixture(info))();
+  try {
+    const page = context.pages()[0];
+    await page.goto(room + 'a');
+    await button(page, '위치 보정').click();
+    const canvas = page.locator('canvas');
+    const {x, y} = await canvas.boundingBox();
+    await drag(page, {x: x + 6, y: y + 50}, {x: x + 146, y: y + 200});
+    await button(page, '전체 보기').click();
+    const hair = button(page, '머리');
+    const centre = () => hair.evaluate(el => [el.style.left, el.style.top]);
+    const original = await centre();
+    await page.getByRole('slider', {name: '머리 가로'}).press('End');
+    await expect(button(page, '적용')).toBeDisabled();
+    await button(page, '왼쪽 볼 크기').click();
+    await hair.click();
+    expect(await centre()).toEqual(original);
+    const rect = await hair.boundingBox();
+    const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 35, cy);
+    expect(await centre()).not.toEqual(original);
+    await canvas.evaluate(el => el.parentElement.addEventListener('pointermove', e => {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }, {once: true}));
+    await page.mouse.move(cx + 40, cy);
+    await page.mouse.move(cx + 42, cy);
+    await page.mouse.up();
+    expect(await centre()).toEqual(original);
+    await expect(button(page, '적용')).toBeDisabled();
+    await button(page, '원래 크기').click();
+    await expect(button(page, '적용')).toBeEnabled();
+    expect(await centre()).toEqual(original);
+  } finally { await context.close(); }
+});
+
 test('T37: image switch discards pending preview', async ({}, info) => {
   const context = await (await fixture(info))();
   try {
