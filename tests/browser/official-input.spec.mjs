@@ -2206,6 +2206,60 @@ test('M2 T06: transient dialogue changes retire a stroke even when the initial l
   } finally { await context.close(); }
 });
 
+test('M2 T06: detached hints and edits to an existing empty text node use the original context', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair');
+    const editor = page.locator('textarea'), line = page.locator('#line');
+    const canvas = page.locator('main canvas'), body = page.locator('body');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await page.addStyleTag({content: '.hint {display:none} #shown {display:block} .dialogue > .note {display:none}'});
+    for (const [change, visible] of [
+      ['id-override', true], ['ancestor', false], ['nested-clear', false], ['other-parent', true],
+      ['existing-text', true], ['empty-removal', false], ['whitespace', false]
+    ]) {
+      await line.evaluate((line, change) => {
+        line.parentElement.classList.toggle('dialogue', change === 'ancestor' || change === 'nested-clear');
+        line.textContent = '원래 대사';
+        line.append(document.createTextNode(''));
+      }, change);
+      await editor.fill('원문');
+      await page.mouse.move(hair.x - 6, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 6, hair.y, {steps: 3});
+      await expect(canvas).toHaveCount(1);
+      const observed = await line.evaluate((line, change) => {
+        if (['existing-text', 'empty-removal', 'whitespace'].includes(change)) {
+          const text = line.lastChild;
+          if (change !== 'empty-removal') text.data = change === 'whitespace' ? ' ' : '다음 대사';
+          const shown = line.innerText.includes('다음 대사');
+          text.data = '';
+          text.remove();
+          return shown;
+        }
+        const next = document.createElement('p');
+        next.className = change === 'id-override' ? 'hint' : 'note';
+        if (change === 'id-override') next.id = 'shown';
+        next.append(document.createElement('span'));
+        next.firstChild.textContent = '다음 대사';
+        line.after(next);
+        const shown = next.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+        if (change === 'nested-clear') next.replaceChildren();
+        next.remove();
+        return shown;
+      }, change);
+      await page.mouse.up();
+      expect(observed, change).toBe(visible);
+      await expect(canvas).toHaveCount(0);
+      await expect(page.locator('main img')).toHaveCSS('mask-image', 'none');
+      expect.soft(await editor.inputValue(), change).toBe(visible ? '원문' : '원문\n' + hairAction);
+      await expect(body).not.toHaveAttribute('data-sent', 'yes');
+      await expect(body).toHaveAttribute('data-progress', '0');
+    }
+  } finally { await context.close(); }
+});
+
 test('M2 T06/T40: hair aborts on scene or image change, lost canvas, Esc, disable and resize', async () => {
   const context = await open('');
   try {

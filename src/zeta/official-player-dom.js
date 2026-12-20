@@ -123,15 +123,15 @@
     };
   }
 
-  // A detached node has no computed style. Only trust explicit class rules
-  // we can still match, without inserting page content back into the DOM.
-  function classStyles(){
+  // Detached nodes have no computed style. Collect readable static rules
+  // including ID and attribute overrides of a class declaration.
+  function visibilityRules(){
     const styles=[];
     function collect(rules){
       for(const rule of rules){
         if(rule instanceof CSSMediaRule && matchMedia(rule.conditionText).matches)collect(rule.cssRules);
         // State selectors such as :empty can match only after a clear.
-        if(!(rule instanceof CSSStyleRule) || !rule.selectorText.includes('.') || rule.selectorText.includes(':'))continue;
+        if(!(rule instanceof CSSStyleRule) || rule.selectorText.includes(':'))continue;
         const {display,visibility,opacity}=rule.style;
         if(display||visibility||opacity)styles.push(rule);
       }
@@ -148,22 +148,33 @@
   // MutationRecord stores live nodes. A later clear can erase both the text
   // and its parent link before the observer runs. Keep history for this batch only.
   function detachedText(records){
-    const removed=new Map(),hadText=new Set(),seen=new Set();
-    let styles;
-    for(const {type,target,oldValue,removedNodes} of records){
-      if(type==='characterData' && oldValue?.trim())hadText.add(target);
-      if(type==='childList' && removedNodes.length){
+    const removed=new Map(),added=new Set(),editedText=new Set(),path=new Set();
+    let styles,inert;
+    for(const {type,target,oldValue,addedNodes,removedNodes} of records){
+      if(type==='characterData' && (oldValue?.trim() || target.data.trim()))editedText.add(target);
+      if(type!=='childList')continue;
+      for(const child of addedNodes)added.add(child);
+      if(removedNodes.length){
         if(!removed.has(target))removed.set(target,[]);
         for(const child of removedNodes)removed.get(target).push(child);
       }
     }
-    function hidden(element){
+    // Match descendant and child selectors on shallow, inert copies only.
+    // Never reconnect page nodes or copy the dialogue text into the page.
+    function ancestry(element){
+      inert??=document.implementation.createHTMLDocument('');
+      const copy=inert.importNode(element,false);
+      if(element.parentElement)ancestry(element.parentElement).append(copy);
+      return copy;
+    }
+    function hidden(element,copy){
       if(element.hidden || element.matches(ignoredText))return true;
       const inline=element.style;
       if(inline.display==='none'||inline.visibility==='hidden'||inline.opacity==='0')return true;
-      if(!element.classList.length)return false;
-      styles??=classStyles();
-      const matches=styles.filter(rule=>element.matches(rule.selectorText));
+      styles??=visibilityRules();
+      const matches=styles.filter(rule=>{
+        try{return copy.matches(rule.selectorText);}catch{return false;}
+      });
       // Conflicting declarations cannot establish that a line was hidden.
       return [['display','none'],['visibility','hidden'],['opacity','0']].some(([key,value])=>{
         if(inline[key])return false;
@@ -171,14 +182,25 @@
         return values.length && values.every(v=>v===value);
       });
     }
-    function containsText(node){
-      if(seen.has(node))return false;
-      seen.add(node);
-      if(node.nodeType===Node.TEXT_NODE)return !!node.data.trim() || hadText.has(node);
-      if(node.nodeType!==Node.ELEMENT_NODE || hidden(node))return false;
-      return [...node.childNodes].some(containsText) || !!removed.get(node)?.some(containsText);
+    function containsText(node,parent,inserted){
+      inserted ||= added.has(node);
+      if(node.nodeType===Node.TEXT_NODE){
+        return editedText.has(node) || (inserted && !!node.data.trim());
+      }
+      if(node.nodeType!==Node.ELEMENT_NODE || path.has(node))return false;
+      const copy=parent.ownerDocument.importNode(node,false);
+      parent.append(copy);
+      if(hidden(node,copy))return false;
+      path.add(node);
+      const check=child=>containsText(child,copy,inserted);
+      const found=[...node.childNodes].some(check) || !!removed.get(node)?.some(check);
+      path.delete(node);
+      return found;
     }
-    return containsText;
+    return (node,parent)=>{
+      const container=node.nodeType===Node.ELEMENT_NODE?ancestry(parent):null;
+      return containsText(node,container,false);
+    };
   }
 
   // A → B → A must invalidate the press even if the final snapshot matches.
@@ -195,15 +217,15 @@
       if([...record.removedNodes].some(node=>node.contains(dialogue)||node.contains(sprite.image)||containsLine(node))){
         return true;
       }
-      // A line can appear and vanish in one batch, including in an empty scene.
-      return dialogue.contains(target) && [...record.addedNodes].some(node=>!dialogue.contains(node) &&
-        dialogueArea(target,replyForm) && hasDialogueText(node));
+      // Start from removals so an edited, initially empty node also counts.
+      return dialogue.contains(target) && [...record.removedNodes].some(node=>!dialogue.contains(node) &&
+        dialogueArea(target,replyForm) && hasDialogueText(node,target));
     }
     function inspect(records){
       if(stale || !records.length)return;
       // A synchronous round trip may already be invisible in the final DOM.
       let history;
-      const hasDialogueText=node=>(history??=detachedText(records))(node);
+      const hasDialogueText=(node,parent)=>(history??=detachedText(records))(node,parent);
       for(const record of records){
         const {target,attributeName}=record;
         const changesImage=target===sprite.image && ['src','srcset','alt'].includes(attributeName);
