@@ -100,3 +100,46 @@ test('T50: only a drag can end on the original portrait outside the pressed elli
     assert.deepEqual(actions, [target === top ? 'M2' : 'M10']);
   }
 });
+
+test('T51: reach never changes the patch, drag threshold or ownership', () => {
+  for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
+    const {session, actions, views} = fixture();
+    const nearby = {...target, near: true};
+    const point = {...start, x: 190};
+    assert.equal(session.down(point, target), false);
+    assert.equal(session.down({...point, x: 191}, nearby), false);
+    assert.ok(session.down(point, nearby));
+    assert.deepEqual(views[0].zone, target.zone);
+    session.up({...point, x: 185}, target);
+    const tap = target === top ? [] : ['M9'];
+    assert.deepEqual(actions, tap);
+    session.down(point, nearby);
+    session.up(point, {...nearby, token: Symbol()});
+    session.down(point, nearby);
+    session.up({...point, x: 191}, {...target, onPortrait: true});
+    assert.deepEqual(actions, tap);
+    session.down(point, nearby);
+    session.move({...point, x: 184});
+    session.up(point, nearby);
+    assert.deepEqual(actions, [...tap, target === top ? 'M2' : 'M10']);
+  }
+});
+
+test('T50/T51: translated reach uses visible portrait pixels for drags, not taps', () => {
+  for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
+    const {session, actions} = fixture();
+    const zone = {...target.zone, x: 155, source: {...target.zone.source, x: 5}};
+    const actor = {token, coverage: {cols: 1, rows: 1, bits: Uint8Array.of(1)}};
+    const end = {...start, x: 192};
+    const {match} = hover.pickTouch([{actor, zones: [zone], source: zone.source}], end, target);
+    assert.equal(match.near, true);
+    const moved = {token, zone: match.zone, near: match.near};
+    // A short movement cannot move the original tap boundary with the sprite.
+    assert.ok(session.down({...start, x: 190}, {...target, near: true}));
+    session.up(end, moved);
+    assert.deepEqual(actions, []);
+    assert.ok(session.down(start, target));
+    session.up(end, moved);
+    assert.deepEqual(actions, [target === top ? 'M2' : 'M10']);
+  }
+});

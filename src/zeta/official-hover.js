@@ -1,6 +1,6 @@
 (() => {
  'use strict';
- const {scaleFace,scaleEyes,placement,project,pickUnique,pickPortrait}=globalThis.ZetaOfficialHoverPolicy;
+ const {scaleFace,scaleEyes,placement,project,pickTouch}=globalThis.ZetaOfficialHoverPolicy;
 
  function start({root,signal,resolve,notify,registerPick,zoneIssue,supportsSurface,readCalibration,onActors,gaze,watchGesture}){
   const cache=new Map();
@@ -211,7 +211,7 @@
      if(point.x>=s.x&&point.x<s.x+s.width&&point.y>=s.y&&point.y<s.y+s.height)uncertain=true;
     }
     if(!face){
-     if(pressed&&under)candidates.push({actor,zones:[],source:placement(actor,rect,getComputedStyle(image).objectPosition).source});
+     if(under)candidates.push({actor,zones:[],source:placement(actor,rect,getComputedStyle(image).objectPosition).source});
      continue;
     }
     const projected=project(face,rect,getComputedStyle(image).objectPosition);
@@ -219,13 +219,13 @@
     if(under)candidates.push({actor,zones:projected,source:projected[0].source});
     zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
-   const direct=!uncertain&&pickUnique(candidates,point);
-   const onPortrait=!!pressed&&!direct&&!uncertain;
-   const match=onPortrait?pickPortrait(candidates,point,pressed):direct;
+   const {match,waiting}=uncertain?{}:pickTouch(candidates,point,pressed);
    const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
     withHitLayers(layers,changed=>touchExposed(match.actor.image,point,
-     changed?document.elementFromPoint(point.x,point.y):target,onPortrait?layers:null));
-   return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone,onPortrait}:null};
+     changed?document.elementFromPoint(point.x,point.y):target,match.onPortrait||match.near?layers:null));
+   return {target,zones,blocked,waiting,hit:exposed?{
+    token:match.actor.token,zone:match.zone,onPortrait:match.onPortrait,near:match.near
+   }:null};
   }
   registerPick?.({
    pick(x,y,pressed){
@@ -255,13 +255,13 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const {target,zones,blocked,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
+   const {target,zones,blocked,waiting,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
    // Outline detection is optional. Publish all touch zones and the actor
    // picker first, then share the serial eye queue without rewriting a face.
    if(!pending&&!eyeJob&&!paused){
     const next=actors.find(a=>a.face&&a.bitmapSize&&(
      (a.bands===undefined&&needsOutline(a))||
-     (a.coverage===undefined&&selection?.token===a.token)));
+     (a.coverage===undefined&&(selection?.token===a.token||a===waiting))));
     if(next)requestEyes(next);
    }
    if(blocked)gaze.reset();
