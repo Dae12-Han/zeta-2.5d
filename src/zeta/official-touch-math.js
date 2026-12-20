@@ -21,7 +21,11 @@
     if ((target.onPortrait || target.near || press.near) &&
         (press.zone.rx !== target.zone.rx || press.zone.ry !== target.zone.ry)) return false;
     if (target.onPortrait) return dragging;
-    return inside(press.zone, point, press.near || target.near) && inside(target.zone, point, target.near);
+    if (!inside(target.zone, point, target.near)) return false;
+    // Near hits also passed the portrait pixel check. A moving sprite can
+    // carry that edge beyond the original tap area during a valid drag.
+    if (dragging && target.near) return true;
+    return inside(press.zone, point, press.near || target.near);
   }
 
   // Travel is retained for the entire press. The pending extreme expires when its stroke is shown.

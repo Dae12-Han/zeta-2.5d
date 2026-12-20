@@ -4439,3 +4439,26 @@ test('T51: start hair and both cheek gestures just outside the saved VN ellipses
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
+
+test('T50/T51: a moving portrait still accepts a drag ending just outside the translated cheek', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea'), image = page.locator('main img');
+    const cheek = page.locator('[data-zone=left]');
+    const start = await cheekCenter(page, 'left');
+    const box = await cheek.boundingBox();
+    await editor.fill('원문');
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await image.evaluate(img => { img.style.transform = 'translateX(5px)'; });
+    await expect.poll(async () => (await cheek.boundingBox()).x).toBeCloseTo(box.x + 5, 1);
+    const moved = await cheek.boundingBox();
+    await page.mouse.move(moved.x + moved.width + 2, start.y, {steps: 5});
+    await expect(editor).toHaveValue('원문');
+    await page.mouse.up();
+    await expect(editor).toHaveValue('원문\n' + pullAction, {timeout: 2000});
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});

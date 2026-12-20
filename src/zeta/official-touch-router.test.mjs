@@ -124,3 +124,22 @@ test('T51: reach never changes the patch, drag threshold or ownership', () => {
     assert.deepEqual(actions, [...tap, target === top ? 'M2' : 'M10']);
   }
 });
+
+test('T50/T51: translated reach uses visible portrait pixels for drags, not taps', () => {
+  for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
+    const {session, actions} = fixture();
+    const zone = {...target.zone, x: 155, source: {...target.zone.source, x: 5}};
+    const actor = {token, coverage: {cols: 1, rows: 1, bits: Uint8Array.of(1)}};
+    const end = {...start, x: 192};
+    const {match} = hover.pickTouch([{actor, zones: [zone], source: zone.source}], end, target);
+    assert.equal(match.near, true);
+    const moved = {token, zone: match.zone, near: match.near};
+    // A short movement cannot move the original tap boundary with the sprite.
+    assert.ok(session.down({...start, x: 190}, {...target, near: true}));
+    session.up(end, moved);
+    assert.deepEqual(actions, []);
+    assert.ok(session.down(start, target));
+    session.up(end, moved);
+    assert.deepEqual(actions, [target === top ? 'M2' : 'M10']);
+  }
+});
