@@ -1,0 +1,287 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import {setImmediate} from 'node:timers/promises';
+import {runInNewContext} from 'node:vm';
+
+const point = {id: 1, x: 150, y: 66};
+const end = {...point, x: 162};
+const size = {width: 300, height: 400};
+const bounds = {left: 0, top: 0, right: 300, bottom: 400, ...size};
+const zone = {x: 150, y: 66, rx: 35, ry: 20};
+const visible = {getClientRects: () => [1], checkVisibility: () => true};
+const url = 'https://assets-labs.zeta-ai.io/assets/A.webp';
+
+function scriptLoader(context) {
+  return name => {
+    const source = readFileSync(new URL('./official-' + name + '.js', import.meta.url), 'utf8');
+    runInNewContext(source, context, {filename: 'official-' + name + '.js'});
+  };
+}
+
+function keys(value, ...expected) {
+  assert.deepEqual(Reflect.ownKeys(value).sort(), expected.sort());
+}
+
+function noReferences(value, forbidden, seen = new Set()) {
+  assert.ok(!forbidden.includes(value), 'external reference in touch data');
+  if (!value || !['object', 'function'].includes(typeof value) || seen.has(value)) return;
+  seen.add(value);
+  for (const key of Reflect.ownKeys(value)) noReferences(value[key], forbidden, seen);
+}
+
+// Use the shipped entry, DOM adapter, policies, router, sessions and both views.
+// Observe the arguments at each boundary without replacing their decisions.
+async function mount(part) {
+  const win = new EventTarget();
+  win.top = win;
+  win.navigation = new EventTarget();
+  const rect = Object.create(bounds); // Like DOMRect, no own coordinate fields.
+  const image = {...visible, alt: 'A', src: url, closest: () => null, isConnected: true,
+    naturalWidth: 300, naturalHeight: 400, complete: true, getBoundingClientRect: () => rect};
+  const images = [image];
+  const dialogue = {contains: node => node !== image, parentElement: {querySelectorAll: () => images}};
+  const editor = {closest: () => null};
+  const actor = {token: Symbol(), name: 'A', url, image, dialogue};
+  const state = {editor, actor, handles: [], watches: [], frames: [], surfaces: [], writes: [],
+    selections: [], comparisons: [], disposed: 0};
+  const document = Object.assign(new EventTarget(), {
+    activeElement: editor,
+    querySelectorAll: () => ['Next', 'Report', 'Play directing'].map(title =>
+      ({...visible, title, parentElement: dialogue, getAttribute: () => null})),
+    createTreeWalker: () => ({nextNode: () => false})
+  });
+  const context = {
+    window: win, document, URL, NodeFilter: {}, AbortController, performance,
+    getComputedStyle: () => ({objectFit: 'contain'}),
+    location: {origin: 'https://labs.zeta-ai.io', pathname: '/ko/vn/rooms/A'},
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    },
+    queueMicrotask() {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout: () => 1, clearTimeout() {},
+    chrome: {storage: {local: {async get() { return {}; }}, onChanged: {addListener() {}}}},
+    ZetaOfficialInput: {createOfficialComposer: () => ({
+      editor: () => state.editor, isComposing: () => !!state.composing,
+      editorState: () => ({node: state.editor, hasVisibleEditor: !!state.editor || state.ambiguous}),
+      async stage(text) { state.writes.push(text); return {changed: true}; }
+    })},
+    ZetaOfficialToggleView: {createToggleView: () => ({show() {}, detach() {}, setActors() {}, inform() {}})},
+    ZetaOfficialDetectorClient: {createDetectorClient: () => ({dispose() {}})},
+    ZetaOfficialCalibrationStore: {createCalibrationStore: () => ({})},
+    ZetaOfficialHover: {start({registerPick}) {
+      registerPick({actorFor: token => token === state.actor.token ? state.actor : null});
+    }},
+    ZetaOfficialGazeView: {createGaze({captureScene}) { state.captureScene = captureScene; }},
+    ZetaOfficialCheekPointer: {mount({signal, session, imageFor}) {
+      Object.assign(state, {signal, session, imageFor});
+    }}
+  };
+  const run = scriptLoader(context);
+  for (const name of ['draft', 'action-session', 'player-session', 'touch-settings', 'touch-math',
+    'touch-router', 'scene', 'hair', 'cheek', 'touch-surface']) run(name);
+  context.ZetaOfficialTouchSurface = {...context.ZetaOfficialTouchSurface, openSurface(options) {
+    state.surfaces.push(options);
+    return {ctx: {canvas: size, isContextLost: () => false}, texture: size,
+      offset: () => ({x: 0, y: 0}), dispose() { state.disposed++; }};
+  }};
+  const scene = context.ZetaOfficialScene;
+  context.ZetaOfficialScene = {
+    selectSprite(...args) { state.selections.push(args); return scene.selectSprite(...args); },
+    sameScene(...args) { state.comparisons.push(args); return scene.sameScene(...args); }
+  };
+  for (const name of ['player-dom', 'hair-view', 'cheek-view']) run(name);
+  for (const kind of ['Hair', 'Cheek']) {
+    const key = 'ZetaOfficial' + kind, create = 'create' + kind + 'Session';
+    const api = context[key];
+    context[key] = {...api, [create](ports) {
+      return api[create]({...ports,
+        begin(...args) {
+          const handle = ports.begin(...args);
+          state.handles.push(handle);
+          if (!handle || handle.deferred) return handle;
+          return {...handle, watchView(...args) {
+            const watch = handle.watchView(...args);
+            state.watches.push(watch);
+            return watch;
+          }};
+        },
+        prepare(frame) {
+          state.frames.push(frame);
+          state.beforePrepare?.();
+          return ports.prepare(frame);
+        }
+      });
+    }};
+  }
+  // A future field on any upstream handle must stay outside both gesture sessions.
+  const {createActionSession} = context.ZetaOfficialActionSession;
+  context.ZetaOfficialActionSession = {createActionSession(options) {
+    const actions = createActionSession(options);
+    return {...actions, begin(...args) {
+      const handle = actions.begin(...args);
+      if (!handle) return null;
+      if (handle.deferred) return {...handle, editor};
+      return {...handle, image, watchView(...args) {
+        const watch = handle.watchView(...args);
+        return watch && {...watch, extra: {signal: state.signal}};
+      }};
+    }};
+  }};
+  run('player');
+  await setImmediate();
+  const target = {token: actor.token, zone: {...zone, part, faceWidth: 100, faceTop: 100, source: {x: 0, y: 0, ...size}}};
+  const replace = () => {
+    images[0] = {...image};
+    state.actor = {...actor, token: Symbol(), image: images[0]};
+  };
+  return Object.assign(state, {win, images, target, replace, down: () => state.session.down(point, target),
+    up: () => state.session.up(end, target), forbidden: [image, actor, dialogue, editor, state.signal, rect]});
+}
+
+for (const part of ['hair', 'left', 'right']) {
+  test(part + ' keeps the initial token and exposes only value data and narrow callbacks', async () => {
+    const m = await mount(part);
+    assert.equal(m.down(), true);
+    const [handle] = m.handles, [watch] = m.watches, [frame] = m.frames;
+    noReferences([handle, watch, frame], m.forbidden);
+    keys(handle, 'preview', 'valid', 'cancel', 'commit', 'watchView');
+    keys(watch, 'valid', 'dispose');
+    keys(frame, 'generation', 'token', 'zone', 'carry', 'valid', 'painted', 'stop');
+    assert.equal(handle.preview, false);
+    assert.equal(frame.token, m.target.token);
+    assert.equal(m.surfaces[0].image, m.actor.image);
+    await m.up();
+    assert.equal(m.writes.length, 1);
+    assert.ok(m.comparisons.length);
+    for (const snapshot of m.comparisons.flat()) {
+      keys(snapshot, 'key', 'dialogue', 'line', 'sprite');
+      keys(snapshot.sprite, 'image', 'url', 'name');
+      assert.equal(snapshot.dialogue, m.comparisons[0][0].dialogue);
+      assert.equal(snapshot.sprite.image, m.comparisons[0][0].sprite.image);
+    }
+    noReferences([m.selections, m.comparisons], m.forbidden);
+    m.win.dispatchEvent(new Event('pagehide'));
+    assert.equal(m.disposed, 1);
+    assert.ok(!m.imageFor(m.target.token));
+  });
+
+  test(part + ' rejects missing, substituted and expired tokens even for an identical portrait', async () => {
+    const m = await mount(part);
+    for (const token of [undefined, Symbol()]) {
+      assert.equal(m.session.down(point, {...m.target, token}), false);
+    }
+    m.beforePrepare = m.replace;
+    assert.equal(m.down(), false);
+    assert.equal(m.down(), false);
+    assert.equal(m.surfaces.length, 0);
+    assert.equal(m.writes.length, 0);
+
+    const held = await mount(part);
+    assert.equal(held.down(), true);
+    held.actor = {...held.actor, token: Symbol()};
+    await held.up();
+    assert.equal(held.writes.length, 0);
+    assert.equal(held.disposed, 1);
+  });
+
+  test(part + ' preserves IME deferral and preview until release', async () => {
+    const m = await mount(part);
+    m.composing = true;
+    assert.ok(m.down());
+    keys(m.handles[0], 'deferred');
+    assert.equal(m.handles[0].deferred, true);
+    await m.up();
+    assert.equal(m.frames.length, 0);
+    m.composing = false;
+    const editor = m.editor;
+    m.editor = null;
+    m.ambiguous = true;
+    assert.equal(m.down(), false);
+    m.ambiguous = false;
+    assert.equal(m.down(), 'preview');
+    assert.equal(m.handles.at(-1).preview, true);
+    m.editor = editor;
+    await m.up();
+    assert.equal(m.writes.length, 0);
+  });
+}
+
+test('empty dialogue uses the pointed identity among matching names and URLs', async () => {
+  const m = await mount('left');
+  m.images.push({...m.actor.image});
+  const other = {...m.actor, image: m.images[1]};
+  const selected = m.captureScene(() => other);
+  assert.equal(selected.pointed, true);
+  assert.equal(selected.matchesActor(other), true);
+  assert.equal(selected.matchesActor(m.actor), false);
+  const [sprites, line, picked] = m.selections.at(-1);
+  assert.equal(line, '');
+  for (const sprite of [...sprites, picked]) keys(sprite, 'image', 'name', 'url');
+  noReferences([sprites, picked], [...m.forbidden, other.image]);
+  assert.equal(picked.image, sprites[1].image);
+  assert.notEqual(picked.image, sprites[0].image);
+  m.images.pop();
+  m.images.push({...other.image});
+  assert.equal(m.captureScene(() => other), null);
+});
+
+test('hover and gaze pass tokens, sizes and copied numeric bounds to the policies', () => {
+  const rect = Object.create(bounds);
+  const image = {isConnected: true, complete: true, src: url, naturalWidth: 300, naturalHeight: 400,
+    closest: () => null, getBoundingClientRect: () => rect};
+  const actor = {image, url, dialogue: {contains: () => false}};
+  const element = {style: {}, setAttribute() {}, remove() {}, querySelectorAll: () => []};
+  const frames = [], placements = [], projections = [], patches = [], picks = [];
+  const context = {
+    window: new EventTarget(), document: Object.assign(new EventTarget(), {
+      createElement: () => element, elementFromPoint: () => image
+    }),
+    CSSStyleSheet: class {}, MutationObserver: class { observe() {} },
+    ResizeObserver: class { observe() {} disconnect() {} },
+    getComputedStyle: () => ({}), devicePixelRatio: 1,
+    requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}
+  };
+  const run = scriptLoader(context);
+  for (const name of ['scene', 'player-dom', 'touch-math', 'touch-surface', 'hair', 'hover-policy', 'gaze']) run(name);
+  const policy = context.ZetaOfficialHoverPolicy;
+  context.ZetaOfficialHoverPolicy = {...policy,
+    placement(...args) { placements.push(args); return policy.placement(...args); },
+    project(...args) { projections.push(args); return policy.project(...args); },
+    pickUnique(...args) { picks.push(args[0]); return policy.pickUnique(...args); }
+  };
+  run('hover');
+  run('gaze-view');
+  const {imageRect} = context.ZetaOfficialPlayerDOM;
+  const zoneIssue = context.ZetaOfficialTouchSurface.createZoneIssue({
+    hairPatch(...args) { patches.push(args); return context.ZetaOfficialHair.hairPatch(...args); }
+  });
+  let targets;
+  const gaze = context.ZetaOfficialGazeView.createGaze({
+    imageRect, currentEditor: () => null,
+    captureScene: () => ({editor: null, matchesActor: a => a === actor,
+      watch: () => ({valid: () => true, cancel() {}})})
+  });
+  context.ZetaOfficialHover.start({
+    root: {querySelector: () => element}, signal: new AbortController().signal, gaze, imageRect,
+    resolve: () => [actor], onActors() {}, registerPick: value => { targets = value; },
+    createResolution: () => ({replace() {}, requestOutline() {}}), zoneIssue,
+    supportsSurface: node => node === image
+  });
+  frames.shift()();
+  assert.equal(targets.pick(point.x, point.y), null);
+  assert.equal(placements.length, 1);
+  actor.face = {...size, faceWidth: 100, faceTop: 100, zones: [{...zone, part: 'hair'}]};
+  const hit = targets.pick(point.x, point.y);
+  assert.equal(picks.at(-1)[0].actor, actor.token);
+  assert.equal(hit?.token, actor.token);
+  actor.eyes = [{center: point, outline: [point]}];
+  gaze.move([actor], point);
+  gaze.paint(null, () => false);
+  assert.equal(placements.length, 2);
+  for (const [dimensions] of placements) assert.deepEqual({...dimensions}, size);
+  assert.ok(projections.length && patches.length);
+  for (const [, box] of [...placements, ...projections, ...patches]) assert.deepEqual({...box}, bounds);
+  noReferences([picks, placements, projections, patches], [actor, image, rect]);
+});

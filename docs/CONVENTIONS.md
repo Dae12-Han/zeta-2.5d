@@ -99,12 +99,12 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 | 행동별 지문, 초안 합성과 중복·길이 판정 | [official-draft.js](../src/zeta/official-draft.js) |
 | 답장 입력창 탐색, 원문 읽기와 편집 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 터치 설정값과 읽기·저장 응답 순서 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
-| 조작 대상 선택과 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
-| 대사와 캐릭터 이미지 탐색, 원본 크기 측정, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
+| 식별값과 대사로 조작 대상 선택 및 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
+| 대사와 이미지 탐색, 노드별 식별값 부여, 화면 좌표와 원본 크기 측정, 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
 | 기존 메뉴를 피하는 토글 위치 계산 | [official-toggle-layout.js](../src/zeta/official-toggle-layout.js) |
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
 | 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
-| 브라우저 이벤트, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
+| 브라우저 이벤트와 Chrome 저장소 연결, 세션 조립과 표시용 토큰 조회 | [official-player.js](../src/zeta/official-player.js) |
 | 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
 | 타원 내부 판정 | [official-touch-math.js](../src/zeta/official-touch-math.js) |
 | 화면 좌표 변환과 단일 호버 대상 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |

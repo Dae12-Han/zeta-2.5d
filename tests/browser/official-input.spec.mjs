@@ -1733,8 +1733,11 @@ test(`T27: translucent sprite has no doubled patch or mesh seams, software=${sof
     await page.evaluate(() => {
       const image = document.querySelector('img');
       const zone = {x: 108, y: 108, rx: 26, ry: 24, faceWidth: 200, source: {x: 8, y: 8, width: 200, height: 200}};
-      const view = ZetaOfficialCheekView.createCheekView();
-      view.prepare({generation: 1, image, zone, valid: () => true, painted() {}, stop: () => view.reset(1)});
+      const token = Symbol();
+      const view = ZetaOfficialCheekView.createCheekView({
+        openSurface: frame => frame.token === token ? ZetaOfficialTouchSurface.openSurface({image, zone: frame.zone}) : null
+      });
+      view.prepare({generation: 1, token, zone, valid: () => true, painted() {}, stop: () => view.reset(1)});
       view.present({generation: 1, zone, dx: 16, dy: 10});
     });
     await expect(page.locator('canvas')).toBeVisible({timeout: 2000});
@@ -1890,9 +1893,11 @@ test('T27: mesh movement and draw failure recovery, prefixed masks=' + prefixed,
       const target = {token: Symbol(), zone};
       const actions = [];
       const session = ZetaOfficialCheek.createCheekSession({
-        ...ZetaOfficialCheekView.createCheekView(),
+        ...ZetaOfficialCheekView.createCheekView({
+          openSurface: frame => frame.token === target.token ? ZetaOfficialTouchSurface.openSurface({image, zone: frame.zone}) : null
+        }),
         begin: () => ({
-          image, valid: () => true, cancel() {}, commit: action => actions.push(action),
+          valid: () => true, cancel() {}, commit: action => actions.push(action),
           watchView: () => ({valid: () => true, dispose() {}})
         })
       });

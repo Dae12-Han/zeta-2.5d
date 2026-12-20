@@ -140,16 +140,25 @@ test('pagehide releases both watches, ignores storage while away and restores on
   const win = new EventTarget();
   win.top = win;
   win.navigation = new EventTarget();
+  const visible = {getClientRects: () => [1], checkVisibility: () => true};
   const actor = {
-    token: Symbol(), name: 'A', url: 'A.webp', width: 300, height: 400,
+    token: Symbol(), name: 'A', url: 'https://assets-labs.zeta-ai.io/assets/A.webp', width: 300, height: 400,
     bitmapSize: {width: 600, height: 800},
-    image: {srcset: 'A.webp 2x', complete: true, naturalWidth: 300, naturalHeight: 400, getBoundingClientRect: () => ({})}
+    image: {...visible, alt: 'A', closest: () => null, srcset: 'A.webp 2x', complete: true,
+      naturalWidth: 300, naturalHeight: 400, getBoundingClientRect: () => ({width: 300, height: 400})}
   };
+  actor.image.src = actor.url;
+  const dialogue = {contains: () => true, parentElement: {querySelectorAll: () => [actor.image]}};
+  const document = Object.assign(new EventTarget(), {
+    querySelectorAll: () => ['Next', 'Report', 'Play directing'].map(title =>
+      ({...visible, title, parentElement: dialogue, getAttribute: () => null})),
+    createTreeWalker: () => ({nextNode: () => false})
+  });
   const detectors = [], measured = [], resolved = [];
   const bindings = [], subscriptions = [], notices = [], watches = [], writes = [], applied = [];
   let change, calibrate, view, beginHair, beginCheek, reads = 0, pointers = 0;
   const context = {
-    window: win, document: new EventTarget(), AbortController, getComputedStyle: () => ({}),
+    window: win, document, URL, NodeFilter: {}, AbortController, getComputedStyle: () => ({objectFit: 'contain'}),
     createImageBitmap: async image => {
       assert.equal(image, actor.image);
       return {...actor.bitmapSize, close() {}};
@@ -167,6 +176,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
     }},
     ZetaOfficialScene: scene, ZetaOfficialPlayerSession: api, ZetaOfficialTouchSettings: settings,
     ZetaOfficialInput: {createOfficialComposer({binding}) {
+      binding.closest = () => null;
       bindings.push(binding);
       return {editor: () => binding, isComposing: () => false, editorState: () => ({node: binding, hasVisibleEditor: true})};
     }},
@@ -221,25 +231,21 @@ test('pagehide releases both watches, ignores storage while away and restores on
   run('./official-action-session.js');
   run('./official-face-resolution.js');
   run('./official-player-dom.js');
-  context.ZetaOfficialPlayerDOM = {...context.ZetaOfficialPlayerDOM,
-    capture: key => ({key, sprite: actor, dialogue: actor, nodes: []})};
   run('./official-player.js');
   await setImmediate();
   const setting = value => change({officialTouchEnabled: {newValue: value}}, 'local');
   setting(true);
   assert.equal(pointers, 1);
-  assert.deepEqual(measured, [['A.webp', 600, 800]]);
+  assert.deepEqual(measured, [[actor.url, 600, 800]]);
   assert.deepEqual(resolved, [actor.token]);
-  assert.deepEqual(detectors[0].requests, ['A.webp']);
+  assert.deepEqual(detectors[0].requests, [actor.url]);
   setting(false);
   assert.ok(subscriptions[0].aborted);
   setting(true);
   assert.equal(bindings[1], bindings[0]);
-  // Only the legacy cheek adapter receives the image. Neither handler needs a signal.
   const hair = beginHair({token: actor.token, zone: {part: 'hair'}});
   const cheek = beginCheek({token: actor.token, zone: {part: 'left'}});
-  assert.equal(cheek.image, actor.image);
-  assert.ok(!('image' in hair) && !('signal' in hair) && !('signal' in cheek));
+  for (const handle of [hair, cheek]) assert.ok(!('image' in handle) && !('signal' in handle));
   cheek.cancel();
   assert.deepEqual(watches.map(w => w.disconnects), [1, 1]);
   watches.length = 0;
@@ -257,7 +263,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
   await setImmediate();
   assert.equal(reads, 2);
   assert.equal(pointers, 3);
-  assert.deepEqual(detectors.map(d => d.requests), [['A.webp'], [], ['A.webp']]);
+  assert.deepEqual(detectors.map(d => d.requests), [[actor.url], [], [actor.url]]);
   assert.deepEqual(detectors.map(d => d.disposals), [1, 1, 0]);
   assert.notEqual(bindings[2], bindings[1]);
 

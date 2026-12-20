@@ -2,7 +2,7 @@
  'use strict';
  const {placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,gaze,watchGesture}){
+ function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,gaze,imageRect}){
   let actors=[],point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,paused=false;
   const markers=[];
@@ -98,15 +98,18 @@
    }
    return true;
   }
+  function actorBox({width,height},rect,position){
+   return placement({width,height},rect,position).source;
+  }
   // Replies can replace the entire dialogue, including the speaker name.
   // Only an unambiguous portrait under the pointer may substitute for it.
   function pointedActor(point){
    let candidate=null,waiting=null;
    for(const actor of actors){
     const {image}=actor;
-    const rect=image.getBoundingClientRect();
+    const rect=imageRect(image);
     const style=getComputedStyle(image);
-    const box=placement(actor,rect,style.objectPosition).source;
+    const box=actorBox(actor,rect,style.objectPosition);
     if(point.x<box.x||point.x>=box.x+box.width||point.y<box.y||point.y>=box.y+box.height)continue;
     if(clearMargin(actor,box,{left:point.x,top:point.y,width:0,height:0}))continue;
     if(style.mixBlendMode!=='plus-lighter'||!actor.face)return null;
@@ -129,7 +132,7 @@
     if(el===target)continue;
     const other=actors.find(a=>a.image===el);
     if(!other)return false;
-    const box=placement(other,el.getBoundingClientRect(),getComputedStyle(el).objectPosition).source;
+    const box=actorBox(other,imageRect(el),getComputedStyle(el).objectPosition);
     if(!clearMargin(other,box,{left:point.x,top:point.y,width:0,height:0}))return false;
    }
    return false;
@@ -140,13 +143,13 @@
    const layers=[image],boxes=new Map(),overlaps=[];
    for(const other of actors){
     if(other.image===image)continue;
-    const rect=other.image.getBoundingClientRect();
+    const rect=imageRect(other.image);
     if(rect.left>=patch.left+patch.width||rect.right<=patch.left||
        rect.top>=patch.top+patch.height||rect.bottom<=patch.top)continue;
     const style=getComputedStyle(other.image);
     // A transparent letterbox does not obscure the neighbouring actor.
     const box=style.backgroundImage==='none'&&style.backgroundColor==='rgba(0, 0, 0, 0)'
-     ? placement(other,rect,style.objectPosition).source
+     ? actorBox(other,rect,style.objectPosition)
      : {x:rect.left,y:rect.top,width:rect.width,height:rect.height};
     // The pointer may be clear while an eye overlaps a still-loading margin.
     if(other.face&&other.bands===undefined&&needsOutline(other))return undefined;
@@ -185,25 +188,26 @@
    for(const actor of actors){
     const {image,face}=actor;
     if(!image.isConnected||document.hidden)continue;
-    const rect=image.getBoundingClientRect();
+    const rect=imageRect(image);
     const under=!blocked&&point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top&&point.y<rect.bottom;
     // A sprite can cover a cheek even if its own face has not been detected.
     if(under)layers.push(image);
     // Until a portrait resolves, only its contained image can hide a competing hit.
     if(under&&face===undefined){
-     const {source:s}=placement(actor,rect,getComputedStyle(image).objectPosition);
+     const s=actorBox(actor,rect,getComputedStyle(image).objectPosition);
      if(point.x>=s.x&&point.x<s.x+s.width&&point.y>=s.y&&point.y<s.y+s.height)uncertain=true;
     }
     if(!face)continue;
     const projected=project(face,rect,getComputedStyle(image).objectPosition);
     // A clipped patch still participates in ambiguity, even behind the front sprite.
-    if(under)candidates.push({actor,zones:projected});
+    if(under)candidates.push({actor:actor.token,zones:projected});
     zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
    const match=!uncertain&&pickUnique(candidates,point);
-   const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
-    withHitLayers(layers,changed=>touchExposed(match.actor.image,point,changed?document.elementFromPoint(point.x,point.y):target));
-   return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
+   const actor=match&&actorFor(match.actor);
+   const exposed=actor&&zones.includes(match.zone)&&supportsSurface(actor.image)&&
+    withHitLayers(layers,changed=>touchExposed(actor.image,point,changed?document.elementFromPoint(point.x,point.y):target));
+   return {target,zones,blocked,hit:exposed?{token:match.actor,zone:match.zone}:null};
   }
   const actorFor=token=>actors.find(actor=>actor.token===token);
   const resolution=createResolution({
@@ -312,7 +316,7 @@
     valid:()=>watch.valid()&&dialogueCurrent()
    });
    if(!job)return;
-   watch=watchGesture(scene,job.cancel);
+   watch=scene.watch(job.cancel);
    job.promise.finally(()=>watch.cancel());
   }
   function showStatus(code,missing){

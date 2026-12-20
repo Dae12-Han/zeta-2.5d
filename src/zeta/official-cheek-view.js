@@ -3,7 +3,7 @@
 
   const {triangulate} = globalThis.ZetaOfficialTouchMath;
   const defaults = globalThis.ZetaOfficialCheek;
-  const {openSurface, drawTriangles, surfaceReady} = globalThis.ZetaOfficialTouchSurface;
+  const {drawTriangles, surfaceReady} = globalThis.ZetaOfficialTouchSurface;
 
   // A regular source grid maps to two affine triangles per cell. Keep the
   // perimeter fixed and reduce the displacement if a triangle would fold.
@@ -31,7 +31,7 @@
     throw new Error('Invalid cheek mesh');
   }
 
-  function createCheekView({profile = defaults.defaultProfile, timeScale = () => 1} = {}) {
+  function createCheekView({openSurface, profile = defaults.defaultProfile, timeScale = () => 1}) {
     let current;
 
     function reset(id) {
@@ -65,7 +65,7 @@
     function prepare(view) {
       try {
         const zone = defaults.reactionZone(view.zone, profile);
-        const surface = openSurface({image: view.image, zone});
+        const surface = openSurface({token: view.token, zone});
         if (!surface) return false;
         current = {...view, zone, profile, surface};
         if (view.carry) {

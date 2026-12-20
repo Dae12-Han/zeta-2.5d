@@ -10,12 +10,12 @@
 | --- | --- |
 | 얼굴 위치 계산과 편집 세션, 영역 지정 화면, 이미지별 보정값 저장 | [official-calibration.js](../src/zeta/official-calibration.js), [official-calibration-view.js](../src/zeta/official-calibration-view.js), [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
 | 터치 설정의 기본값, 복원과 저장 실패 처리 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
-| 조작 대상 선택과 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
-| 대사와 캐릭터 이미지 탐색, 원본 크기 측정, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
+| 식별값과 대사로 조작 대상 선택 및 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
+| 대사와 이미지 탐색, 노드별 식별값 부여, 화면 좌표와 원본 크기 측정, 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
 | 기존 메뉴를 피하는 토글 위치 계산 | [official-toggle-layout.js](../src/zeta/official-toggle-layout.js) |
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
 | 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
-| 브라우저 이벤트, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
+| 브라우저 이벤트와 Chrome 저장소 연결, 세션 조립과 표시용 토큰 조회 | [official-player.js](../src/zeta/official-player.js) |
 | 입력 시작·취소·한 번의 확정, 입력 감시와 화면 복원 감시의 종료 | [official-action-session.js](../src/zeta/official-action-session.js) |
 | 행동별 지문, 초안 합성과 중복·길이 판정 | [official-draft.js](../src/zeta/official-draft.js) |
 | 입력창 탐색과 변경 감지, 한글 조합 보호, 편집과 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
@@ -33,6 +33,10 @@
 | 얼굴 경계와 눈·입 기준점, 머리와 양쪽 볼의 타원 | [face-geometry.mjs](../src/character/face-geometry.mjs)와 [official-zones.mjs](../src/character/official-zones.mjs) |
 
 터치를 켜면 `mountTouch`가 포인터를 한 번 등록합니다. 라우터가 처음 누른 부위에 따라 머리와 볼 세션 중 하나를 선택합니다. 답장 입력창이 없을 때 시작한 터치는 화면에만 반영합니다. 처음 누른 장면과 답장 입력창이 유지된 채 같은 부위 안에서 놓으면 행동 입력 세션이 머리 쓰다듬기(M2), 볼 찌르기(M9), 볼 당기기(M10)에 맞는 문구를 초안 모듈에서 찾아 입력을 한 번 요청합니다. 플레이어의 `captureAction`은 처음 확인한 입력창을 고정합니다. 입력 모듈은 포커스를 옮긴 직후 다시 검사하고 입력 80ms 뒤에 초안이 유지됐는지 확인합니다. 머리 클릭은 시각 효과만 표시합니다. 한글 조합 중인 답장 칸에 포커스가 있으면 해당 누름만 차단합니다. 입력이 끝나도 복원 중에는 장면을 감시하며 터치를 끄거나 방을 떠나면 포인터와 표시를 정리합니다. 확장은 대사를 전송하지 않습니다.
+
+머리와 볼 세션은 처음 누른 인물의 토큰을 표시기에 전달합니다. 두 표시기는 플레이어가 주입한 `openSurface`를 호출합니다. 플레이어는 현재 세션에서 토큰에 해당하는 이미지를 찾을 때만 합성기를 엽니다. 같은 주소와 이름의 다른 인물로 대체하지 않습니다.
+
+`official-player-dom.js`는 대사 영역과 이미지에 노드별 식별값을 부여합니다. 장면 판정에는 식별값과 문자열만 전달하고, 원본 노드와 답장 폼은 변경 감시에 사용합니다. 호버는 인물별 토큰과 영역으로 후보를 고른 뒤 실제 이미지가 가려졌는지 확인합니다. [조립 시험](../src/zeta/official-touch-contract.test.mjs)은 세션과 표시기에 전달한 값, 장면 판정과 화면 좌표 계산에 들어간 인자를 검사합니다.
 
 플레이어는 터치 세션마다 얼굴 좌표 선택 모듈에 원본 크기 측정, 보정값 읽기와 인식 클라이언트의 `detect`를 연결합니다. 호버는 인물별 토큰, 이미지 주소와 자연 크기를 전달합니다. 선택 모듈은 보정값을 먼저 읽고 원본 크기가 맞는 자동 인식 결과를 최대 12개 주소까지 재사용합니다. 터치 영역을 먼저 표시하고 눈과 윤곽은 같은 인식기에서 한 번에 한 건씩 처리합니다.
 

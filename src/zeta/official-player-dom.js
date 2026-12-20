@@ -4,6 +4,19 @@
   const assetOrigin='https://assets-labs.zeta-ai.io';
   const {selectSprite} = globalThis.ZetaOfficialScene;
 
+  const identities = new WeakMap();
+  function identity(node){
+    if(!identities.has(node))identities.set(node,Symbol());
+    return identities.get(node);
+  }
+  function spriteValue({image,url,name}){
+    return {image:identity(image),url,name};
+  }
+  function imageRect(image){
+    const {left,top,right,bottom,width,height}=image.getBoundingClientRect();
+    return {left,top,right,bottom,width,height};
+  }
+
   function visible(element){
     return Boolean(element.getClientRects().length&&element.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
   }
@@ -96,8 +109,18 @@
     const line=readDialogue(dialogue,nodes,replyForm);
     const sprites=sceneSprites(dialogue);
     const fallback=!line&&sprites.length>1&&pointed?pointed():null;
-    const sprite=selectSprite(sprites,line,selected??fallback);
-    return sprite ? {key,dialogue,line,sprite,nodes,replyForm,pointed:!!fallback} : null;
+    const target=selected??fallback;
+    const candidates=sprites.map(spriteValue);
+    const chosen=selectSprite(candidates,line,target && spriteValue(target));
+    if(!chosen)return null;
+    const sprite=sprites[candidates.indexOf(chosen)];
+    return {
+      snapshot:{key,dialogue:identity(dialogue),line,sprite:chosen},
+      pointed:!!fallback,editor,
+      matchesActor:actor=>actor.image===sprite.image && actor.url===sprite.url &&
+        actor.name===sprite.name && actor.dialogue===dialogue,
+      watch:onInvalid=>watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid)
+    };
   }
 
   // A → B → A must invalidate the press even if the final snapshot matches.
@@ -156,5 +179,5 @@
     };
   }
 
-  globalThis.ZetaOfficialPlayerDOM = Object.freeze({visible, resolveActors, measureBitmap, capture, watchGesture});
+  globalThis.ZetaOfficialPlayerDOM = Object.freeze({visible, resolveActors, measureBitmap, capture, imageRect});
 })();

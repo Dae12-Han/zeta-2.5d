@@ -19,7 +19,7 @@
  }
  const {createOfficialComposer} = globalThis.ZetaOfficialInput;
 
- const {capture, resolveActors, measureBitmap, visible, watchGesture} = globalThis.ZetaOfficialPlayerDOM;
+ const {capture, resolveActors, measureBitmap, visible, imageRect} = globalThis.ZetaOfficialPlayerDOM;
  const {sameScene} = globalThis.ZetaOfficialScene;
 
  // The verified editor belongs to the room. A toggle only ends the gesture session.
@@ -50,22 +50,32 @@
   mount
  });
 
- function mountTouch({targets,controller,actions}){
-  const imageFor = token => targets.actorFor(token)?.image;
-  function beginAction(target,invalidate){
-   const handle=actions.begin({token:target.token},invalidate);
-   if(!handle||handle.deferred||target.zone.part==='hair')return handle;
-   // The cheek renderer still consumes an image until its token migration.
-   return {...handle,image:imageFor(target.token)};
+ function mountTouch(owner){
+  const {targets,controller,actions}=owner;
+  const imageFor=token=>session===owner && token!=null ? targets.actorFor(token)?.image : null;
+  function openSurface({token,zone,patch}){
+   const image=imageFor(token);
+   return image ? globalThis.ZetaOfficialTouchSurface.openSurface({image,zone,patch}) : null;
+  }
+  function beginAction({token},invalidate){
+   const handle=actions.begin({token},invalidate);
+   if(!handle)return null;
+   if(handle.deferred)return {deferred:true};
+   const {preview,valid,cancel,commit}=handle;
+   return {
+    preview,valid,cancel,commit,
+    watchView(generation,notify){
+     const watch=handle.watchView(generation,notify);
+     return watch && {valid:watch.valid,dispose:watch.dispose};
+    }
+   };
   }
   const cheek=globalThis.ZetaOfficialCheek.createCheekSession({
-   ...globalThis.ZetaOfficialCheekView.createCheekView(),
+   ...globalThis.ZetaOfficialCheekView.createCheekView({openSurface}),
    begin:beginAction
   });
   const hair=globalThis.ZetaOfficialHair.createHairSession({
-   ...globalThis.ZetaOfficialHairView.createHairView({
-    openSurface:view=>globalThis.ZetaOfficialTouchSurface.openSurface({...view,image:imageFor(view.token)})
-   }),
+   ...globalThis.ZetaOfficialHairView.createHairView({openSurface}),
    begin:beginAction
   });
   const router=globalThis.ZetaOfficialTouchRouter.createTouchRouter({hair,cheek});
@@ -76,7 +86,7 @@
  }
  function editScene(owner,actor){
   const scene=capture(roomKey(),owner.composer.editor(),actor);
-  return scene && scene.key===owner.room && scene.sprite.name===actor.name ? scene : null;
+  return scene && scene.snapshot.key===owner.room && scene.snapshot.sprite.name===actor.name ? scene : null;
  }
 
  function openEdit(owner,token,onClose){
@@ -88,10 +98,10 @@
   const controller=new AbortController();
   const {signal}=controller;
   const abort=()=>controller.abort();
-  const watch=watchGesture(start,abort);
+  const watch=start.watch(abort);
   const valid=()=>!signal.aborted&&session===owner&&owner.targets.actorFor(token)===actor&&
    image.complete&&image.naturalWidth===width&&image.naturalHeight===height&&
-   watch.valid()&&sameScene(start,current());
+   watch.valid()&&sameScene(start.snapshot,current()?.snapshot);
   let closed=false;
   function dispose(){
    closed=true;
@@ -111,7 +121,7 @@
     save:face=>calibrationStore.write(url,globalThis.ZetaOfficialHoverPolicy.scaleFace(face,actor.bitmapSize)),
     placementIssue(face){
      if(!supportsSurface(image))return 'surface';
-     const rect=image.getBoundingClientRect();
+     const rect=imageRect(image);
      const zones=globalThis.ZetaOfficialHoverPolicy.project(face,rect,getComputedStyle(image).objectPosition);
      return zones.map(zone=>zoneIssue(zone,rect)).find(Boolean)??null;
     }
@@ -152,12 +162,11 @@
    gaze:globalThis.ZetaOfficialGazeView.createGaze({
     captureScene:pointed=>{
      const editor=composer.editor();
-     const scene=editor && roomKey()===room && capture(room,editor,null,pointed);
-     return scene && {...scene,editor};
+     return editor && roomKey()===room && capture(room,editor,null,pointed);
     },
-    currentEditor:composer.editor,watchGesture
+    currentEditor:composer.editor,imageRect
    }),
-   watchGesture,
+   imageRect,
    onActors(actors){
     if(session!==owner)return;
     if(!actors.length)player.cancelEdit();
@@ -209,13 +218,14 @@
   const {composer}=owner;
   const {node:editor,hasVisibleEditor}=composer.editorState();
   const start=capture(roomKey(),editor,selected);
-  if(!start||start.key!==owner.room)return null;
+  if(!start||start.snapshot.key!==owner.room)return null;
   return {
    hasEditor:!!editor,hasVisibleEditor,
    composing:composer.isComposing(),
    focused:!!editor&&editor===document.activeElement,
-   watch:onInvalid=>watchGesture(start,onInvalid),
-   sameScene:()=>session===owner&&sameScene(start,capture(roomKey(),editor,selected)),
+   watch:start.watch,
+   sameScene:()=>session===owner && (!selected || owner.targets.actorFor(token)===selected) &&
+    sameScene(start.snapshot,capture(roomKey(),editor,selected)?.snapshot),
    editorState(){
     const now=composer.editor();
     return now===editor?'same':now?'replaced':'missing';

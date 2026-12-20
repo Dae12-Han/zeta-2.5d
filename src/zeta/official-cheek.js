@@ -126,7 +126,7 @@
       press.handle = handle;
       active = press;
       if (prepare && !prepare({
-        generation: id, zone, image: handle.image, carry,
+        generation: id, zone, token: press.token, carry,
         valid: () => viewValid(id),
         painted(last) { if (view?.id === id) view.last = last; },
         stop() {
