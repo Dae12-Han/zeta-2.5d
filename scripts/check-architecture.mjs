@@ -7,6 +7,7 @@ import {analyze} from 'eslint-scope';
 const layers = new Map([
   ['src/character/face-geometry.mjs', 'policy'],
   ['src/character/official-zones.mjs', 'policy'],
+  ['src/zeta/official-calibration.js', 'policy'],
   ['src/zeta/official-cheek.js', 'policy'],
   ['src/zeta/official-draft.js', 'policy'],
   ['src/zeta/official-hair.js', 'policy'],
@@ -19,6 +20,8 @@ const layers = new Map([
   ['src/character/face-auto.mjs', 'adapter'],
   ['src/zeta/official-input.js', 'adapter'],
   ['src/zeta/official-hover.js', 'adapter'],
+  ['src/zeta/official-calibration-store.js', 'adapter'],
+  ['src/zeta/official-calibration-view.js', 'adapter'],
   ['src/zeta/official-cheek-pointer.js', 'adapter'],
   ['src/zeta/official-cheek-view.js', 'adapter'],
   ['src/zeta/official-hair-view.js', 'adapter'],
