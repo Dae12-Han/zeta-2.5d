@@ -5,7 +5,7 @@
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
   const fits = (n, limit) => Number.isFinite(n) && n >= 0 && n <= limit;
 
-  function placeFace({width, height}, a, b, protectedTop = height) {
+  function placeFace({width, height}, a, b, protectedTop) {
     if (![a, b].every(p => fits(p?.x, width) && fits(p?.y, height))) return null;
     const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
     const w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
@@ -13,9 +13,9 @@
     const zone = (part, cx, cy, rx, ry) => ({
       part, x: x + cx * w, y: y + cy * h, rx: rx * w, ry: ry * h
     });
-    const faceTop = Math.min(protectedTop, y + h * .30);
+    const faceTop = Math.min(protectedTop ?? height, y + h * .30);
     const hair = zone('hair', .50, .13, .35, .11);
-    // A redraw can tighten the detected or restored boundary, never lower it.
+    // A redraw may tighten a detected boundary, never lower it.
     // Fit only the hair into the visible strip, leaving clearance on both sides.
     if (hair.y + hair.ry >= faceTop && y < faceTop) {
       hair.y = (y + faceTop) / 2;
@@ -23,6 +23,7 @@
     }
     return {
       width, height, faceWidth: w, faceTop,
+      ...(protectedTop === undefined ? {estimatedFaceTop: true} : {}),
       zones: [hair, zone('left', .23, .65, .13, .10),
         zone('right', .77, .65, .13, .10)]
     };
@@ -48,6 +49,7 @@
     if (!face) return 'empty';
     const {width, height, zones, faceWidth, faceTop} = face;
     if (![width, height].every(n => Number.isSafeInteger(n) && n > 0) ||
+        (face.estimatedFaceTop !== undefined && typeof face.estimatedFaceTop !== 'boolean') ||
         !fits(faceWidth, width) || !faceWidth || !fits(faceTop, height) ||
         !Array.isArray(zones) || zones.length !== parts.length ||
         !parts.every((part, i) => zones[i]?.part === part)) return 'invalid';
@@ -55,6 +57,7 @@
       if (![x, y, rx, ry].every(Number.isFinite) || rx <= 0 || ry <= 0 ||
           rx > width / 2 || ry > height / 2) return 'invalid';
     }
+    if (faceTop === 0) return 'noHairSpace';
     if (zones[0].ry * 2 >= faceTop) return 'redraw';
     if (zones.some(({x, y, rx, ry}) =>
       x <= rx || x >= width - rx || y <= ry || y >= height - ry)) return 'bounds';
@@ -65,15 +68,19 @@
   }
 
   // Whitelist geometry. Jaw offsets from the previous hit centre are no longer valid.
-  function snapshot({width, height, faceWidth, faceTop, zones}) {
+  function snapshot({width, height, faceWidth, faceTop, estimatedFaceTop, zones}) {
     return {width, height, faceWidth, faceTop,
+      ...(estimatedFaceTop ? {estimatedFaceTop: true} : {}),
       zones: zones.map(({part, x, y, rx, ry}) => ({part, x, y, rx, ry}))};
   }
 
   function createCalibration({size, face, valid, save, placementIssue = () => null}) {
-    let draft = face && face.width === size.width && face.height === size.height &&
-      issue(face) !== 'invalid' ? snapshot(face) : null;
-    const protectedTop = draft?.faceTop;
+    const source = face && face.width === size.width && face.height === size.height ? face : null;
+    let draft = source && issue(source) !== 'invalid' ? snapshot(source) : null;
+    // A clipped outline can prevent a preview without invalidating the forehead.
+    // Only a known manual estimate may be replaced on redraw.
+    const protectedTop = !draft?.estimatedFaceTop && Number.isFinite(source?.faceTop)
+      ? clamp(source.faceTop, 0, size.height) : undefined;
     let closed = false, saving = false;
 
     function canEdit() {
@@ -89,6 +96,7 @@
     }
 
     function currentIssue() {
+      if (protectedTop === 0) return 'noHairSpace';
       return issue(draft) || placementIssue(draft);
     }
 

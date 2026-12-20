@@ -160,6 +160,18 @@ test('T18/33–36/43: isolated calibration editor, storage and restart', async (
     await button(page, '위치 보정').click();
     await button(page, '전체 보기').click();
     expect(await position(button(page, '왼쪽 볼'))).toBe(applied);
+    await button(page, '다시 지정').click();
+    const full = await page.locator('canvas').boundingBox();
+    const lower = (x, y) => ({x: full.x + x * full.width, y: full.y + y * full.height});
+    await drag(page, lower(.408, .35), lower(.593, .49));
+    await expect(button(page, '적용')).toBeEnabled();
+    await button(page, '적용').click();
+    await expect(page.locator('body')).toHaveAttribute('data-result', 'applied');
+    await button(page, '위치 보정').click();
+    await button(page, '전체 보기').click();
+    const top = await button(page, '머리').evaluate(el => parseFloat(el.style.top));
+    expect(top).toBeGreaterThan(35);
+    expect(top).toBeLessThan(40);
     await button(page, '취소').click();
     await expect(button(page, '위치 보정')).toBeFocused();
   } finally {
@@ -256,5 +268,26 @@ test('FR-09: cropped hair requires redraw even when only a cheek moves', async (
     await expect(page.locator('body')).toHaveAttribute('data-attempts', '1');
     await button(page, '위치 보정').click();
     await checkHair();
+  } finally { await context.close(); }
+});
+
+for (const y of [0, -5]) test('FR-09: no space above the face at y=' + y, async ({}, info) => {
+  const face = zonesForFace({bounds: {x: 380, y, width: 380, height: 420},
+    anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
+  const context = await (await fixture(info, face))();
+  try {
+    const page = context.pages()[0];
+    await page.goto(room + 'a');
+    await button(page, '위치 보정').click();
+    await expect(page.getByRole('status')).toContainText('보정을 적용할 수 없어요');
+    await expect(button(page, '적용')).toBeDisabled();
+    await expect(button(page, '다시 지정')).toBeDisabled();
+    await expect(page.getByRole('dialog')).not.toContainText('드래그');
+    const box = await page.locator('canvas').boundingBox();
+    await drag(page, {x: box.x + 40, y: box.y + 1}, {x: box.x + 190, y: box.y + 150});
+    await expect(page.getByRole('status')).toContainText('보정을 적용할 수 없어요');
+    await expect(button(page, '적용')).toBeDisabled();
+    await button(page, '취소').click();
+    await expect(page.locator('body')).toHaveAttribute('data-result', 'cancelled');
   } finally { await context.close(); }
 });

@@ -120,17 +120,21 @@
       const face = session.face;
       const issue = session.issue;
       lastIssue = issue;
-      hint.textContent = drawing ? '머리카락 위쪽부터 턱 끝까지 드래그해 주세요.' :
+      const noSpace = issue === 'noHairSpace';
+      board.inert = noSpace;
+      hint.textContent = noSpace ? '' : drawing ? '머리카락 위쪽부터 턱 끝까지 드래그해 주세요.' :
         '부위를 끌거나 선택한 뒤 방향키로 옮기세요.';
       for (const marker of Object.values(markers)) marker.hidden = drawing;
       if (!drawing) {
         for (const z of face.zones) position(markers[z.part], z.x, z.y, z.rx * 2, z.ry * 2);
       }
       board.classList.toggle('invalid', !drawing && Boolean(issue));
-      zoom.disabled = redraw.disabled = drawing || session.saving || Boolean(drag);
+      zoom.disabled = drawing || session.saving || Boolean(drag);
+      redraw.disabled = zoom.disabled || noSpace;
       cancel.disabled = session.saving;
       apply.disabled = drawing || Boolean(issue) || session.saving || Boolean(drag);
       status.textContent = message || (session.saving ? '저장 중…' :
+        noSpace ? '얼굴 위에 머리를 놓을 공간이 없어 이 이미지에는 보정을 적용할 수 없어요.' :
         drawing ? '' : issue === 'overlap' ? '겹친 부위를 떨어뜨려 주세요.' :
         issue === 'redraw' ? '머리를 놓을 공간이 부족해요. 다시 지정으로 얼굴 영역을 그려 주세요.' :
         issue === 'surface' ? '현재 이미지 효과로는 터치할 수 없어요. 효과가 끝난 뒤 적용해 주세요.' :

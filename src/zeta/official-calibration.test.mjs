@@ -6,6 +6,7 @@ import store from './official-calibration-store.js';
 import math from './official-touch-math.js';
 import hover from './official-hover-policy.js';
 import hair from './official-hair.js';
+import {describeFace} from '../character/face-geometry.mjs';
 import {zonesForFace} from '../character/official-zones.mjs';
 
 const size = {width: 300, height: 400};
@@ -140,7 +141,7 @@ test('T33/34/36: per-image storage, stale dimensions, malformed records and fail
   assert.equal(saved.zones[1].shape, undefined);
   for (const change of [f => f.zones.pop(), f => f.zones.reverse(),
     f => f.zones[0].rx = Infinity, f => f.zones[0].x = 0, f => f.faceTop = -1,
-    f => f.zones[0].y = 38, f => f.zones[1].y = 380,
+    f => f.estimatedFaceTop = 'true', f => f.zones[0].y = 38, f => f.zones[1].y = 380,
     f => f.zones[1].x = 154, f => f.faceWidth = 0]) {
     const broken = manual();
     change(broken);
@@ -182,6 +183,34 @@ test('T35: recheck projected patch clearance at apply time without losing the pr
   assert.deepEqual(saved, [manual()]);
 });
 
+test('T33/35: a restored manual selection can be redrawn lower and saved again', async () => {
+  const records = {};
+  const local = store.createCalibrationStore({
+    get: async () => records, set: async entry => Object.assign(records, entry)
+  });
+  const url = 'https://assets-labs.zeta-ai.io/assets/manual.webp';
+  const save = value => local.write(url, value);
+  const first = edit({save});
+  first.draw(a, b);
+  await first.apply();
+  const restored = await local.read(url, size);
+  assert.equal(restored.faceTop, 60);
+  const session = edit({face: restored, save});
+  const from = {x: 100, y: 200}, to = {x: 300, y: 400};
+  session.draw(from, to);
+  assert.equal(session.issue, null);
+  assert.equal(session.face.faceTop, 260);
+  assert.deepEqual(await session.apply(), calibration.placeFace(size, from, to));
+  assert.deepEqual(await local.read(url, size), session.face);
+
+  // Without a provenance marker, the saved boundary could have been detected.
+  delete records[Object.keys(records)[0]].estimatedFaceTop;
+  const legacy = edit({face: await local.read(url, size), save: assert.fail});
+  legacy.draw({x: 100, y: 300}, to);
+  assert.equal(legacy.face.faceTop, 260);
+  assert.equal(await legacy.apply(), null);
+});
+
 test('T18/33: redraw, persistence and rounded M2 patches respect the original forehead', async () => {
   const face = zonesForFace({bounds: {x: 380, y: 20, width: 380, height: 420},
     anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
@@ -213,9 +242,57 @@ test('T18/33: redraw, persistence and rounded M2 patches respect the original fo
     if (height === 100) assert.equal(patch, null);
     else assert.ok(patch && patch.top + patch.height <= 20 * height / 2048);
   }
-  const noHair = edit({size: face, face: {...face, faceTop: 0}, save: assert.fail});
+});
+
+test('T18: no redraw can fit hair above a detected forehead at the image edge', async () => {
+  const face = zonesForFace({bounds: {x: 380, y: 0, width: 380, height: 420},
+    anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
+  const noHair = edit({size: face, face, save: assert.fail});
+  assert.equal(noHair.issue, 'noHairSpace');
   noHair.draw({x: 380, y: 0}, {x: 760, y: 440});
+  assert.equal(noHair.issue, 'noHairSpace');
   assert.equal(await noHair.apply(), null);
+});
+
+function clippedFace(top, left, right) {
+  const points = Array.from({length: 478}, () => ({x: 250, y: 200}));
+  for (const [i, x, y] of [[0, left, top], [1, right, 440], [33, 155, 160],
+    [133, 205, 160], [362, 295, 160], [263, 345, 160], [61, 210, 300], [291, 290, 300]]) {
+    points[i] = {x, y};
+  }
+  return zonesForFace({...describeFace(points), points}, 500, 800);
+}
+
+test('T18/33: a clipped outline keeps its forehead through a 2x redraw and restore', async () => {
+  const original = clippedFace(20, -5, 505);
+  assert.equal(original.faceWidth, 510);
+  const size = {width: 250, height: 400};
+  const records = {};
+  const local = store.createCalibrationStore({
+    get: async () => records, set: async entry => Object.assign(records, entry)
+  });
+  const url = 'https://assets-labs.zeta-ai.io/assets/wide.webp';
+  const session = edit({size, face: hover.scaleFace(original, size),
+    save: value => local.write(url, hover.scaleFace(value, original))});
+  session.draw({x: 30, y: 0}, {x: 220, y: 220});
+  assert.equal(session.face.faceTop, 10);
+  assert.ok(await session.apply());
+  const restored = await local.read(url, original);
+  assert.equal(restored.faceTop, 20);
+  assert.equal(restored.estimatedFaceTop, undefined);
+  const rect = {left: 0, top: 0, width: 500, height: 800, right: 500, bottom: 800};
+  const patch = hair.hairPatch(hover.project(restored, rect)[0], rect);
+  assert.ok(patch && patch.top + patch.height <= 20);
+});
+
+test('T18: an off-image forehead leaves no safe hair space even after redraw', async () => {
+  for (const face of [clippedFace(-5, 100, 400), clippedFace(-5, -5, 505)]) {
+    const session = edit({size: face, face, save: assert.fail});
+    assert.equal(session.issue, 'noHairSpace');
+    session.draw({x: 60, y: 0}, {x: 440, y: 440});
+    assert.equal(session.issue, 'noHairSpace');
+    assert.equal(await session.apply(), null);
+  }
 });
 
 test('FR-18: v1 calibration remains bidirectionally compatible without persisting eye geometry', async () => {
