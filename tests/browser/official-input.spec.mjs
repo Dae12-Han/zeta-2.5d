@@ -3847,7 +3847,6 @@ test('official VN shadow: reject unsafe filters and retire stale hair or gaze pa
     const filter = value => image.evaluate((img, value) => { img.style.filter = value; }, value);
     const canvas = page.locator('main canvas');
     const editor = page.locator('textarea');
-    const hair = await cheekCenter(page, 'hair');
     await editor.fill('원문');
     await officialShadow(image, 25);
     await page.mouse.move(715, 250);
@@ -3864,6 +3863,7 @@ test('official VN shadow: reject unsafe filters and retire stale hair or gaze pa
       await expect(apply).toBeDisabled();
     }
     await calibrationButton(page, '취소').click();
+    const hair = await cheekCenter(page, 'hair');
     await page.mouse.move(hair.x, hair.y);
     await page.mouse.down();
     expect(await page.evaluate(() => window.lastPress.defaultPrevented)).toBe(false);
@@ -3878,8 +3878,19 @@ test('official VN shadow: reject unsafe filters and retire stale hair or gaze pa
     await page.mouse.up();
     await expect(image).toHaveCSS('mask-image', 'none');
     await expect(editor).toHaveValue('원문');
-    await touch(page, hair, 'hair');
+    // The cancelled stroke must yield to a new one under the 25px shadow.
+    // Confirm hit testing and the new painted frame before releasing.
+    const next = await cheekCenter(page, 'hair');
+    await page.mouse.move(next.x, next.y);
+    await expect(page.locator('[data-hand=open]')).toBeVisible();
+    await page.mouse.down();
+    await page.mouse.move(next.x + 8, next.y, {steps: 4});
+    await expect(page.locator('main img + div')).toHaveCSS('filter', shadowFilter(25));
+    await expect(image).toHaveCSS('mask-image', /gradient/);
+    await page.mouse.up();
     await expect(editor).toHaveValue('원문\n' + hairAction);
+    await expect(canvas).toHaveCount(0);
+    await expect(image).toHaveCSS('mask-image', 'none');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
