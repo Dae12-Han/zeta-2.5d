@@ -4080,6 +4080,49 @@ async function shadowStage(page) {
   }, shadowFilter(4));
 }
 
+for (const change of ['external editor', 'compound filter']) test('reply brightness releases on ' + change, async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    const form = page.locator('form');
+    if (change === 'external editor') await form.evaluate(node => {
+      node.style.cssText = 'position:absolute;bottom:60px;z-index:3';
+      document.querySelector('main').append(node);
+    });
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const stack = page.locator('img[alt="인물"]').locator('..');
+    const hair = await page.locator('[data-zone=hair]').first().boundingBox();
+    const select = async () => {
+      await page.mouse.click(hair.x + hair.width / 2, hair.y + hair.height / 2);
+      await expect(stack).toHaveCSS('filter', 'brightness(1)');
+    };
+    await select();
+    // Wait for the tap animation to stop mutating the sprite before changing the reply.
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    if (change === 'external editor') {
+      await form.evaluate(node => { node.hidden = true; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+      await form.evaluate(node => { node.hidden = false; });
+      await select();
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await page.locator('textarea').evaluate(node => node.replaceWith(node.cloneNode(true)));
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
+    } else {
+      await stack.evaluate(node => { node.style.transform = 'translateX(1px)'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(1)');
+      await stack.evaluate(node => { node.style.filter = 'brightness(0.6) grayscale(1)'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6) grayscale(1)', {timeout: 2000});
+      await stack.evaluate(node => { node.style.filter = 'brightness(0.6)'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
+      await select();
+    }
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('reply brightness follows clicks and drags, restoring the last selection on cancellation', async () => {
   const context = await open('', extension, 2);
   try {

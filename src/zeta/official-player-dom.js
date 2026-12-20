@@ -90,9 +90,10 @@
   }
 
   // A → B → A must invalidate the press even if the final snapshot matches.
-  function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid,stillCurrent){
+  function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid,{editor,stillCurrent}={}){
     let stale=false;
     const containsLine=element=>nodes.some(node=>element.contains(node));
+    const removesTarget=node=>node.contains(sprite.image)||(editor&&node.contains(editor))||containsLine(node);
     function inspect(records){
       if(stale || !records.length)return;
       // A synchronous round trip may already be invisible in the final DOM.
@@ -102,13 +103,13 @@
         const hidesActor=attributeName==='hidden' && target.contains(sprite.image);
         if(changesImage || hidesActor ||
               (type==='characterData' && nodes.includes(target)) ||
-              (type==='childList' && [...removedNodes].some(node=>node.contains(sprite.image)||containsLine(node))) ||
+              (type==='childList' && [...removedNodes].some(removesTarget)) ||
               (['hidden','aria-hidden'].includes(attributeName) && containsLine(target))){
           invalidate();
           return;
         }
       }
-      if(!visible(sprite.image)||(stillCurrent&&!stillCurrent()))return invalidate();
+      if(!visible(sprite.image)||(stillCurrent&&!stillCurrent(records)))return invalidate();
       // Use the same visible text filter as capture() for additions and styling.
       // Editor decorations can change during the native input transaction.
       const current=[];
@@ -135,6 +136,11 @@
       if(dialogue.contains(parent))continue;
       observer.observe(parent,{childList:true,attributeFilter:['hidden','class','style']});
     }
+    // The reply form may be a sibling of the dialogue. Stop at the first
+    // shared ancestor to preserve the more specific observers above.
+    for(let node=editor;node&&!dialogue.contains(node)&&!node.contains(sprite.image);node=node.parentElement){
+      observer.observe(node,{childList:true,attributeFilter:['hidden','class','style']});
+    }
     return {
       valid(){
         inspect(observer.takeRecords());
@@ -148,6 +154,7 @@
     const {image}=start.sprite;
     // The player can nest the image and its touch patches inside a separate
     // brightness container. Stop before any shared stage or dialogue.
+    const dimmed=filter=>/^brightness\(0\.\d+\)$/.test(filter);
     let stack=image.parentElement;
     const dedicated=()=>stack.contains(image)&&!stack.contains(start.dialogue)&&
       !stack.querySelector('button,input,textarea,[role="button"]')&&
@@ -155,20 +162,33 @@
     while(stack&&stack!==document.body){
       if(!dedicated())return;
       const filter=getComputedStyle(stack).filter;
-      if(/^brightness\(0\.\d+\)$/.test(filter))break;
+      if(dimmed(filter))break;
       if(filter!=='none')return;
       stack=stack.parentElement;
     }
     if(!stack||stack===document.body)return;
     // Cancel reveals the player's latest style, including changes during the reply.
-    const effect=stack.animate([{filter:'brightness(1)'},{filter:'brightness(1)'}],{duration:1,fill:'forwards'});
-    const watch=watchGesture(start,()=>effect.cancel(),()=>dedicated()&&visible(editor)&&start.dialogue.isConnected);
+    const animation=stack.animate([{filter:'brightness(1)'},{filter:'brightness(1)'}],{duration:1,fill:'forwards'});
+    const watch=watchGesture(start,()=>animation.cancel(),{
+      editor,
+      stillCurrent(records){
+        if(!dedicated()||!visible(editor)||!start.dialogue.isConnected)return false;
+        if(animation.playState==='idle'||!records.some(({target,attributeName})=>
+          (attributeName==='style'||attributeName==='class')&&target.contains(stack)))return true;
+        // Read the page's filter without our override. Do not mask a new
+        // compound effect or clear the selection on a transform alone.
+        animation.effect.target=null;
+        if(!dimmed(getComputedStyle(stack).filter))return false;
+        animation.effect.target=stack;
+        return true;
+      }
+    });
     return {
-      hide(){effect.cancel();},
-      resume(){if(watch.valid())effect.play();},
+      hide(){animation.cancel();},
+      resume(){if(watch.valid()&&dimmed(getComputedStyle(stack).filter))animation.play();},
       dispose(){
         watch.cancel();
-        effect.cancel();
+        animation.cancel();
       }
     };
   }
