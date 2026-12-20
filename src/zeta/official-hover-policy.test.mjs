@@ -111,6 +111,9 @@ test('FR-18: density-correct cached eyes once per copy, reject incompatible prop
   const eyes = [{center: {x: 520, y: 250}, radius: 8, outline: [{x: 510, y: 246}]}];
   assert.deepEqual(hover.scaleEyes(eyes, bitmap, size),
     [{center: {x: 260, y: 125}, radius: 4, outline: [{x: 255, y: 123}]}]);
+  const fractional = hover.scaleEyes(eyes, bitmap, {width: 460, height: 819});
+  assert.deepEqual(fractional[0].center, {x: 520 * (460 / 1152), y: 250 * (819 / 2048)});
+  assert.equal(hover.scaleEyes(eyes, bitmap, {width: 460, height: 820}), null);
   assert.equal(hover.scaleEyes(eyes, bitmap, bitmap), eyes);
   assert.equal(hover.scaleEyes(eyes, bitmap, {...size, width: 600}), null);
   assert.equal(hover.scaleEyes(null, bitmap, size), null);

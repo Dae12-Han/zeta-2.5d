@@ -22,7 +22,10 @@
   function scaleEyes(eyes, bitmap, {width, height}) {
     if (!eyes || (bitmap.width === width && bitmap.height === height)) return eyes;
     const sx = width / bitmap.width, sy = height / bitmap.height;
-    if (Math.abs(bitmap.width * sy - width) > 1 || Math.abs(bitmap.height * sx - height) > 1) return null;
+    // Each natural dimension is truncated independently. A single scale
+    // must fit both intervals before rounding, even on a tall portrait.
+    const scale = Math.max(sx, sy);
+    if (scale >= (width + 1) / bitmap.width || scale >= (height + 1) / bitmap.height) return null;
     const point = p => ({x: p.x * sx, y: p.y * sy});
     return eyes.map(({center, radius, outline}) => ({
       center: point(center), radius: radius * Math.min(sx, sy), outline: outline.map(point)

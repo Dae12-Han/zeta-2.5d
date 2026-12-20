@@ -1506,15 +1506,18 @@ async function changes(page, before, after, clip, patch, gazeAxis = null) {
     }));
     const scale = devicePixelRatio;
     const rowWidth = Math.round(clip.width * scale);
-    let inside = 0, outside = 0;
+    let inside = 0, outside = 0, firstOutside;
     for (let i = 0; i < a.length; i += 4) {
       if ([0, 1, 2].every(c => Math.abs(a[i + c] - b[i + c]) <= 2)) continue;
       const x = clip.x + (i / 4) % rowWidth / scale;
       const y = clip.y + Math.floor(i / 4 / rowWidth) / scale;
       if (x >= patch.x && x < patch.x + patch.width && y >= patch.y && y < patch.y + patch.height) inside++;
-      else outside++;
+      else {
+        outside++;
+        firstOutside ??= {x, y};
+      }
     }
-    if (!gazeAxis) return {inside, outside};
+    if (!gazeAxis) return {inside, outside, ...(firstOutside && {firstOutside})};
     // Match a 9x3 texture sample at each iris against the original along the
     // requested axis. An inverted direction or a static overlay must fail.
     const offsets = [[86, 70], [142, 65]].map(([x, y]) => {
@@ -3043,6 +3046,41 @@ test('FR-18 review: single move during recovery, missing editor and 2x srcset at
   } finally { await context.close(); }
 });
 
+test('FR-18: fractional srcset rounding retains gaze on a saved portrait', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const original = await cheekCenter(page, 'left');
+    await calibrationButton(page, '위치 보정').click();
+    await adjustCheek(page);
+    await calibrationButton(page, '적용').click();
+    await expect(page.locator('[data-zone=left]')).toBeVisible();
+    const saved = await cheekCenter(page, 'left');
+    expect(saved.y).toBeGreaterThan(original.y + 10);
+
+    await context.route(room, route => route.fulfill({contentType: 'text/html',
+      body: html.replace('src="https://assets-labs.zeta-ai.io/assets/actor.webp"',
+        'srcset="https://assets-labs.zeta-ai.io/assets/actor.webp 2.5x"')}));
+    await prepareCheeks(context);
+    const dims = await page.locator('main img').evaluate(img => [img.naturalWidth, img.naturalHeight]);
+    expect(dims).toEqual([460, 819]);
+    expect((await cheekCenter(page, 'left')).y).toBeCloseTo(saved.y, 1);
+    await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
+    const clip = {x: 340, y: 62, width: 95, height: 50};
+    const before = await page.screenshot({clip});
+    await page.mouse.move(710, 160);
+    await expect(page.locator('[data-zeta-gaze]')).toBeVisible({timeout: 4000});
+    await page.waitForTimeout(250);
+    const diff = await changes(page, before, await page.screenshot({clip}), clip,
+      {x: 362, y: 84, width: 45, height: 16});
+    expect(diff.inside).toBeGreaterThan(0);
+    expect(diff.outside).toBe(0);
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
 // Seed only the private, throwaway test profile with pre-gaze v1 coordinates.
 async function legacyCalibrations(context) {
   const page = await prepareCheeks(context);
@@ -3517,6 +3555,10 @@ test('calibration and FR-18: simultaneous 1x and 2x copies update in both direct
     });
     const gaze = page.locator('[data-zeta-gaze]');
     const speaker = page.locator('section p').first();
+    // Keep the diagnostic hair and cheek outlines out of the pixel comparison.
+    const toggleMarkers = () => page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await toggleMarkers();
+    await expect(page.locator('[data-zone]')).toHaveCount(0);
     const measurements = {};
     for (const [name, offset] of [['복사본', 422], ['인물', 0]]) {
       await speaker.evaluate((node, text) => { node.textContent = text; }, name);
@@ -3530,11 +3572,13 @@ test('calibration and FR-18: simultaneous 1x and 2x copies update in both direct
       const patch = {x: 363 + offset, y: 85, width: 43, height: 14};
       const diff = await changes(page, before, await page.screenshot({clip}), clip, patch);
       expect(diff.inside).toBeGreaterThan(0);
-      expect(diff.outside).toBe(0);
+      expect(diff.outside, name + " " + JSON.stringify(diff.firstOutside)).toBe(0);
       measurements[name] = diff;
-      expect(await centers()).toEqual(saved);
       expect(requests).toBe(1);
     }
+    await toggleMarkers();
+    await expect(page.locator('[data-zone=left]')).toHaveCount(2);
+    expect(await centers()).toEqual(saved);
     await writeFile(info.outputPath('copies.json'), JSON.stringify(measurements));
     await expect(page.locator('textarea')).toHaveValue('');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
