@@ -11,7 +11,7 @@
 | 얼굴 위치 계산과 편집 세션, 영역 지정 화면, 이미지별 보정값 저장 | [official-calibration.js](../src/zeta/official-calibration.js), [official-calibration-view.js](../src/zeta/official-calibration-view.js), [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
 | 터치 설정의 기본값, 복원과 저장 실패 처리 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
 | 조작 대상 선택과 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
-| 대사와 캐릭터 이미지 탐색, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
+| 대사와 캐릭터 이미지 탐색, 원본 크기 측정, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
 | 기존 메뉴를 피하는 토글 위치 계산 | [official-toggle-layout.js](../src/zeta/official-toggle-layout.js) |
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
 | 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
@@ -21,7 +21,8 @@
 | 입력창 탐색과 변경 감지, 한글 조합 보호, 편집과 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 화면 좌표 변환과 여러 인물의 호버 영역 중첩 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
 | 인식 프레임과 메시지 포트, 요청 ID 확인, 시간 제한과 취소 전송 | [official-detector-client.js](../src/zeta/official-detector-client.js) |
-| 보정값과 캐시 조회, 얼굴·눈·윤곽 요청 순서, 이미지 측정과 가림 확인, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
+| 보정값 우선 조회, 자동 결과 캐시, 얼굴·눈·윤곽 요청 순서와 취소 | [official-face-resolution.js](../src/zeta/official-face-resolution.js) |
+| 화면 인물과 토큰 연결, 윤곽 필요 여부, 가림 확인과 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
 | 홍채와 눈꺼풀 검증, 시선 방향 계산과 화면 복원 | [official-zones.mjs](../src/character/official-zones.mjs), [official-gaze.js](../src/zeta/official-gaze.js), [official-gaze-view.js](../src/zeta/official-gaze-view.js) |
 | 타원 판정, 최대 이동 거리와 격자 계산, 호버·보정의 표시 가능 여부와 Canvas 패치·마스크 관리 | [official-touch-math.js](../src/zeta/official-touch-math.js)와 [official-touch-surface.js](../src/zeta/official-touch-surface.js) |
 | 머리와 볼 전환, 머리 판정과 복원 | [official-touch-router.js](../src/zeta/official-touch-router.js), [official-hair.js](../src/zeta/official-hair.js), [official-hair-view.js](../src/zeta/official-hair-view.js) |
@@ -33,7 +34,9 @@
 
 터치를 켜면 `mountTouch`가 포인터를 한 번 등록합니다. 라우터가 처음 누른 부위에 따라 머리와 볼 세션 중 하나를 선택합니다. 답장 입력창이 없을 때 시작한 터치는 화면에만 반영합니다. 처음 누른 장면과 답장 입력창이 유지된 채 같은 부위 안에서 놓으면 행동 입력 세션이 머리 쓰다듬기(M2), 볼 찌르기(M9), 볼 당기기(M10)에 맞는 문구를 초안 모듈에서 찾아 입력을 한 번 요청합니다. 플레이어의 `captureAction`은 처음 확인한 입력창을 고정합니다. 입력 모듈은 포커스를 옮긴 직후 다시 검사하고 입력 80ms 뒤에 초안이 유지됐는지 확인합니다. 머리 클릭은 시각 효과만 표시합니다. 한글 조합 중인 답장 칸에 포커스가 있으면 해당 누름만 차단합니다. 입력이 끝나도 복원 중에는 장면을 감시하며 터치를 끄거나 방을 떠나면 포인터와 표시를 정리합니다. 확장은 대사를 전송하지 않습니다.
 
-플레이어는 터치 세션마다 인식 클라이언트를 만들고 호버에 `detect` 함수를 전달합니다. 첫 요청에서만 숨김 프레임을 붙이고 연결 준비 시간까지 포함해 요청마다 15초를 기다립니다. 호버가 장면 교체로 요청을 취소하면 전송 전에는 요청을 버리고 전송 후에는 포트로 `null`을 보냅니다. 터치를 끄거나 방을 떠나면 플레이어가 클라이언트의 `dispose()`를 호출합니다.
+플레이어는 터치 세션마다 얼굴 좌표 선택 모듈에 원본 크기 측정, 보정값 읽기와 인식 클라이언트의 `detect`를 연결합니다. 호버는 인물별 토큰, 이미지 주소와 자연 크기를 전달합니다. 선택 모듈은 보정값을 먼저 읽고 원본 크기가 맞는 자동 인식 결과를 최대 12개 주소까지 재사용합니다. 터치 영역을 먼저 표시하고 눈과 윤곽은 같은 인식기에서 한 번에 한 건씩 처리합니다.
+
+인식 클라이언트는 첫 요청에 숨김 프레임을 붙이고 준비 시간까지 포함해 요청마다 최대 15초를 기다립니다. 인물이 바뀌면 선택 모듈이 이전 요청을 취소합니다. 전송 전에는 요청을 버리고 전송 후에는 포트로 `null`을 보냅니다. 대사 컨테이너만 바뀌면 터치 좌표를 유지하고 눈과 윤곽 요청을 중단합니다. 탭을 숨기면 목록을 비우고 터치를 끄거나 방을 떠나면 캐시와 인식 프레임도 정리합니다.
 
 ## 빌드와 테스트
 

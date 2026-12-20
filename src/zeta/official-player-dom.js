@@ -68,6 +68,17 @@
     return [];
   }
 
+  async function measureBitmap({image, width, height}) {
+    if (!image.srcset && !image.closest('picture')) return {width, height};
+    // Reuse the decoded resource without fetching or reading its pixels.
+    const bitmap = await createImageBitmap(image);
+    try {
+      return {width: bitmap.width, height: bitmap.height};
+    } finally {
+      bitmap.close();
+    }
+  }
+
   function resolveActors(){
     const dialogue=playerDialogue();
     if(!dialogue)return [];
@@ -145,5 +156,5 @@
     };
   }
 
-  globalThis.ZetaOfficialPlayerDOM = Object.freeze({visible, resolveActors, capture, watchGesture});
+  globalThis.ZetaOfficialPlayerDOM = Object.freeze({visible, resolveActors, measureBitmap, capture, watchGesture});
 })();

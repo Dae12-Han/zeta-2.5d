@@ -7,6 +7,7 @@ import api from './official-player-session.js';
 import settings from './official-touch-settings.js';
 import calibration from './official-calibration.js';
 import scene from './official-scene.js';
+import hoverPolicy from './official-hover-policy.js';
 
 function fixture() {
   const calls = [], mounts = [], closes = [];
@@ -142,13 +143,17 @@ test('pagehide releases both watches, ignores storage while away and restores on
   const actor = {
     token: Symbol(), name: 'A', url: 'A.webp', width: 300, height: 400,
     bitmapSize: {width: 600, height: 800},
-    image: {complete: true, naturalWidth: 300, naturalHeight: 400, getBoundingClientRect: () => ({})}
+    image: {srcset: 'A.webp 2x', complete: true, naturalWidth: 300, naturalHeight: 400, getBoundingClientRect: () => ({})}
   };
-  const detectors = [];
+  const detectors = [], measured = [], resolved = [];
   const bindings = [], subscriptions = [], notices = [], watches = [], writes = [], applied = [];
   let change, calibrate, view, beginHair, beginCheek, reads = 0, pointers = 0;
   const context = {
     window: win, document: new EventTarget(), AbortController, getComputedStyle: () => ({}),
+    createImageBitmap: async image => {
+      assert.equal(image, actor.image);
+      return {...actor.bitmapSize, close() {}};
+    },
     location: {origin: 'https://labs.zeta-ai.io', pathname: '/ko/vn/rooms/A'},
     MutationObserver: class {
       constructor() { this.disconnects = 0; watches.push(this); }
@@ -171,15 +176,28 @@ test('pagehide releases both watches, ignores storage while away and restores on
     }},
     ZetaOfficialTouchSurface: {createZoneIssue: () => () => null, supportsSurface: () => true},
     ZetaOfficialDetectorClient: {createDetectorClient() {
-      const client = {detect() {}, disposals: 0, dispose() { this.disposals++; }};
+      const client = {
+        requests: [], disposals: 0,
+        detect({url}) {
+          client.requests.push(url);
+          return {promise: Promise.resolve({face: null}), cancel() {}};
+        },
+        dispose() { this.disposals++; }
+      };
       detectors.push(client);
       return client;
     }},
-    ZetaOfficialHover: {start({signal, registerPick, detect}) {
-      assert.equal(detect, detectors.at(-1).detect);
+    ZetaOfficialHover: {start({signal, registerPick, createResolution}) {
       subscriptions.push(signal);
+      const actorFor = token => token === actor.token ? actor : null;
+      const resolution = createResolution({
+        actorFor, isCurrent: token => !!actorFor(token), needsOutline: () => false,
+        onStatus() {}, onReady() {}, onResult: token => resolved.push(token)
+      });
+      signal.addEventListener('abort', resolution.dispose, {once: true});
+      resolution.replace([{token: actor.token, url: actor.url, width: actor.width, height: actor.height}]);
       registerPick({
-        actorFor: token => token === actor.token ? actor : null, pause() {},
+        actorFor, pause() {},
         apply: (...args) => applied.push(args)
       });
     }},
@@ -189,9 +207,10 @@ test('pagehide releases both watches, ignores storage while away and restores on
       options.signal.addEventListener('abort', () => options.onClose(null), {once: true});
     }},
     ZetaOfficialCalibrationStore: {createCalibrationStore: () => ({
+      read(url, size) { measured.push([url, size.width, size.height]); return null; },
       write: (url, face) => new Promise((resolve, reject) => writes.push({url, face, resolve, reject}))
     })},
-    ZetaOfficialHoverPolicy: {project: () => [], scaleFace: (face, size) => ({...face, ...size})},
+    ZetaOfficialHoverPolicy: {...hoverPolicy, project: () => []},
     ZetaOfficialCheek: {createCheekSession({begin}) { beginCheek = begin; }}, ZetaOfficialCheekView: {createCheekView() {}},
     ZetaOfficialHair: {createHairSession({begin}) { beginHair = begin; }}, ZetaOfficialHairView: {createHairView() {}},
     ZetaOfficialTouchRouter: {createTouchRouter() {}}, ZetaOfficialGazeView: {createGaze() {}},
@@ -200,6 +219,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
   const run = name => runInNewContext(readFileSync(new URL(name, import.meta.url), 'utf8'), context);
   run('./official-draft.js');
   run('./official-action-session.js');
+  run('./official-face-resolution.js');
   run('./official-player-dom.js');
   context.ZetaOfficialPlayerDOM = {...context.ZetaOfficialPlayerDOM,
     capture: key => ({key, sprite: actor, dialogue: actor, nodes: []})};
@@ -208,6 +228,9 @@ test('pagehide releases both watches, ignores storage while away and restores on
   const setting = value => change({officialTouchEnabled: {newValue: value}}, 'local');
   setting(true);
   assert.equal(pointers, 1);
+  assert.deepEqual(measured, [['A.webp', 600, 800]]);
+  assert.deepEqual(resolved, [actor.token]);
+  assert.deepEqual(detectors[0].requests, ['A.webp']);
   setting(false);
   assert.ok(subscriptions[0].aborted);
   setting(true);
@@ -234,6 +257,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
   await setImmediate();
   assert.equal(reads, 2);
   assert.equal(pointers, 3);
+  assert.deepEqual(detectors.map(d => d.requests), [['A.webp'], [], ['A.webp']]);
   assert.deepEqual(detectors.map(d => d.disposals), [1, 1, 0]);
   assert.notEqual(bindings[2], bindings[1]);
 
@@ -257,4 +281,30 @@ test('pagehide releases both watches, ignores storage while away and restores on
   assert.deepEqual(watches.map(w => w.disconnects), [1, 1, 1]);
   assert.deepEqual(applied, []);
   assert.ok(!notices.includes('보정한 위치를 저장했어요.'));
+});
+
+test('bitmap measurement reuses plain dimensions and closes decoded srcset and picture resources', async () => {
+  let created = 0, closed = 0;
+  const context = {
+    ZetaOfficialScene: scene,
+    async createImageBitmap(image) {
+      created++;
+      return {
+        get width() { if (image.fail) throw new Error('size unavailable'); return 600; },
+        height: 800,
+        close() { closed++; }
+      };
+    }
+  };
+  runInNewContext(readFileSync(new URL('./official-player-dom.js', import.meta.url), 'utf8'), context);
+  const {measureBitmap} = context.ZetaOfficialPlayerDOM;
+  const actor = {width: 300, height: 400, image: {closest: () => null}};
+  assert.deepEqual({...await measureBitmap(actor)}, {width: 300, height: 400});
+  assert.equal(created, 0);
+  actor.image = {closest: selector => selector === 'picture'};
+  assert.deepEqual({...await measureBitmap(actor)}, {width: 600, height: 800});
+  actor.image = {srcset: 'A.webp 2x', fail: true};
+  await assert.rejects(measureBitmap(actor), /size unavailable/);
+  assert.equal(created, 2);
+  assert.equal(closed, 2);
 });

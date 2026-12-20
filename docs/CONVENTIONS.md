@@ -100,7 +100,7 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 | 답장 입력창 탐색, 원문 읽기와 편집 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 터치 설정값과 읽기·저장 응답 순서 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
 | 조작 대상 선택과 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
-| 대사와 캐릭터 이미지 탐색, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
+| 대사와 캐릭터 이미지 탐색, 원본 크기 측정, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
 | 기존 메뉴를 피하는 토글 위치 계산 | [official-toggle-layout.js](../src/zeta/official-toggle-layout.js) |
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
 | 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
@@ -109,7 +109,8 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 | 타원 내부 판정 | [official-touch-math.js](../src/zeta/official-touch-math.js) |
 | 화면 좌표 변환과 단일 호버 대상 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
 | 얼굴 인식 프레임 연결, 요청별 응답 확인과 시간 제한, 취소 전송 | [official-detector-client.js](../src/zeta/official-detector-client.js) |
-| 보정값과 인식 결과 선택, 이미지 측정, 가림 확인과 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
+| 보정값과 자동 인식 결과 선택, 캐시 관리, 얼굴·눈·윤곽 요청 순서와 취소 | [official-face-resolution.js](../src/zeta/official-face-resolution.js) |
+| 화면 인물과 토큰 연결, 윤곽 필요 여부, 가림 확인과 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
 | 이미지 서버·용량·해상도 제한 | [detect.mjs](../src/character/detect.mjs) |
 | SDK 실행 자산의 경로·URL·크기·해시 | [runtime-assets.json](../scripts/runtime-assets.json) |
 

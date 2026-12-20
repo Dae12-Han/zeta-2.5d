@@ -1,12 +1,10 @@
 (() => {
  'use strict';
- const {scaleFace,scaleEyes,placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
+ const {placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,detect,zoneIssue,supportsSurface,readCalibration,onActors,gaze,watchGesture}){
-  const cache=new Map();
-  let generation=0,actors=[],pending=null,point=null,marked=null,debug=false;
+ function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,gaze,watchGesture}){
+  let actors=[],point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,paused=false;
-  let touchJob=null,eyeJob=null;
   const markers=[];
   const moving=new Set();
   const diagnostic=document.createElement('output');
@@ -207,23 +205,40 @@
     withHitLayers(layers,changed=>touchExposed(match.actor.image,point,changed?document.elementFromPoint(point.x,point.y):target));
    return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
   }
+  const actorFor=token=>actors.find(actor=>actor.token===token);
+  const resolution=createResolution({
+   actorFor,
+   needsOutline:token=>needsOutline(actorFor(token)),
+   isCurrent(token){
+    if(signal.aborted||!actorFor(token))return false;
+    if(!document.hidden&&sameScene(resolve()))return true;
+    refresh();
+    return false;
+   },
+   onResult(token,result){
+    const actor=actorFor(token);
+    if(!actor)return;
+    Object.assign(actor,result);
+    schedulePaint();
+   },
+   onStatus:showStatus,
+   onReady(tokens){
+    onActors(tokens.map(actorFor));
+    schedulePaint();
+   }
+  });
   registerPick?.({
    pick(x,y){
     if(paused||signal.aborted||document.hidden||!sameScene(resolve()))return null;
     return locate({x,y}).hit;
    },
-   actorFor(token){return actors.find(actor=>actor.token===token);},
+   actorFor,
    pause(value){
     paused=value;
     leave();
     schedulePaint();
    },
-   apply(actor,face){
-    if(!actors.includes(actor)||signal.aborted||!sameScene(resolve()))return;
-    applyToCopies(actor,face);
-    advance();
-    schedulePaint();
-   }
+   apply:resolution.apply
   });
   function paint(){
    paintFrame=0;
@@ -238,10 +253,7 @@
    const {target,zones,blocked,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
    // Outline detection is optional. Publish all touch zones and the actor
    // picker first, then share the serial eye queue without rewriting a face.
-   if(!pending&&!eyeJob&&!paused){
-    const next=actors.find(a=>a.face&&a.bitmapSize&&a.bands===undefined&&needsOutline(a));
-    if(next)requestEyes(next);
-   }
+   if(!paused)resolution.requestOutline(dialogueCurrent);
    if(blocked)gaze.reset();
    else if(gaze.paint(requestEyes,eyesExposed))schedulePaint();
    const active=selection?.zone;
@@ -281,7 +293,6 @@
   function schedulePaint(){
    if(!paintFrame)paintFrame=requestAnimationFrame(paint);
   }
-  // One inference at a time. An undefined result is queued, null means detection failed.
   function needsOutline(actor){
    return actors.length>1&&getComputedStyle(actor.image).mixBlendMode==='plus-lighter';
   }
@@ -290,140 +301,33 @@
     image===next[i].image&&url===next[i].url&&name===next[i].name&&
     width===image.naturalWidth&&height===image.naturalHeight);
   }
-  function sameDialogue(next){
-   return sameScene(next)&&actors[0]?.dialogue===next[0]?.dialogue;
+  function dialogueCurrent(){
+   return actors[0]?.dialogue===resolve()[0]?.dialogue;
   }
-  function matches(actor,bitmap){
-   return !!bitmap&&actor.bitmapSize?.width===bitmap.width&&actor.bitmapSize?.height===bitmap.height;
-  }
-  // Only raw automatic results are cached. A null eye result prevents repeat
-  // inference on every move, while undefined means no attempt has been made.
-  function remember(actor,face,eyes,bands){
-   if(!actor.bitmapSize)return;
-   cache.delete(actor.url);
-   if(cache.size>=12)cache.delete(cache.keys().next().value);
-   cache.set(actor.url,{...actor.bitmapSize,face,eyes,bands});
-  }
-  function applyToCopies(source,face){
-   const original=scaleFace(face,source.bitmapSize);
-   for(const actor of actors){
-    if(actor.url===source.url&&matches(actor,source.bitmapSize)){
-     actor.face=scaleFace(original,actor);
-    }
-   }
-  }
-  function finish(face,automatic=false,bands){
-   if(signal.aborted||!pending)return;
-   if(document.hidden||!sameScene(resolve()))return refresh();
-   if(automatic){
-    if(face)pending.bitmapSize??={width:face.width,height:face.height};
-    const {eyes=null,...touch}=matches(pending,face)?face:{};
-    face=touch.zones?touch:null;
-    // Missing means a single-sprite scene never requested bounds. Null
-    // records a failed attempt so a re-entry cannot keep retrying it.
-    const validBands=matches(pending,touch)?bands:null;
-    const outline=needsOutline(pending)?validBands??null:undefined;
-    remember(pending,face,eyes,outline);
-   }
-   // Each image must establish its own bitmap size before sharing coordinates.
-   pending.face=scaleFace(face,pending);
-   const cached=cache.get(pending.url);
-   if(matches(pending,cached)){
-    pending.eyes=scaleEyes(cached.eyes,cached,pending);
-    pending.bands=cached.bands;
-   }
-   pending=null;
-   advance();
-   schedulePaint();
-  }
-  async function bitmapSize({image,width,height}){
-   if(!image.srcset&&!image.closest('picture'))return {width,height};
-   // Reuse the decoded resource without a fetch or reading its pixels.
-   const bitmap=await createImageBitmap(image);
-   try{return {width:bitmap.width,height:bitmap.height};}
-   finally{bitmap.close();}
-  }
-  // The optional outline belongs to the image. A hover-only request also
-  // depends on the active dialogue and selected speaker.
   function requestEyes(actor,scene){
-   if(eyeJob||pending||paused||signal.aborted||!actors.includes(actor))return;
-   const outline=needsOutline(actor);
-   const {promise,cancel}=detect({url:actor.url,eyesOnly:true,outline});
-   const job=eyeJob={actor,outline,cancel};
-   if(scene)job.watch=watchGesture(scene,()=>cancelEyes(job));
-   promise.then(({face,bands})=>finishEyes(job,face,bands));
+   if(paused||signal.aborted)return;
+   let watch;
+   const job=resolution.requestEyes(actor.token,{
+    outline:needsOutline(actor),
+    valid:()=>watch.valid()&&dialogueCurrent()
+   });
+   if(!job)return;
+   watch=watchGesture(scene,job.cancel);
+   job.promise.finally(()=>watch.cancel());
   }
-  function cancelEyes(job,abort=true){
-   if(!job||job!==eyeJob)return;
-   eyeJob=null;
-   job.watch?.cancel();
-   if(abort)job.cancel();
-  }
-  function finishEyes(job,result,bands){
-   const {actor}=job;
-   const valid=!signal.aborted&&!document.hidden&&job===eyeJob&&
-    actors.includes(actor)&&(!job.watch||job.watch.valid())&&sameDialogue(resolve());
-   cancelEyes(job,false);
-   if(!valid)return;
-   const cached=cache.get(actor.url);
-   const prior=matches(actor,cached)?cached:null;
-   const eyes=matches(actor,result)?result.eyes??null:null;
-   const validBands=matches(actor,result)?bands:null;
-   const outline=job.outline?validBands??null:undefined;
-   remember(actor,prior?.face??null,eyes,outline);
-   for(const other of actors){
-    if(other.url===actor.url&&matches(other,actor.bitmapSize)){
-     other.eyes=scaleEyes(eyes,actor.bitmapSize,other);
-     other.bands=outline;
-    }
+  function showStatus(code,missing){
+   if(code==='clear')notify('');
+   else if(code==='readFailed')notify('보정값을 읽지 못해 자동 인식을 사용해요.');
+   else if(code==='resolving')setStatus('얼굴 인식 중');
+   else if(code==='waiting')setStatus('캐릭터를 기다리는 중');
+   else if(code==='ready')setStatus('머리와 양쪽 볼 인식 완료');
+   else if(code==='missing'){
+    setStatus('얼굴을 찾지 못했어요.');
+    notify('얼굴을 찾지 못했어요. 영역 지정을 눌러 주세요.');
+   }else if(code==='partial'){
+    setStatus(actors.length+'명 중 '+missing+'명은 영역 지정이 필요해요.');
+    notify('인식하지 못한 '+missing+'명은 위치 보정에서 영역 지정을 선택해 주세요.');
    }
-   // The view holds the current pointer and its own scene watch. Completion
-   // after a press, edit or leave must never start a new gaze by itself.
-   schedulePaint();
-  }
-  async function advance(){
-   pending=actors.find(actor=>actor.face===undefined);
-   if(!pending){
-    const missing=actors.filter(actor=>!actor.face).length;
-    if(!actors.length)setStatus('캐릭터를 기다리는 중');
-    else if(!missing)setStatus('머리와 양쪽 볼 인식 완료');
-    else if(missing===actors.length){
-     setStatus('얼굴을 찾지 못했어요.');
-     notify('얼굴을 찾지 못했어요. 영역 지정을 눌러 주세요.');
-    }else{
-     setStatus(actors.length+'명 중 '+missing+'명은 영역 지정이 필요해요.');
-     notify('인식하지 못한 '+missing+'명은 위치 보정에서 영역 지정을 선택해 주세요.');
-    }
-    onActors(actors);
-    return;
-   }
-   const request=++generation,actor=pending;
-   setStatus('얼굴 인식 중');
-   // Read applied coordinates first. Only automatic detections are cached.
-   let saved,failed=false;
-   try{
-    actor.bitmapSize=await bitmapSize(actor);
-    if(signal.aborted||generation!==request)return;
-    saved=await readCalibration(actor.url,actor.bitmapSize);
-   }catch{failed=true;}
-   if(signal.aborted||generation!==request||pending?.token!==actor.token)return;
-   if(document.hidden||!sameScene(resolve()))return refresh();
-   if(failed)notify('보정값을 읽지 못해 자동 인식을 사용해요.');
-   const cached=cache.get(actor.url);
-   if(saved)return finish(saved);
-   if(cached?.face&&matches(actor,cached))return finish(cached.face);
-   touchJob=detect({url:actor.url,outline:needsOutline(actor)});
-   const {face,bands,stage}=await touchJob.promise;
-   if(signal.aborted||generation!==request||pending!==actor)return;
-   touchJob=null;
-   actor.stage=stage;
-   finish(face,true,bands);
-  }
-  function cancelDetection(){
-   generation++;
-   touchJob?.cancel();
-   touchJob=null;
-   cancelEyes(eyeJob);
   }
   const resize=new ResizeObserver(scheduleRefresh);
   function refresh(){
@@ -431,12 +335,10 @@
    if(signal.aborted)return;
    const next=document.hidden?[]:resolve();
    if(!sameScene(next)){
-    cancelDetection();
     gaze.reset();
     onActors([]);
     clearCursor();
     resize.disconnect();
-    if(!pending&&actors.some(actor=>!actor.face))notify('');
     actors=next;
     for(const actor of actors){
      actor.token=Symbol();
@@ -444,11 +346,11 @@
      actor.width=actor.image.naturalWidth;
      actor.height=actor.image.naturalHeight;
     }
-    advance();
+    resolution.replace(actors.map(({token,url,width,height})=>({token,url,width,height})));
    }else if(actors[0]?.dialogue!==next[0]?.dialogue){
     // A player can swap dialogue containers without replacing the cast or
     // shared editor. Retire only speaker-specific work, keeping touch zones.
-    cancelEyes(eyeJob);
+    resolution.cancelEyes();
     gaze.reset();
     actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
    }
@@ -515,7 +417,7 @@
   },{signal,capture:true});
   signal.addEventListener('abort',()=>{
    gaze.reset();
-   cancelDetection();
+   resolution.dispose();
    observer.disconnect();
    resize.disconnect();
    cancelAnimationFrame(refreshFrame);
@@ -525,7 +427,6 @@
    for(const marker of markers)marker.remove();
    toggle.removeAttribute('aria-description');
    moving.clear();
-   cache.clear();
   },{once:true});
   scheduleRefresh();
   return toggleDebug;

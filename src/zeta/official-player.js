@@ -19,7 +19,7 @@
  }
  const {createOfficialComposer} = globalThis.ZetaOfficialInput;
 
- const {capture, resolveActors, visible, watchGesture} = globalThis.ZetaOfficialPlayerDOM;
+ const {capture, resolveActors, measureBitmap, visible, watchGesture} = globalThis.ZetaOfficialPlayerDOM;
  const {sameScene} = globalThis.ZetaOfficialScene;
 
  // The verified editor belongs to the room. A toggle only ends the gesture session.
@@ -142,7 +142,13 @@
   });
   session=owner;
   owner.toggleDebug=globalThis.ZetaOfficialHover.start({
-   root,signal:controller.signal,detect:detector.detect,notify:inform,
+   root,signal:controller.signal,notify:inform,
+   createResolution({actorFor,...view}){
+    return globalThis.ZetaOfficialFaceResolution.createFaceResolution({
+     ...view,detect:detector.detect,readCalibration:calibrationStore.read,
+     measureBitmap:token=>measureBitmap(actorFor(token))
+    });
+   },
    gaze:globalThis.ZetaOfficialGazeView.createGaze({
     captureScene:pointed=>{
      const editor=composer.editor();
@@ -151,7 +157,7 @@
     },
     currentEditor:composer.editor,watchGesture
    }),
-   watchGesture,readCalibration:calibrationStore.read,
+   watchGesture,
    onActors(actors){
     if(session!==owner)return;
     if(!actors.length)player.cancelEdit();
@@ -186,7 +192,7 @@
    },
    pause:value=>owner.targets.pause(value),
    openEdit:(token,close)=>openEdit(owner,token,close),
-   applyFace:(token,face)=>owner.targets.apply(owner.targets.actorFor(token),face),
+   applyFace:(token,face)=>owner.targets.apply(token,face),
    notify:code=>inform(code==='saved'?'보정한 위치를 저장했어요.':'이미지를 확인한 뒤 다시 보정해 주세요.')
   };
  }

@@ -4,12 +4,13 @@
 
 ## D-01 · 호버가 얼굴 결과도 선택함
 
-**열림 · 2A에서 통신 이관 후 유지 · 기준 `bc83f09`**
+**해소 · 2B · 기준 `55f1d94`**
 
-- [official-hover.js](../src/zeta/official-hover.js) 292~450행에서 `remember`가 자동 결과를 저장하고 `advance`가 보정값, 캐시, 신규 인식 순서를 선택한다. `requestEyes`와 `finishEyes`도 같은 세션에서 눈 요청을 조정한다. 화면은 결과를 그리며 `onActors`로 [플레이어](../src/zeta/official-player.js)의 보정 대상 목록을 갱신한다.
-- **2A 재검토**에서 플레이어가 [인식 클라이언트](../src/zeta/official-detector-client.js)를 만들고 호버에 `detect`를 주입하는 경로를 확인했다. 프레임과 포트, 요청 ID와 15초 제한은 클라이언트로 옮겼다. 보정값·캐시 선택과 눈 요청의 취소 시점은 호버에서 결정하므로 화면 변경으로 저장값을 건너뛰거나 이전 응답을 새 인물에 적용할 위험이 남는다.
+- **발견 당시** [official-hover.js](../src/zeta/official-hover.js) 292~450행에서 `remember`가 자동 결과를 저장하고 `advance`가 보정값, 캐시, 신규 인식 순서를 선택했다. `requestEyes`와 `finishEyes`도 같은 세션에서 눈 요청을 조정했다. 화면은 결과를 그리며 `onActors`로 [플레이어](../src/zeta/official-player.js)의 보정 대상 목록을 갱신했다.
+- **2A 재검토**에서는 `bc83f09`를 기준으로 플레이어가 [인식 클라이언트](../src/zeta/official-detector-client.js)를 만들고 호버에 `detect`를 주입하는 경로를 확인했다. 프레임과 포트, 요청 ID와 15초 제한은 클라이언트로 옮겼다. 보정값·캐시 선택과 눈 요청의 취소 시점은 호버에서 결정해 화면 변경으로 저장값을 건너뛰거나 이전 응답을 새 인물에 적용할 위험이 남았다.
 - **보호 검사**는 [SRS](SRS.md)의 T33~37과 T44~46이다. [보정 시험](../tests/browser/face-calibration.spec.mjs)과 [플레이어 시험](../tests/browser/official-input.spec.mjs)에서 편집 취소·대상 교체·눈 인식 실패 후 좌표 보존을 확인한다. 이 검사만으로 캐시와 취소의 소유자가 하나임을 증명할 수 없다.
-- **다음 검토**는 인식·캐시·눈 요청 변경 시와 2B다. 2B에서 `official-face-resolution.js`가 선택·캐시·취소를 전담하고 호버의 중복 판단이 사라졌는지 확인한다. 가짜 인식기로 저장값 우선, 크기 불일치 시 재인식, 취소 뒤 늦은 성공·실패 무시를 검증하고 화면 회귀도 통과하면 해소한다.
+- **2B 재검토**에서 [얼굴 좌표 선택 모듈](../src/zeta/official-face-resolution.js)로 보정값과 자동 결과 선택, 캐시, 인식 순서와 취소가 이관됐다. 호버는 화면 인물에 토큰을 붙이고 장면 변경과 윤곽 필요 여부를 전달한다. 호버에 별도 캐시나 인식 우선순위 판정이 남지 않았다.
+- **해소 근거**는 [2B 검증 기록](player-architecture-validation.md#2b--얼굴-좌표-선택과-요청-취소)에 남겼다. [가짜 저장소·인식기 검사](../src/zeta/official-face-resolution.test.mjs)에서 저장값 우선과 크기 불일치 시 재인식, 취소 후 늦은 성공·실패 무시를 확인했다. 배포본에서 보정·시선·다인 장면 회귀가 통과했다. 호버가 인식 순서나 캐시를 다시 관리하면 이 항목을 재검토한다.
 
 ## D-02 · 볼 표시를 위한 이미지 전달이 남아 있음
 
