@@ -149,7 +149,15 @@
    session={controller,composer};
    session.toggleDebug=globalThis.ZetaOfficialHover.start({
     root,signal:controller.signal,notify:inform,
-    readCalibration:calibrationStore.read,
+    gaze:globalThis.ZetaOfficialGazeView.createGaze({
+     captureScene:()=>{
+      const editor=composer.editor();
+      const scene=editor && roomKey()===room && capture(room,editor);
+      return scene && {...scene,editor};
+     },
+     currentEditor:composer.editor,watchGesture
+    }),
+    watchGesture,readCalibration:calibrationStore.read,
     onActors(actors){
      if(!actors.length)session.editing?.abort();
      toggle.setActors(actors);

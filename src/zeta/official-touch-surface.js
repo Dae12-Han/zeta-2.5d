@@ -148,7 +148,7 @@
       (style.getPropertyValue(maskImage) === 'none' || (effect && ownsMask(effect))));
   }
 
-  function openSurface({image, zone, patch}) {
+  function openSurface({image, zone, patch, overlay = false}) {
     if (!image || owners.has(image)) return null;
     const {source} = zone;
     const style = getComputedStyle(image);
@@ -167,13 +167,15 @@
     const crop = texture.getContext('2d'), ctx = canvas.getContext('2d');
     if (!ctx || !crop) return null;
     const left = rect.left + x, top = rect.top + y;
-    const sx = image.naturalWidth / source.width, sy = image.naturalHeight / source.height;
-    crop.drawImage(image, (left - source.x) * sx, (top - source.y) * sy,
-      width * sx, height * sy, 0, 0, texture.width, texture.height);
+    // Crop in destination space. With a 2x srcset the decoded bitmap can be
+    // twice the natural dimensions used by the editor and the displayed box.
+    const sx = texture.width / width, sy = texture.height / height;
+    crop.drawImage(image, (source.x - left) * sx, (source.y - top) * sy,
+      source.width * sx, source.height * sy);
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'all:initial;display:block;position:absolute;left:0;top:0;pointer-events:none';
     Object.assign(canvas.style, {width: width + 'px', height: height + 'px', zIndex: style.zIndex});
-    const effect = {image, canvas, ctx, texture, rect, x, y, width, height, left, top,
+    const effect = {overlay, image, canvas, ctx, texture, rect, x, y, width, height, left, top,
       url: image.currentSrc || image.src,
       position: style.objectPosition, dx: 0, dy: 0, clips: [],
       original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
@@ -183,7 +185,7 @@
       offset() {
         const state = inspect(effect);
         // Before the first frame the canvas is intentionally detached.
-        if (!state || (effect.applied && !patchBounds(effect))) return null;
+        if (!state || (effect.published && !patchBounds(effect))) return null;
         return {x: state.box.left - rect.left, y: state.box.top - rect.top};
       },
       publish: () => publish(effect),
@@ -270,7 +272,8 @@
     const shift = translations(image, style);
     if (ctx.isContextLost() || !shift || style.objectPosition !== effect.position ||
         box.width !== rect.width || box.height !== rect.height || style.zIndex !== canvas.style.zIndex ||
-        (effect.applied ? !ownsMask(effect) || !canvas.isConnected : style.getPropertyValue(maskImage) !== 'none')) return null;
+        (effect.published && !canvas.isConnected) ||
+        (effect.applied ? !ownsMask(effect) : style.getPropertyValue(maskImage) !== 'none')) return null;
     return {style, box, shift};
   }
 
@@ -291,7 +294,10 @@
     if (!state) return false;
     const {style, box, shift} = state;
     const {image, canvas, x, y} = effect;
-    if (!effect.applied) image.after(canvas);
+    if (!effect.published) {
+      image.after(canvas);
+      effect.published = true;
+    }
     const bounds = syncClips(effect, style.position);
     const current = patchBounds(effect);
     if (!current) return false;
@@ -310,6 +316,8 @@
     const insets = [bounds.top - top, left + snap(effect.width) - bounds.right,
       top + snap(effect.height) - bounds.bottom, bounds.left - left].map(value => Math.max(0, value));
     canvas.style.clipPath = insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
+    // Transparent overlays draw only within the lids. Keep the original visible.
+    if (effect.overlay) return true;
     const mask = strip('right', left - originX, effect.width) + ',' + strip('bottom', top - originY, effect.height);
     if (effect.mask !== mask) {
       image.style.setProperty(maskImage, mask, 'important');
@@ -331,7 +339,7 @@
     }
   }
 
-  const api = {supportsSurface, surfaceBounds, openSurface, drawTriangles, drawPixelAligned, surfaceReady};
+  const api = {supportsSurface, surfaceBounds, openSurface, drawTriangles, drawPixelAligned, surfaceReady, inUse: image => owners.has(image)};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialTouchSurface = Object.freeze(api);
 })();

@@ -1,8 +1,8 @@
 (() => {
  'use strict';
- const {scaleFace,placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
+ const {scaleFace,scaleEyes,placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,zoneIssue,supportsSurface,readCalibration,onActors}){
+ function start({root,signal,resolve,notify,registerPick,zoneIssue,supportsSurface,readCalibration,onActors,gaze,watchGesture}){
   const cache=new Map();
   const frame=document.createElement('iframe');
   frame.hidden=true;
@@ -14,6 +14,7 @@
   const port=channel.port1;
   let ready=false,id=0,actors=[],pending=null,point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,timer,paused=false,detecting=false;
+  let eyeJob=null;
   const markers=[];
   const moving=new Set();
   const diagnostic=document.createElement('output');
@@ -110,7 +111,7 @@
    const match=!uncertain&&pickUnique(candidates,point);
    const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
     frontImage(point,layers,target)===match.actor.image;
-   return {target,zones,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
+   return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
   }
   registerPick?.({
    pick(x,y){
@@ -140,7 +141,9 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const {target,zones,hit:selection}=paused?{zones:[]}:locate(point);
+   const {target,zones,blocked,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
+   if(blocked)gaze.reset();
+   else if(gaze.paint(requestEyes))schedulePaint();
    const active=selection?.zone;
    const part=active?.part;
    while(markers.length>(debug?zones.length:0))markers.pop().remove();
@@ -180,32 +183,49 @@
   }
   // One inference at a time. An undefined result is queued, null means detection failed.
   function submit(){
-   if(ready && pending && detecting)port.postMessage({id,url:pending.url});
+   if(!ready)return;
+   if(pending && detecting)port.postMessage({id,url:pending.url});
+   else if(eyeJob)port.postMessage({id:eyeJob.id,url:eyeJob.actor.url,eyesOnly:true});
   }
   function sameScene(next){
    return actors.length===next.length&&actors.every(({image,url,name,width,height},i)=>
     image===next[i].image&&url===next[i].url&&name===next[i].name&&
     width===image.naturalWidth&&height===image.naturalHeight);
   }
+  function matches(actor,bitmap){
+   return !!bitmap&&actor.bitmapSize?.width===bitmap.width&&actor.bitmapSize?.height===bitmap.height;
+  }
+  // Only raw automatic results are cached. A null eye result prevents repeat
+  // inference on every move, while undefined means no attempt has been made.
+  function remember(actor,face,eyes){
+   if(!actor.bitmapSize)return;
+   cache.delete(actor.url);
+   if(cache.size>=12)cache.delete(cache.keys().next().value);
+   cache.set(actor.url,{...actor.bitmapSize,face,eyes});
+  }
   function applyToCopies(source,face){
-   const {width,height}=source.bitmapSize;
    const original=scaleFace(face,source.bitmapSize);
    for(const actor of actors){
-    if(actor.url===source.url&&actor.bitmapSize?.width===width&&actor.bitmapSize.height===height){
+    if(actor.url===source.url&&matches(actor,source.bitmapSize)){
      actor.face=scaleFace(original,actor);
     }
    }
   }
-  function finish(face){
+  function finish(face,automatic=false){
    detecting=false;
    clearTimeout(timer);
    if(signal.aborted||!pending)return;
-   if(document.hidden||!sameScene(resolve())){
-    refresh();
-    return;
+   if(document.hidden||!sameScene(resolve()))return refresh();
+   if(automatic){
+    if(face)pending.bitmapSize??={width:face.width,height:face.height};
+    const {eyes=null,...touch}=matches(pending,face)?face:{};
+    face=touch.zones?touch:null;
+    remember(pending,face,eyes);
    }
    // Each image must establish its own bitmap size before sharing coordinates.
-   pending.face=face;
+   pending.face=scaleFace(face,pending);
+   const cached=cache.get(pending.url);
+   if(matches(pending,cached))pending.eyes=scaleEyes(cached.eyes,cached,pending);
    pending=null;
    advance();
    schedulePaint();
@@ -216,6 +236,44 @@
    const bitmap=await createImageBitmap(image);
    try{return {width:bitmap.width,height:bitmap.height};}
    finally{bitmap.close();}
+  }
+  // A saved face is ready for touch immediately. Only a visible, selected
+  // speaker with an actual hover needs a separate pass through the same port.
+  function requestEyes(actor,scene){
+   if(eyeJob||pending||paused||signal.aborted||!actors.includes(actor))return;
+   const job=eyeJob={id:++id,actor};
+   job.watch=watchGesture(scene,()=>cancelEyes(job));
+   job.timer=setTimeout(()=>{
+    if(eyeJob!==job)return;
+    if(ready)port.postMessage(null);
+    finishEyes(job,null);
+   },15000);
+   if(!frame.isConnected)root.append(frame);
+   submit();
+  }
+  function cancelEyes(job,abort=true){
+   if(!job||job!==eyeJob)return;
+   eyeJob=null;
+   job.watch.cancel();
+   clearTimeout(job.timer);
+   if(abort&&ready)port.postMessage(null);
+  }
+  function finishEyes(job,result){
+   const {actor}=job;
+   const valid=!signal.aborted&&!document.hidden&&job===eyeJob&&job.id===id&&
+    actors.includes(actor)&&job.watch.valid()&&sameScene(resolve());
+   cancelEyes(job,false);
+   if(!valid)return;
+   const eyes=matches(actor,result)?result.eyes??null:null;
+   remember(actor,null,eyes);
+   for(const other of actors){
+    if(other.url===actor.url&&matches(other,actor.bitmapSize)){
+     other.eyes=scaleEyes(eyes,actor.bitmapSize,other);
+    }
+   }
+   // The view holds the current pointer and its own scene watch. Completion
+   // after a press, edit or leave must never start a new gaze by itself.
+   schedulePaint();
   }
   async function advance(){
    pending=actors.find(actor=>actor.face===undefined);
@@ -245,30 +303,24 @@
    if(signal.aborted||id!==request||pending?.token!==actor.token)return;
    if(document.hidden||!sameScene(resolve()))return refresh();
    if(failed)notify('보정값을 읽지 못해 자동 인식을 사용해요.');
-   if(saved)return finish(scaleFace(saved,actor));
+   if(saved)return finish(saved);
    const cached=cache.get(actor.url);
-   if(cached&&cached.width===actor.bitmapSize?.width&&cached.height===actor.bitmapSize?.height){
-    return finish(scaleFace(cached,actor));
-   }
+   if(cached?.face&&matches(actor,cached))return finish(cached.face);
    detecting=true;
    if(!frame.isConnected)root.append(frame);
    submit();
    timer=setTimeout(()=>{
     id++;
     if(ready)port.postMessage(null);
-    finish(null);
+    finish(null,true);
    },15000);
   }
   port.onmessage=({data})=>{
    if(data.ready){ready=true;submit();return;}
+   if(eyeJob&&data.id===eyeJob.id)return finishEyes(eyeJob,data.face);
    if(data.id===id&&pending&&detecting){
     pending.stage=data.stage;
-    if(data.face){
-     pending.bitmapSize??={width:data.face.width,height:data.face.height};
-     if(cache.size>=12)cache.delete(cache.keys().next().value);
-     cache.set(pending.url,data.face);
-    }
-    finish(scaleFace(data.face,pending));
+    finish(data.face,true);
    }
   };
   frame.addEventListener('load',()=>{
@@ -281,7 +333,9 @@
    const next=document.hidden?[]:resolve();
    if(!sameScene(next)){
     id++;
+    cancelEyes(eyeJob,false);
     detecting=false;
+    gaze.reset();
     onActors([]);
     clearTimeout(timer);
     clearCursor();
@@ -305,7 +359,8 @@
   }
   const observer=new MutationObserver(scheduleRefresh);
   observer.observe(document.body,{subtree:true,childList:true,characterData:true,
-   attributeFilter:['alt','src','srcset','hidden','style','class','aria-hidden']});
+   attributeFilter:['alt','src','srcset','hidden','style','class','aria-hidden',
+    'placeholder','data-placeholder','aria-label','contenteditable']});
   const options={signal,capture:true,passive:true};
   function motion(event){
    if(actors.some(actor=>event.target.contains(actor.image))){
@@ -323,10 +378,13 @@
    document.addEventListener(type,event=>{
     if(paused||!event.isTrusted||(type!=='wheel'&&event.pointerType!=='mouse'))return;
     point={x:event.clientX,y:event.clientY,down:Boolean(event.buttons&1)};
+    // Release the shared surface synchronously before the direct touch listener.
+    if(event.buttons||type==='pointerdown'||type==='pointerup')gaze.reset();
+    else if(type==='pointermove')gaze.move(actors,point);
     schedulePaint();
    },options);
   }
-  function leave(){point=null;clearCursor();if(debug)schedulePaint();}
+  function leave(){gaze.reset();point=null;clearCursor();if(debug)schedulePaint();}
   // Focus moving between player controls must not clear an active pointer.
   window.addEventListener('blur',leave,{signal});
   document.addEventListener('pointerout',e=>{if(!e.relatedTarget)leave();},options);
@@ -355,6 +413,8 @@
    }
   },{signal,capture:true});
   signal.addEventListener('abort',()=>{
+   gaze.reset();
+   cancelEyes(eyeJob);
    observer.disconnect();
    resize.disconnect();
    cancelAnimationFrame(refreshFrame);

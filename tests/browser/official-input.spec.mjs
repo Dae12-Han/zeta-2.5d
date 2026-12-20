@@ -627,6 +627,15 @@ async function prepareCheeks(context) {
   return page;
 }
 
+// Image replacement can remove the marker between two frames. Poll the
+// current coordinates atomically, including the gap before the new marker.
+function leftMarkerY(page) {
+  return page.locator('[data-zone="left"]').evaluateAll(nodes => {
+    const rect = nodes.length === 1 && nodes[0].getBoundingClientRect();
+    return rect && rect.height ? rect.y + rect.height / 2 : NaN;
+  });
+}
+
 async function cheekCenter(page, part) {
   const box = await page.locator('[data-zone="' + part + '"]').boundingBox();
   return {x: box.x + box.width / 2, y: box.y + box.height / 2};
@@ -652,7 +661,7 @@ for (const rich of [false, true]) test('T01/T04/T27: packaged cheek demo preserv
       el.addEventListener('input', () => log.edits++);
       new MutationObserver(records => {
         for (const record of records) for (const node of record.addedNodes) {
-          if (node.nodeName === 'CANVAS') log.effects++;
+          if (node.nodeName === 'CANVAS' && !node.hasAttribute('data-zeta-gaze')) log.effects++;
         }
       }).observe(document.querySelector('main'), {childList: true, subtree: true});
     });
@@ -1482,8 +1491,8 @@ async function reactionScene(context) {
 }
 
 // Compare screenshots in the test page. The extension never reads the source pixels.
-async function changes(page, before, after, clip, patch) {
-  return page.evaluate(async ({images, clip, patch}) => {
+async function changes(page, before, after, clip, patch, gazeAxis = null) {
+  return page.evaluate(async ({images, clip, patch, gazeAxis}) => {
     const [a, b] = await Promise.all(images.map(async data => {
       const image = new Image();
       image.src = 'data:image/png;base64,' + data;
@@ -1505,8 +1514,24 @@ async function changes(page, before, after, clip, patch) {
       if (x >= patch.x && x < patch.x + patch.width && y >= patch.y && y < patch.y + patch.height) inside++;
       else outside++;
     }
-    return {inside, outside};
-  }, {images: [before, after].map(bytes => bytes.toString('base64')), clip, patch});
+    if (!gazeAxis) return {inside, outside};
+    // Match a 9x3 texture sample at each iris against the original along the
+    // requested axis. An inverted direction or a static overlay must fail.
+    const offsets = [[86, 70], [142, 65]].map(([x, y]) => {
+      let offset = 0, best = Infinity;
+      for (let step = -3; step <= 3; step++) {
+        const delta = step * (gazeAxis === 'x' ? 1 : rowWidth) * 4;
+        let error = 0;
+        for (let j = y - 1; j <= y + 1; j++) for (let i = x - 4; i <= x + 4; i++) {
+          const index = (j * rowWidth + i) * 4;
+          for (let c = 0; c < 3; c++) error += Math.abs(b[index + c] - a[index + c - delta]);
+        }
+        if (error < best) { best = error; offset = step; }
+      }
+      return offset;
+    });
+    return {inside, outside, offsets};
+  }, {images: [before, after].map(bytes => bytes.toString('base64')), clip, patch, gazeAxis});
 }
 
 test('T27: only the selected cheek moves, follows its image and returns to the original', async ({}, info) => {
@@ -1515,10 +1540,10 @@ test('T27: only the selected cheek moves, follows its image and returns to the o
     const {page, image, canvas, a, b} = await reactionScene(context);
     const body = page.locator('body');
     const clip = {x: Math.floor(a.x) - 80, y: Math.floor(a.y) - 80, width: 220, height: 160};
-    await page.mouse.move(a.x, a.y);
-    await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
     const capture = name => page.screenshot({clip, path: info.outputPath(name + '.png')});
     const before = await capture('before');
+    await page.mouse.move(a.x, a.y);
+    await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
     await page.mouse.down();
     await page.mouse.move(a.x + 12, a.y);
     await expect(canvas).toBeVisible({timeout: 2500});
@@ -1568,9 +1593,9 @@ test('T27: a partially clipped cheek stays inside its static container during a 
       frame.append(img);
       frame.style.width = (edge - frame.getBoundingClientRect().left) + 'px';
     }, edge);
+    const before = await page.screenshot({clip});
     await page.mouse.move(a.x, a.y);
     await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
-    const before = await page.screenshot({clip});
     await page.mouse.down();
     await page.mouse.move(a.x - 10, a.y);
     await expect(canvas).toBeVisible();
@@ -1608,10 +1633,10 @@ test('T27: a cheek crossing a rounded corner matches native overflow clipping', 
       frame.style.width = (right - box.left) + 'px';
       frame.style.height = (bottom - box.top) + 'px';
     }, {right, bottom});
-    await page.mouse.move(a.x, a.y);
-    await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
     const capture = name => page.screenshot({clip, path: info.outputPath(name + '.png')});
     const before = await capture('before');
+    await page.mouse.move(a.x, a.y);
+    await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
     await page.mouse.down();
     await page.mouse.move(a.x - 10, a.y);
     await expect(canvas).toBeVisible();
@@ -2493,7 +2518,7 @@ test('M2 T05/T21/T23–25/T38: strokes preserve the draft and suppress only cons
       document.body.dataset.effects = '0';
       new MutationObserver(records => {
         for (const {addedNodes} of records) for (const node of addedNodes) {
-          if (node.nodeName === 'CANVAS') document.body.dataset.effects++;
+          if (node.nodeName === 'CANVAS' && !node.hasAttribute('data-zeta-gaze')) document.body.dataset.effects++;
         }
       }).observe(document.querySelector('main'), {childList: true, subtree: true});
     });
@@ -2600,7 +2625,7 @@ async function adjustCheek(page) {
   await marker.press('ArrowDown');
 }
 
-test('calibration T18/33/34/43: apply, cancel, restart and switch images in the packaged player', async ({}, info) => {
+test('calibration T18/33/34/43 and FR-18: apply, cancel, restart and switch images in the packaged player', async ({}, info) => {
   const profile = info.outputPath('profile');
   let context = await open(profile);
   try {
@@ -2629,6 +2654,9 @@ test('calibration T18/33/34/43: apply, cancel, restart and switch images in the 
     await expect(page.locator('[data-zone="left"]')).toBeVisible();
     const after = await cheekCenter(page, 'left');
     expect(after.y).toBeGreaterThan(before.y + 10);
+    const gaze = () => page.locator('[data-zeta-gaze]');
+    await page.mouse.move(715, 180);
+    await expect(gaze()).toBeVisible();
     await page.mouse.click(before.x, before.y);
     await expect(editor).toHaveValue('원문');
     await page.mouse.click(after.x, after.y);
@@ -2643,6 +2671,11 @@ test('calibration T18/33/34/43: apply, cancel, restart and switch images in the 
 
     context = await open(profile);
     page = context.pages()[0];
+    let calls = 0;
+    await context.route('**/actor.webp', route => {
+      if (route.request().resourceType() === 'fetch') calls++;
+      return route.fallback();
+    });
     await page.setViewportSize({width: 1000, height: 900});
     await page.goto(room + '-another');
     await page.locator('main img').evaluate(img => { img.width = 760; img.height = 680; });
@@ -2650,27 +2683,66 @@ test('calibration T18/33/34/43: apply, cancel, restart and switch images in the 
     await expect(page.locator('[data-zone="left"]')).toBeVisible();
     expect(await cheekCenter(page, 'left')).toEqual(after);
     await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
+    expect(calls).toBe(0);
+    const markers = () => page.locator('[data-zone]').evaluateAll(nodes => nodes.map(node => {
+      const {x, y, width, height} = node.getBoundingClientRect();
+      return {x, y, width, height};
+    }));
+    const saved = await markers();
+    const clip = {x: 340, y: 62, width: 95, height: 50};
+    const neutral = await page.screenshot({clip});
+    await page.mouse.move(700, 175);
+    await expect(gaze()).toBeVisible();
+    await page.mouse.move(850, 175, {steps: 18});
+    const looking = await page.screenshot({clip});
+    const diff = await changes(page, neutral, looking, clip, {x: 363, y: 85, width: 43, height: 14});
+    expect(diff.inside).toBeGreaterThan(0);
+    expect(diff.outside).toBe(0);
+    expect(await markers()).toEqual(saved);
+    const reopen = calibrationButton(page, '위치 보정');
+    await reopen.press('Enter');
+    await expect(gaze()).toHaveCount(0);
+    await calibrationButton(page, '적용').click();
+    await expect(reopen).toBeFocused();
+    await page.mouse.move(705, 140);
+    await expect(gaze()).toBeVisible();
+    expect(await markers()).toEqual(saved);
+    expect(calls).toBe(1);
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
     const change = name => page.locator('main img').evaluate((img, name) => {
       img.src = 'https://assets-labs.zeta-ai.io/assets/' + name + '.webp';
     }, name);
-    const y = () => page.locator('[data-zone="left"]').evaluateAll(nodes => {
-      const rect = nodes[0]?.getBoundingClientRect();
-      return rect && rect.y + rect.height / 2;
-    });
     await change('other');
-    await expect.poll(y).toBe(before.y);
+    await expect.poll(() => leftMarkerY(page)).toBe(before.y);
     await change('actor');
-    await expect.poll(y).toBe(after.y);
+    await expect.poll(() => leftMarkerY(page)).toBe(after.y);
+    await page.mouse.move(710, 140);
+    await expect(gaze()).toBeVisible();
+    expect(calls).toBe(1);
+    expect(await markers()).toEqual(saved);
   } finally { await context.close(); }
 });
 
-test('calibration T35/36/41: manual placement enables M2, M9, M10 and a saved face skips detection', async ({}, info) => {
+test('calibration T35/36/41 and FR-18 T46: manual placement enables M2, M9, M10 and failed eye recovery preserves the saved face', async ({}, info) => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
     const image = page.locator('main img'), editor = page.locator('textarea');
     const auto = await cheekCenter(page, 'left');
     let calls = 0;
+    // T46 starts with detected eyes. Turning off must restore them even without a mouse move.
+    const gaze = page.locator('[data-zeta-gaze]');
+    await page.mouse.move(720, 150);
+    await expect(gaze).toBeVisible();
+    const toggleButton = page.getByRole('button', toggle);
+    await toggleButton.press('Space');
+    await expect(gaze).toHaveCount(0);
+    await expect(toggleButton).toBeEnabled();
+    await toggleButton.press('Space');
+    await expect(toggleButton).toHaveAttribute('aria-pressed', 'true');
+    await toggleButton.click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone="left"]')).toHaveCount(1);
     // Keep the actual portrait in the page. Only the detector fetch is unavailable.
     await context.route('**/manual.webp', route => {
       if (route.request().resourceType() === 'image') return route.fallback();
@@ -2741,6 +2813,12 @@ test('calibration T35/36/41: manual placement enables M2, M9, M10 and a saved fa
     await button.click({modifiers: ['Shift']});
     await expect(page.locator('[data-zone]')).toHaveCount(3);
     expect(await cheekCenter(page, 'left')).toEqual(left);
+    expect(calls).toBe(1);
+    await page.mouse.move(700, 180);
+    await expect.poll(() => calls).toBe(2);
+    await page.mouse.move(left.x, left.y);
+    await expect(page.locator('[data-hand]')).toBeVisible();
+    await expect(gaze).toHaveCount(0);
     await image.evaluate(img => { img.style.width = '75vw'; });
     await page.setViewportSize({width: 600, height: 900});
     await expect.poll(async () => (await cheekCenter(page, 'left')).x).toBeLessThan(left.x - 100);
@@ -2750,7 +2828,8 @@ test('calibration T35/36/41: manual placement enables M2, M9, M10 and a saved fa
     const resized = await cheekCenter(page, 'left');
     await page.mouse.click(resized.x, resized.y);
     await expect(editor).toHaveValue(action);
-    expect(calls).toBe(1);
+    // One original 404, then one eye-only retry in the new touch session.
+    expect(calls).toBe(2);
   } finally { await context.close(); }
 });
 
@@ -2783,6 +2862,331 @@ test('calibration T37: actor selection and invalidation discard an unfinished ed
     await expect(editor).toHaveValue('원문');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
+});
+
+test('FR-18 T44: four gaze directions change eye pixels only and leave restores the portrait', async ({}, info) => {
+  const context = await open('');
+  try {
+    const {page, image} = await reactionScene(context);
+    const editor = page.locator('textarea'), gaze = page.locator('[data-zeta-gaze]');
+    // Keep the editor in view so focusing it does not scroll the portrait.
+    await editor.evaluate(el => { el.style.cssText = 'position:fixed;left:20px;bottom:10px'; });
+    await editor.fill('오늘\n괜찮아?');
+    await editor.evaluate(el => {
+      el.setSelectionRange(1, 3);
+      el.oninput = () => { document.body.dataset.edited = 'yes'; };
+    });
+    const requests = [];
+    context.on('request', request => requests.push(request.method()));
+    const clip = {x: 360, y: 146, width: 210, height: 150};
+    const capture = name => page.screenshot({clip, path: info.outputPath(name + '.png')});
+    const before = await capture('neutral');
+    // Independent bounds for the two eyes of base.webp at 1680 / 2048, left aligned.
+    const eyes = {x: 426, y: 205, width: 90, height: 20};
+    const measurements = {};
+    for (const [name, x, y] of [['left', 50, 214], ['right', 900, 214], ['up', 474, 60], ['down', 474, 530]]) {
+      await page.mouse.move(x, y);
+      await expect(gaze).toBeVisible({timeout: 2500});
+      await page.waitForTimeout(310);
+      const axis = ['left', 'right'].includes(name) ? 'x' : 'y';
+      const diff = await changes(page, before, await capture(name), clip, eyes, axis);
+      measurements[name] = diff;
+      const sign = ['left', 'up'].includes(name) ? -1 : 1;
+      expect(diff.offsets.map(Math.sign), name).toEqual([sign, sign]);
+      expect(diff.outside, name).toBe(0);
+      expect(diff.inside, name).toBeGreaterThan(10);
+    }
+    await writeFile(info.outputPath('gaze.json'), JSON.stringify(measurements));
+    await page.mouse.move(-10, -10);
+    await expect(gaze).toHaveCount(0);
+    expect(await changes(page, before, await capture('restored'), clip, clip)).toEqual({inside: 0, outside: 0});
+    expect(await image.evaluate(img => img.style.maskImage)).toBe('');
+    await expect(editor).toHaveValue('오늘\n괜찮아?');
+    expect(await editor.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([1, 3]);
+    await expect(page.locator('body')).not.toHaveAttribute('data-edited', 'yes');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    expect(requests).toEqual([]);
+  } finally { await context.close(); }
+});
+
+test('FR-18 T45: passive gaze yields to both pulls and preserves duplicate suppression', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const gaze = page.locator('[data-zeta-gaze]'), cheek = await cheekCenter(page, 'left');
+    for (let i = 0; i < 2; i++) {
+      await page.mouse.move(715, 250);
+      await expect(gaze).toBeVisible();
+      await page.mouse.move(cheek.x, cheek.y);
+      await page.mouse.down();
+      await page.mouse.move(cheek.x + 4, cheek.y);
+      await expect(gaze).toHaveCount(0);
+      await expect(page.locator('main canvas:not([data-zeta-gaze])')).toBeVisible();
+      await page.mouse.up();
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await expect(page.locator('textarea')).toHaveValue(pullAction);
+    }
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
+test('FR-18: translation, resize, stale dialogue, calibration, replacement and room exit', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = await prepareCheeks(context);
+    const gaze = page.locator('[data-zeta-gaze]'), image = page.locator('main img');
+    await page.mouse.move(700, 150);
+    await expect(gaze).toBeVisible();
+    const start = await gaze.boundingBox();
+    await image.evaluate(img => img.style.transform = 'translateX(33px)');
+    await expect.poll(async () => (await gaze.boundingBox())?.x).toBe(start.x + 33);
+    await image.evaluate(img => { img.style.objectPosition = '0% 50%'; img.height = 530; });
+    await expect(gaze).toHaveCount(0);
+    await page.mouse.move(600, 140);
+    await expect(gaze).toBeVisible();
+    expect((await gaze.boundingBox()).x).toBeLessThan(start.x - 100);
+    await page.locator('#line').evaluate(el => { el.textContent = '둘'; el.textContent = '첫 장면'; });
+    await expect(gaze).toHaveCount(0);
+    await page.mouse.move(650, 145);
+    await expect(gaze).toBeVisible();
+    await calibrationButton(page, '위치 보정').press('Enter');
+    await expect(calibrationDialog(page)).toBeVisible();
+    await expect(gaze).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.mouse.move(660, 150);
+    await expect(gaze).toBeVisible();
+    // The old marker can survive until the next animation frame. Require
+    // geometry from the replacement before sending its only pointer move.
+    const marker = page.locator('[data-zone="left"]');
+    const previousX = (await marker.boundingBox()).x;
+    await image.evaluate(img => {
+      const next = img.cloneNode();
+      next.style.transform = 'translateX(73px)';
+      img.replaceWith(next);
+    });
+    await expect(gaze).toHaveCount(0);
+    await expect.poll(() => marker.evaluateAll(nodes => nodes[0]?.getBoundingClientRect().x))
+      .toBeCloseTo(previousX + 40, 1);
+    await expect(gaze).toHaveCount(0);
+    await page.mouse.move(670, 150);
+    await expect(gaze).toBeVisible();
+    await page.evaluate(() => history.pushState({}, '', '/ko/vn/plots/end'));
+    await expect(gaze).toHaveCount(0);
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('FR-18 review: single move during recovery, missing editor and 2x srcset at DPR 1', async ({}, info) => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const gaze = page.locator('[data-zeta-gaze]'), image = page.locator('main img');
+    const editor = page.locator('textarea');
+    const left = await cheekCenter(page, 'left');
+    await page.evaluate(() => {
+      document.addEventListener('pointermove', event => {
+        if (!event.buttons && event.clientX === 730) {
+          document.body.dataset.recovering = String(!!document.querySelector('main canvas:not([data-zeta-gaze])'));
+        }
+      }, true);
+    });
+    for (const pull of [false, true]) {
+      await page.mouse.move(left.x, left.y);
+      await page.mouse.down();
+      if (pull) await page.mouse.move(left.x + 4, left.y);
+      await page.mouse.up();
+      await page.mouse.move(730, pull ? 180 : 160);
+      await expect(page.locator('body')).toHaveAttribute('data-recovering', 'true');
+      await expect.soft(gaze, 'one move during ' + (pull ? 'pull' : 'tap')).toBeVisible({timeout: 1800});
+      await page.mouse.move(-1, -1);
+      await expect(page.locator('main canvas')).toHaveCount(0);
+    }
+    await expect(editor).toHaveValue(action + '\n' + pullAction);
+    await page.mouse.move(700, 250);
+    await expect(gaze).toBeVisible();
+    await editor.evaluate(el => { window.detached = el; el.remove(); });
+    await expect.soft(gaze, 'editor removed').toHaveCount(0, {timeout: 1200});
+    await page.mouse.move(-1, -1);
+    await page.locator('form').evaluate(el => el.prepend(window.detached));
+
+    await image.evaluate(async img => {
+      img.removeAttribute('src');
+      img.srcset = 'https://assets-labs.zeta-ai.io/assets/dense.webp 2x';
+      await img.decode();
+    });
+    expect(await image.evaluate(img => [devicePixelRatio, img.naturalWidth, img.naturalHeight, img.currentSrc]))
+      .toEqual([1, 576, 1024, 'https://assets-labs.zeta-ai.io/assets/dense.webp']);
+    await expect.soft(page.locator('[data-zone="left"]')).toBeVisible({timeout: 4500});
+    const clip = {x: 340, y: 62, width: 95, height: 50};
+    const neutral = await page.screenshot({clip});
+    await page.mouse.move(710, 150);
+    await expect(gaze, 'density corrected eyes').toBeVisible({timeout: 2500});
+    await page.waitForTimeout(250);
+    const looked = await page.screenshot({clip, path: info.outputPath('dense.png')});
+    const diff = await changes(page, neutral, looked, clip, {x: 363, y: 85, width: 43, height: 14});
+    expect(diff.inside).toBeGreaterThan(0);
+    expect(diff.outside).toBe(0);
+    expect(await cheekCenter(page, 'left')).toEqual(left);
+    const edit = calibrationButton(page, '위치 보정');
+    await edit.press('Enter');
+    await expect(calibrationButton(page, '왼쪽 볼')).toBeVisible();
+    await calibrationButton(page, '적용').click();
+    await expect(edit).toBeFocused();
+    await page.mouse.move(750, 140);
+    await expect(gaze).toBeVisible();
+    await expect(editor).toHaveValue(action + '\n' + pullAction);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
+// Seed only the private, throwaway test profile with pre-gaze v1 coordinates.
+async function legacyCalibrations(context) {
+  const page = await prepareCheeks(context);
+  const detector = page.frames().find(frame => frame.url().endsWith('/src/character/detect.html'));
+  const records = await detector.evaluate(async () => {
+    const records = {};
+    for (const [name, y] of [['actor', 326], ['other', 360], ['failed', 340]]) {
+      const url = 'https://assets-labs.zeta-ai.io/assets/' + name + '.webp';
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url));
+      const key = 'officialCalibration:v1:' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+      records[key] = {
+        width: 1152, height: 2048, faceWidth: 160, faceTop: 195,
+        zones: [
+          {part: 'hair', x: 565, y: 145, rx: 54, ry: 19},
+          {part: 'left', x: 520, y, rx: 23, ry: 20},
+          {part: 'right', x: 610, y: 298, rx: 23, ry: 20}
+        ]
+      };
+    }
+    await chrome.storage.local.set(records);
+    return records;
+  });
+  return records;
+}
+
+test('FR-18 v1: delayed eyes cannot block input or override another save, blocked fetch preserves pixels', async () => {
+  const context = await open('');
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  try {
+    await legacyCalibrations(context);
+    let calls = 0, failures = 0;
+    await context.route('**/assets/*.webp', async route => {
+      const request = route.request();
+      if (request.resourceType() !== 'fetch') return route.fallback();
+      if (request.url().endsWith('/failed.webp')) {
+        failures++;
+        return route.abort('failed');
+      }
+      calls++;
+      await gate;
+      return route.fallback();
+    });
+    const page = await prepareCheeks(context);
+    const image = page.locator('main img'), gaze = page.locator('[data-zeta-gaze]');
+    const editor = page.locator('textarea'), edit = calibrationButton(page, '위치 보정');
+    const left = await cheekCenter(page, 'left');
+    expect(left.y).toBeCloseTo(8 + 326 * 680 / 2048, 1);
+    await editor.fill('원문');
+    expect(calls).toBe(0);
+    await page.mouse.move(700, 140);
+    await expect.poll(() => calls).toBe(1);
+    await page.mouse.move(815, 180, {steps: 20});
+    await page.mouse.click(left.x, left.y);
+    await expect(editor).toHaveValue('원문\n' + action);
+    await edit.press('Enter');
+    await adjustCheek(page);
+    await calibrationButton(page, '적용').click();
+    await expect(edit).toBeFocused();
+    const moved = await cheekCenter(page, 'left');
+    expect(moved.y).toBeGreaterThan(left.y + 10);
+    await edit.press('Enter');
+    await expect(calibrationDialog(page)).toBeVisible();
+    release();
+    await page.keyboard.press('Escape');
+    await page.mouse.move(735, 160);
+    await expect(gaze).toBeVisible();
+    expect(await cheekCenter(page, 'left')).toEqual(moved);
+    expect(calls).toBe(1);
+
+    await image.evaluate(img => { img.src = 'https://assets-labs.zeta-ai.io/assets/failed.webp'; });
+    await expect(gaze).toHaveCount(0);
+    await expect.poll(() => leftMarkerY(page)).toBeCloseTo(8 + 340 * 680 / 2048, 1);
+    const clip = {x: 340, y: 60, width: 95, height: 80};
+    const before = await page.screenshot({clip});
+    await page.mouse.move(800, 150);
+    await expect.poll(() => failures).toBe(1);
+    await page.mouse.move(660, 170, {steps: 25});
+    await expect(gaze).toHaveCount(0);
+    expect(await changes(page, before, await page.screenshot({clip}), clip, clip)).toEqual({inside: 0, outside: 0});
+    expect(failures).toBe(1);
+    await expect(editor).toHaveValue('원문\n' + action);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { release(); await context.close(); }
+});
+
+test('FR-18 v1: scene round trip, srcset replacement and unique speaker discard stale requests', async () => {
+  const context = await open('');
+  const held = [];
+  try {
+    const records = await legacyCalibrations(context);
+    const calls = [];
+    await context.route('**/assets/*.webp', async route => {
+      if (route.request().resourceType() !== 'fetch') return route.fallback();
+      calls.push(route.request().url().split('/').pop());
+      if (calls.length <= 2) await new Promise(resolve => held.push(resolve));
+      await route.fallback();
+    });
+    const page = await prepareCheeks(context);
+    const image = page.locator('img[alt="인물"]'), gaze = page.locator('[data-zeta-gaze]');
+    await page.mouse.move(700, 145);
+    await expect.poll(() => held.length).toBe(1);
+    await page.locator('#line').evaluate(el => { el.textContent = '교체'; el.textContent = '첫 장면'; });
+    held[0]();
+    await page.mouse.move(709, 152);
+    await expect.poll(() => held.length).toBe(2);
+    await expect(gaze).toHaveCount(0);
+    await image.evaluate(async img => {
+      img.srcset = 'https://assets-labs.zeta-ai.io/assets/other.webp 1x';
+      await img.decode();
+    });
+    await expect.poll(() => leftMarkerY(page)).toBeCloseTo(8 + 360 * 680 / 2048, 1);
+    held[1]();
+    await image.evaluate(img => {
+      const second = img.cloneNode();
+      second.removeAttribute('srcset');
+      second.alt = '둘째';
+      second.style.cssText = 'position:fixed;left:380px;top:0;object-fit:contain';
+      img.after(second);
+    });
+    await expect(page.locator('[data-zone="left"]')).toHaveCount(2);
+    await expect(gaze).toHaveCount(0);
+    const speaker = page.locator('section p').first();
+    await speaker.evaluate(el => el.textContent = '알 수 없음');
+    await page.mouse.move(800, 140, {steps: 5});
+    await expect(gaze).toHaveCount(0);
+    expect(calls).toEqual(['actor.webp', 'actor.webp']);
+    await speaker.evaluate(el => el.textContent = '인물');
+    await page.mouse.move(750, 140);
+    await expect(page.locator('img[alt="인물"] + [data-zeta-gaze]')).toBeVisible();
+    await speaker.evaluate(el => el.textContent = '둘째');
+    await expect(gaze).toHaveCount(0);
+    await page.mouse.move(830, 180);
+    await expect(page.locator('img[alt="둘째"] + [data-zeta-gaze]')).toBeVisible();
+    await expect(gaze).toHaveCount(1);
+    expect(calls).toEqual(['actor.webp', 'actor.webp', 'other.webp', 'actor.webp']);
+    const detector = page.frames().find(frame => frame.url().endsWith('/src/character/detect.html'));
+    const stored = await detector.evaluate(keys => chrome.storage.local.get(keys), Object.keys(records));
+    expect(stored).toEqual(records);
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { for (const release of held) release(); await context.close(); }
 });
 
 for (const part of ['hair', 'left']) test('calibration patch clearance and recovery: ' + part, async () => {
@@ -3054,7 +3458,7 @@ test('calibration: oversized DPR 4 patch directs the user to draw a smaller regi
   } finally { await context.close(); }
 });
 
-test('calibration: simultaneous 1x and 2x copies update in both directions and on reload', async () => {
+test('calibration and FR-18: simultaneous 1x and 2x copies update in both directions and on reload', async ({}, info) => {
   const context = await open('');
   try {
     const setup = async () => {
@@ -3093,6 +3497,33 @@ test('calibration: simultaneous 1x and 2x copies update in both directions and o
     await setup();
     expect(await centers()).toEqual(saved);
     await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
+    let requests = 0;
+    context.on('request', request => {
+      if (request.resourceType() === 'fetch' && request.url().endsWith('/actor.webp')) requests++;
+    });
+    const gaze = page.locator('[data-zeta-gaze]');
+    const speaker = page.locator('section p').first();
+    const measurements = {};
+    for (const [name, offset] of [['복사본', 422], ['인물', 0]]) {
+      await speaker.evaluate((node, text) => { node.textContent = text; }, name);
+      await expect(gaze).toHaveCount(0);
+      const clip = {x: 340 + offset, y: 60, width: 95, height: 80};
+      const before = await page.screenshot({clip});
+      await page.mouse.move(100 + offset, 150);
+      await expect(page.locator('img[alt="' + name + '"] + [data-zeta-gaze]')).toBeVisible();
+      await expect(gaze).toHaveCount(1);
+      await page.waitForTimeout(250);
+      const patch = {x: 363 + offset, y: 85, width: 43, height: 14};
+      const diff = await changes(page, before, await page.screenshot({clip}), clip, patch);
+      expect(diff.inside).toBeGreaterThan(0);
+      expect(diff.outside).toBe(0);
+      measurements[name] = diff;
+      expect(await centers()).toEqual(saved);
+      expect(requests).toBe(1);
+    }
+    await writeFile(info.outputPath('copies.json'), JSON.stringify(measurements));
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
     await touch(page, saved[0], 'left');
     await expect(page.locator('textarea')).toHaveValue(action);
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');

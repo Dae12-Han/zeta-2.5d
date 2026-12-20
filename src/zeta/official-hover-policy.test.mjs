@@ -104,3 +104,16 @@ test('srcset: convert bitmap coordinates once and preserve normalized jaw offset
   assert.equal(hover.scaleFace(raw, raw), raw);
   assert.equal(hover.scaleFace(null, raw), null);
 });
+
+test('FR-18: density-correct cached eyes once per copy, reject incompatible proportions', () => {
+  const size = {width: 576, height: 1024};
+  const bitmap = {width: 1152, height: 2048};
+  const eyes = [{center: {x: 520, y: 250}, radius: 8, outline: [{x: 510, y: 246}]}];
+  assert.deepEqual(hover.scaleEyes(eyes, bitmap, size),
+    [{center: {x: 260, y: 125}, radius: 4, outline: [{x: 255, y: 123}]}]);
+  assert.equal(hover.scaleEyes(eyes, bitmap, bitmap), eyes);
+  assert.equal(hover.scaleEyes(eyes, bitmap, {...size, width: 600}), null);
+  assert.equal(hover.scaleEyes(null, bitmap, size), null);
+  assert.equal(hover.scaleEyes(undefined, bitmap, size), undefined);
+  assert.equal(eyes[0].radius, 8);
+});

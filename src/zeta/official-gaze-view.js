@@ -1,0 +1,119 @@
+(() => {
+  'use strict';
+  const {direction, shift} = globalThis.ZetaOfficialGaze;
+  const {placement} = globalThis.ZetaOfficialHoverPolicy;
+  const {openSurface, inUse} = globalThis.ZetaOfficialTouchSurface;
+
+  function open(image, face, eyes, source, scale) {
+    const points = eyes.flatMap(eye => eye.outline);
+    const xs = points.map(p => source.x + scale * p.x);
+    const ys = points.map(p => source.y + scale * p.y);
+    const left = Math.floor(Math.min(...xs)) - 2, top = Math.floor(Math.min(...ys)) - 2;
+    const width = Math.ceil(Math.max(...xs)) + 2 - left;
+    const height = Math.ceil(Math.max(...ys)) + 2 - top;
+    const surface = openSurface({image, zone: {source, faceWidth: face.faceWidth * scale},
+      patch: {left, top, width, height}, overlay: true});
+    if (surface) surface.ctx.canvas.dataset.zetaGaze = '';
+    return surface;
+  }
+
+  function draw({ctx, texture, width, height, left, top}, eyes, aim, source, scale) {
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, texture.width, texture.height);
+    ctx.scale(texture.width / width, texture.height / height);
+    ctx.translate(source.x - left, source.y - top);
+    ctx.scale(scale, scale);
+    for (const eye of eyes) {
+      const delta = shift(eye, aim);
+      ctx.save();
+      ctx.beginPath();
+      for (const p of eye.outline) ctx.lineTo(p.x, p.y);
+      ctx.closePath();
+      ctx.clip();
+      // Fade displacement at the iris perimeter using nested, translated crops.
+      for (let i = 1; i <= 6; i++) {
+        const weight = i / 6;
+        ctx.beginPath();
+        ctx.arc(eye.center.x + delta.x * .5, eye.center.y + delta.y * .5,
+          eye.radius * (2.1 - weight), 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(texture, (left - source.x) / scale + delta.x * weight,
+          (top - source.y) / scale + delta.y * weight, width / scale, height / scale);
+      }
+      ctx.restore();
+    }
+  }
+
+  function createGaze({captureScene, currentEditor, watchGesture}) {
+    let current = null;
+
+    function reset() {
+      const old = current;
+      current = null;
+      old?.watch.cancel();
+      old?.surface?.dispose();
+    }
+
+    function move(actors, point) {
+      if (current) {
+        current.point = point;
+        return;
+      }
+      if (!actors.some(actor => actor.face && actor.eyes !== null)) return;
+      const scene = captureScene();
+      if (!scene) return;
+      const actor = actors.find(a => a.image === scene.sprite.image && a.url === scene.sprite.url &&
+        a.name === scene.sprite.name && a.dialogue === scene.dialogue);
+      if (!actor?.face || actor.eyes === null) return;
+      current = {actor, scene, point, watch: watchGesture(scene, reset), aim: {x: 0, y: 0}};
+    }
+
+    function paint(requestEyes) {
+      if (!current) return false;
+      const state = current;
+      const {actor: {image, face, eyes, url}, watch, point, aim} = state;
+      try {
+        if (!watch.valid() || currentEditor() !== state.scene.editor ||
+            !image.complete || (image.currentSrc || image.src) !== url ||
+            image.naturalWidth !== face.width ||
+            image.naturalHeight !== face.height || document.hidden) return reset();
+        if (eyes === null) return reset();
+        if (eyes === undefined) {
+          requestEyes(state.actor, state.scene);
+          return false;
+        }
+        // A recovering stroke still owns the surface. Its disposal removes
+        // the canvas, waking the hover observer with this last point intact.
+        if (!state.surface && inUse(image)) return false;
+        const rect = image.getBoundingClientRect();
+        const {source, scale} = placement(face, rect, getComputedStyle(image).objectPosition);
+        if (!(scale > 0) || !Number.isFinite(source.x + source.y)) return reset();
+        const target = direction(eyes, {
+          x: (point.x - source.x) / scale, y: (point.y - source.y) / scale
+        });
+        const now = performance.now();
+        const blend = 1 - Math.exp(-Math.min(64, now - (state.time ?? now - 16)) / 42);
+        state.time = now;
+        const moving = Math.hypot(target.x - aim.x, target.y - aim.y) > .01;
+        aim.x += (target.x - aim.x) * (moving ? blend : 1);
+        aim.y += (target.y - aim.y) * (moving ? blend : 1);
+        if (!moving && !aim.x && !aim.y) return reset();
+        if (!state.surface) {
+          state.source = source;
+          state.surface = open(image, face, eyes, source, scale);
+        }
+        if (!state.surface || !state.surface.offset()) return reset();
+        draw(state.surface, eyes, aim, state.source, scale);
+        if (!state.surface.publish()) return reset();
+        return moving;
+      } catch {
+        reset();
+        return false;
+      }
+    }
+
+    return {move, paint, reset};
+  }
+
+  globalThis.ZetaOfficialGazeView = Object.freeze({createGaze});
+})();
