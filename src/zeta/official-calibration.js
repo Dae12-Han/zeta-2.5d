@@ -95,6 +95,13 @@
       zone.y = clamp(point.y, zone.ry, size.height - zone.ry);
     }
 
+    function resize(part, rx, ry) {
+      if (!draft || !canEdit() || !fits(rx, size.width / 2) || !fits(ry, size.height / 2) ||
+          rx === 0 || ry === 0) return;
+      const zone = draft.zones.find(z => z.part === part);
+      if (zone) Object.assign(zone, {rx, ry});
+    }
+
     function moveBoundary(y) {
       if (!draft || !Number.isFinite(y) || !canEdit()) return;
       draft.faceTop = clamp(y, 0, size.height);
@@ -129,7 +136,7 @@
         if (next) draft = next;
         return Boolean(next);
       },
-      move, moveBoundary, apply,
+      move, resize, moveBoundary, apply,
       cancel() { closed = true; draft = null; }
     };
   }

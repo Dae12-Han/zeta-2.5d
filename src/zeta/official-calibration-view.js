@@ -18,6 +18,7 @@
         h2{margin:0;font-size:17px}
         p{margin:6px 0 12px;color:#ddd9ec;word-break:keep-all;white-space:pre-line}
         section{position:relative;margin:auto;touch-action:none;user-select:none;
+          overflow:clip;overflow-clip-margin:12px;
           background:#14131d;border-radius:10px;cursor:crosshair}
         canvas{display:block;width:100%;height:100%}
         button{font:inherit;color:inherit;padding:8px 10px;border:0;border-radius:12px;
@@ -30,8 +31,18 @@
           left:50%;transform:translateX(-50%);background:#201f2bcc;padding:2px 6px;
           border-radius:8px;pointer-events:none}
         section button[data-part=hair]::after{top:auto;bottom:calc(100% + 4px)}
-        section button:focus{border-color:#ffe299;z-index:1}
+        section button[aria-pressed=true]{border-color:#ffe299;background:#ffcd5c38;z-index:1}
         section.invalid button{border-color:#ff978d}
+        #sizes{margin:16px 0 0;padding:9px 12px;border:0;min-width:0;
+          background:#ffffff0a;border-radius:12px;font-size:13px}
+        #sizes div{display:flex;align-items:center;gap:4px;margin-bottom:5px}
+        #sizes button{padding:5px 0;border-radius:8px;flex:1;white-space:nowrap}
+        #sizes button[aria-pressed=true]{background:#ffe299;color:#251e12;font-weight:bold}
+        #sizes #reset{background:none;color:#d4c6ff;flex:none;padding:5px 4px}
+        #sizes label{display:grid;grid-template-columns:auto 1fr 4ch;gap:10px;align-items:center;
+          color:#ddd9ec;line-height:26px}
+        #sizes input{width:100%;min-width:0;accent-color:#c9bbff;cursor:pointer;margin:0}
+        #sizes span{text-align:right;font-variant-numeric:tabular-nums;color:white}
         #boundary{position:absolute;left:0;right:0;height:20px;margin-top:-10px;
           cursor:ns-resize;color:#70f4dc;outline:none}
         #boundary::before{content:"";position:absolute;inset:9px 0 auto;border-top:2px dashed;
@@ -49,6 +60,16 @@
         footer button:nth-child(2){margin-right:auto}
         footer button:last-child{background:#c9bbff;color:#211b35;font-weight:bold}
         button:disabled{opacity:.45;cursor:default}
+        @media (max-height:750px){
+          dialog{padding:10px}
+          h2{font-size:15px}
+          p{font:12px/16px system-ui;margin:2px 0 8px}
+          #sizes{margin-top:12px;padding:5px 8px}
+          #sizes div{margin-bottom:2px}
+          output{margin:3px 0}
+          footer{gap:4px}
+          footer button{padding:6px 8px;font-size:13px}
+        }
       </style>
       <dialog aria-labelledby="title" aria-describedby="hint" lang="ko">
         <h2 id="title">얼굴 위치 보정</h2>
@@ -58,6 +79,11 @@
           <div id="boundary" role="slider" tabindex="0" aria-label="얼굴 보호선"
             aria-orientation="vertical" aria-valuemin="0" hidden><span>보호선</span></div>
         </section>
+        <fieldset id="sizes" aria-label="타원 크기" hidden>
+          <div><button id="reset">원래 크기</button></div>
+          <label>가로<input type="range" min="25" max="200"><span></span></label>
+          <label>세로<input type="range" min="25" max="200"><span></span></label>
+        </fieldset>
         <output role="status"></output>
         <footer><button>다시 지정</button><button>전체 보기</button><button>취소</button><button>적용</button></footer>
       </dialog>`;
@@ -66,6 +92,9 @@
     const box = root.querySelector('aside');
     const canvas = root.querySelector('canvas');
     const boundary = root.querySelector('#boundary');
+    const sizes = root.querySelector('#sizes');
+    const reset = root.querySelector('#reset');
+    const [horizontal, vertical] = sizes.querySelectorAll('input');
     const status = root.querySelector('output');
     const hint = root.querySelector('p');
     const [redraw, zoom, cancel, apply] = root.querySelectorAll('footer button');
@@ -111,11 +140,20 @@
       if (y < crop.y || y > crop.y + crop.h) showImage(null);
       render();
     };
-    const markers = {};
+    let originals = session.face?.zones;
+    let selected = 'hair';
+    const markers = {}, choices = {};
     for (const [part, label] of Object.entries(labels)) {
+      const choice = document.createElement('button');
+      choice.textContent = label;
+      choice.setAttribute('aria-label', label + ' 크기');
+      choice.onclick = () => select(part);
+      choices[part] = choice;
+      reset.before(choice);
       const button = document.createElement('button');
       button.setAttribute('aria-label', label);
       button.dataset.part = part;
+      button.onfocus = () => select(part);
       button.addEventListener('keydown', event => {
         const delta = arrows[event.key];
         if (!event.isTrusted || !delta || drag || session.saving || drawing) return;
@@ -128,9 +166,49 @@
       board.append(button);
     }
 
+    function select(part) {
+      if (drawing || session.saving || drag || selected === part) return;
+      selected = part;
+      render();
+    }
+
+    function syncSizes(face) {
+      const original = originals.find(z => z.part === selected);
+      const zone = face.zones.find(z => z.part === selected);
+      sizes.disabled = session.saving || Boolean(drag);
+      for (const part of Object.keys(labels)) {
+        choices[part].setAttribute('aria-pressed', part === selected);
+        markers[part].setAttribute('aria-pressed', part === selected);
+      }
+      function sync(input, name, radius, start, limit) {
+        input.max = Math.min(200, Math.floor(limit / (2 * start) * 100));
+        input.value = Math.round(radius / start * 100);
+        input.setAttribute('aria-label', labels[selected] + ' ' + name);
+        input.setAttribute('aria-valuetext', input.value + '%');
+        input.nextElementSibling.textContent = input.value + '%';
+      }
+      sync(horizontal, '가로', zone.rx, original.rx, width);
+      sync(vertical, '세로', zone.ry, original.ry, height);
+      reset.disabled = zone.rx === original.rx && zone.ry === original.ry;
+    }
+
+    function resize(event) {
+      if (!event.isTrusted || drawing || drag || session.saving) return;
+      const {rx, ry} = originals.find(z => z.part === selected);
+      const factor = input => event.target === reset ? 1 : input.valueAsNumber / 100;
+      session.resize(selected, rx * factor(horizontal), ry * factor(vertical));
+      keepVisible(selected);
+      render();
+    }
+    horizontal.oninput = vertical.oninput = reset.onclick = resize;
+
     function move(zone, dx, dy) {
       session.move(zone.part, {x: zone.x + dx, y: zone.y + dy});
-      const next = session.face.zones.find(z => z.part === zone.part);
+      keepVisible(zone.part);
+    }
+
+    function keepVisible(part) {
+      const next = session.face.zones.find(z => z.part === part);
       if (next.x - next.rx < crop.x || next.y - next.ry < crop.y ||
           next.x + next.rx > crop.x + crop.w || next.y + next.ry > crop.y + crop.h) {
         if (!drag && crop !== whole) showImage(null);
@@ -150,10 +228,12 @@
       const issue = session.issue;
       lastIssue = issue;
       hint.textContent = drawing ? '머리카락 위쪽부터 턱 끝까지 드래그해 주세요.' :
-        '타원과 보호선을 끌거나 방향키로 옮기세요.\n머리를 쓰다듬으면 보호선 위쪽만 움직여요.';
+        '타원과 보호선을 끌거나 방향키로 옮기세요.\n타원을 고르고 아래에서 크기를 조절하세요.';
       boundary.hidden = drawing;
+      sizes.hidden = drawing;
       for (const marker of Object.values(markers)) marker.hidden = drawing;
       if (!drawing) {
+        syncSizes(face);
         boundary.style.top = (face.faceTop - crop.y) / crop.h * 100 + '%';
         boundary.setAttribute('aria-valuenow', face.faceTop);
         boundary.setAttribute('aria-valuetext', '이미지 위에서 ' + Math.round(face.faceTop) + '픽셀');
@@ -165,15 +245,15 @@
       cancel.disabled = session.saving;
       apply.disabled = drawing || Boolean(issue) || session.saving || Boolean(drag);
       status.textContent = message || (session.saving ? '저장 중…' :
-        drawing ? '' : issue === 'overlap' ? '겹친 부위를 떨어뜨려 주세요.' :
-        issue === 'noHairSpace' || issue === 'redraw' ? '머리 아래로 보호선을 내리거나 다시 지정해 주세요.' :
+        drawing ? '' : issue === 'overlap' ? '겹친 타원을 줄이거나 떨어뜨려 주세요.' :
+        issue === 'noHairSpace' || issue === 'redraw' ? '머리를 줄이거나 보호선을 내려 보세요. 다시 지정할 수도 있어요.' :
         issue === 'surface' ? '현재 이미지 효과로는 터치할 수 없어요. 효과가 끝난 뒤 적용해 주세요.' :
-        issue === 'size' ? '표시 영역이 너무 커요. 다시 지정으로 더 작게 그려 주세요.' :
+        issue === 'size' ? '타원 크기를 더 작게 맞춰 주세요.' :
         issue === 'hair' && face.zones[0].y + face.zones[0].ry >= face.faceTop ?
           '보호선을 머리 타원 아래로 조금 더 내려 주세요.' :
         issue === 'hair' ? '머리 타원과 보호선, 이미지 가장자리 사이에 여백을 두세요.' :
         issue === 'cheek' ? '볼을 이미지 가장자리에서 안쪽으로 옮겨 주세요.' :
-        issue ? '부위를 이미지 가장자리에서 띄워 주세요.' :
+        issue ? '타원을 줄이거나 이미지 가장자리에서 띄워 주세요.' :
         saveFailed ? '저장하지 못했어요. 다시 적용해 주세요.' : '');
     }
 
@@ -247,7 +327,10 @@
       drag = {id: event.pointerId, start, zone, boundaryY: onBoundary ? face.faceTop : null};
       board.setPointerCapture(drag.id);
       if (onBoundary) boundary.focus({preventScroll: true});
-      if (part) markers[part].focus({preventScroll: true});
+      if (part) {
+        selected = part;
+        markers[part].focus({preventScroll: true});
+      }
       render();
     };
     function dragBoundary(y, dy) {
@@ -281,7 +364,11 @@
         move(zone, end.x - start.x, end.y - start.y);
       } else {
         drawing = !session.draw(start, end);
-        if (!drawing) showImage(session.face);
+        if (!drawing) {
+          originals = session.face.zones;
+          selected = 'hair';
+          showImage(session.face);
+        }
       }
       render(drawing ? '가로와 세로가 있는 영역을 그려 주세요.' : '');
       if (!zone && boundaryY === null && !drawing) markers.hair.focus({preventScroll: true});
