@@ -154,7 +154,7 @@
     return rules.sort((a,b)=>a.ids-b.ids || a.classes-b.classes || a.tags-b.tags);
   }
 
-  function hiddenByStyle(element,rules){
+  function textVisibility(element,rules,inherited){
     const styles=[];
     for(const {selector,style} of rules){
       try{if(element.matches(selector))styles.push(style);}catch{continue;}
@@ -170,7 +170,12 @@
       }
       return normal;
     }
-    return value('display')==='none'||value('visibility')==='hidden'||value('opacity')==='0';
+    // Display and opacity can conceal the whole subtree. Visibility is inherited.
+    if(value('display')==='none'||value('opacity')==='0')return null;
+    const own=value('visibility');
+    if(own==='visible'||own==='initial')return 'visible';
+    if(own==='hidden'||own==='collapse')return own;
+    return inherited;
   }
 
   // MutationRecord contains live nodes. Undo one batch in reverse, testing
@@ -184,14 +189,17 @@
       // Leave the unchanged prefix to the browser, including forms and controls.
       const path=[];
       let changed=-1;
-      for(let element=parentOf(node);element!==dialogue;element=parentOf(element)){
+      for(let element=parentOf(node);;element=parentOf(element)){
         if(!element || element===replyForm || path.includes(element))return false;
         if(parents.has(element)||attributes.has(element))changed=path.length;
         path.push(element);
+        if(element===dialogue)break;
       }
-      const anchor=path[changed+1]??dialogue;
-      if(!dialogueArea(anchor,replyForm))return false;
-      if(changed<0)return true;
+      if(changed<0)return dialogueArea(path[0],replyForm);
+      // The dialogue root can itself have historical attributes.
+      const anchor=path[changed+1]??dialogue.parentElement;
+      if(!anchor||anchor.closest(ignoredText)||!anchor.checkVisibility({checkOpacity:true}))return false;
+      let visibility=getComputedStyle(anchor).visibility;
 
       // No live page insertion, text copy or execution of page components.
       inert??=document.implementation.createHTMLDocument('');
@@ -210,10 +218,12 @@
           else copy.setAttribute(key,value);
         }
         parent.append(copy);
-        if(copy.hidden||copy.matches(ignoredText)||hiddenByStyle(copy,rules??=visibilityRules()))return false;
+        if(copy.hidden||copy.matches(ignoredText))return false;
+        visibility=textVisibility(copy,rules??=visibilityRules(),visibility);
+        if(visibility===null)return false;
         parent=copy;
       }
-      return true;
+      return visibility==='visible';
     }
 
     function differs(node){
@@ -235,7 +245,7 @@
         text.set(target,!!oldValue?.trim());
       }else if(type==='attributes'){
         // Ancestors of the portrait are watched separately, without old values.
-        if(target.contains(dialogue) || target.contains(image))continue;
+        if(target!==dialogue && (target.contains(dialogue) || target.contains(image)))continue;
         if(!attributes.has(target))attributes.set(target,new Map());
         attributes.get(target).set(attributeName,oldValue);
         if(differs(target))return true;

@@ -2375,6 +2375,103 @@ test('T06: dialogue history distinguishes moves into hidden storage from hidden 
   } finally { await context.close(); }
 });
 
+// Run the same transitions within one observer delivery and across frames.
+// Check the browser's rendered state independently of the extension's verdict.
+for (const part of ['hair', 'left', 'right']) {
+  test('T06: dialogue root and inherited visibility on ' + part, async () => {
+    const context = await open('');
+    try {
+      const page = await prepareCheeks(context);
+      const point = await cheekCenter(page, part);
+      const editor = page.locator('textarea'), line = page.locator('#line');
+      const canvas = page.locator('main canvas'), body = page.locator('body');
+      await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+      await page.addStyleTag({content: `
+        .stage > .mark, #stage > .mark, .hint, .gone {display:none}
+        .conceal {visibility:hidden}
+        .transparent {opacity:0}
+        .reveal {display:block; visibility:visible; opacity:1}
+      `});
+      const cases = [
+        ['unchanged', false], ['root-show', true], ['inner-show', true], ['root-hide', false],
+        ['show-child', true], ['hide-child', false], ['display-child', false], ['restored', false]
+      ];
+      if (part === 'hair') cases.push(
+        ['root-id', true], ['stable-parent', true], ['opacity-child', false], ['nested', true]
+      );
+      for (const delayed of [false, true]) {
+        for (const [change, visible] of cases) {
+          await line.evaluate((line, change) => {
+            const root = line.parentElement;
+            root.querySelector('[data-pending]')?.remove();
+            root.classList.toggle('stage', change === 'root-show');
+            root.id = change === 'root-id' ? 'stage' : '';
+            if (!['root-show', 'inner-show', 'root-id', 'stable-parent'].includes(change)) return;
+            const pending = document.createElement('p');
+            pending.dataset.pending = '';
+            pending.className = change === 'stable-parent' ? 'conceal' : change === 'inner-show' ? 'hint' : 'mark';
+            pending.textContent = '다음 대사';
+            line.after(pending);
+          }, change);
+          await editor.fill('원문');
+          await page.mouse.move(point.x - 6, point.y);
+          await page.mouse.down();
+          await page.mouse.move(point.x + 6, point.y, {steps: 3});
+          await expect(canvas).toHaveCount(1);
+          const shown = await line.evaluate(async (line, {change, delayed}) => {
+            if (['unchanged', 'restored'].includes(change)) return false;
+            const root = line.parentElement, pending = root.querySelector('[data-pending]');
+            const visible = el => el.getClientRects().length > 0 &&
+              el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+            const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            if (pending && change !== 'stable-parent') {
+              if (visible(pending)) throw new Error('Expected a hidden paragraph before the change');
+              const target = change === 'inner-show' ? pending : root;
+              const key = change === 'root-id' ? 'id' : 'className';
+              const old = target[key];
+              target[key] = '';
+              const seen = visible(pending);
+              if (delayed) await frames();
+              target[key] = old;
+              if (visible(pending)) throw new Error('Expected a hidden paragraph after restoration');
+              return seen;
+            }
+            const parent = pending ?? document.createElement('p');
+            const child = document.createElement('span');
+            if (change === 'root-hide') {
+              root.classList.add('stage');
+              parent.className = 'mark';
+            } else {
+              if (!pending) parent.className = change === 'display-child' ? 'gone'
+                : change === 'opacity-child' ? 'transparent' : 'conceal';
+              if (change !== 'hide-child') child.className = 'reveal';
+            }
+            const leaf = change === 'nested' ? child.appendChild(document.createElement('em')) : child;
+            leaf.textContent = '다음 대사';
+            parent.append(child);
+            if (!pending) line.after(parent);
+            const seen = visible(leaf);
+            if (delayed) await frames();
+            if (pending) child.remove();
+            else parent.remove();
+            if (change === 'root-hide') root.classList.remove('stage');
+            return seen;
+          }, {change, delayed});
+          await page.mouse.up();
+          const label = [part, delayed ? 'two frames' : 'same task', change].join(' ');
+          expect(shown, label).toBe(visible);
+          await expect(canvas).toHaveCount(0);
+          await expect(page.locator('main img')).toHaveCSS('mask-image', 'none');
+          const expected = visible ? '원문' : '원문\n' + (part === 'hair' ? hairAction : pullAction);
+          expect.soft(await editor.inputValue(), label).toBe(expected);
+          await expect(body).toHaveAttribute('data-progress', '0');
+          await expect(body).not.toHaveAttribute('data-sent', 'yes');
+        }
+      }
+    } finally { await context.close(); }
+  });
+}
+
 test('M2 T06/T40: hair aborts on scene or image change, lost canvas, Esc, disable and resize', async () => {
   const context = await open('');
   try {
