@@ -66,6 +66,19 @@ test('one analyzer resolves unregistered historical modules and retains absolute
   assert.match(checkArchitecture(forbidden, [])[0], /역방향 의존/);
 });
 
+test('PR comparison tracks classic this even when a sibling dependency is forbidden', t => {
+  const {commit, compare} = fixture(t);
+  const cheek = 'src/zeta/official-cheek.js', hair = 'src/zeta/official-hair.js';
+  const files = {[cheek]: 'globalThis.ZetaOfficialCheek = {};', [hair]: ''};
+  const base = commit(files, [cheek, hair]);
+  files[hair] = '(() => { const {ZetaOfficialCheek} = this; })();';
+  const target = commit(files, [cheek, hair]);
+  assert.ok(compare(base, target).includes('추가 참조 (1)\n  ' + hair + ' → ' + cheek));
+  files[hair] = 'globalThis.ZetaOfficialCheek;';
+  const equivalent = commit(files, [cheek, hair]);
+  assert.ok(compare(target, equivalent).includes('추가 참조 (0)\n삭제 참조 (0)'));
+});
+
 test('a forbidden store-to-session edge remains comparable and fails the absolute check', t => {
   const {commit, compare} = fixture(t);
   const store = 'src/zeta/official-calibration-store.js';

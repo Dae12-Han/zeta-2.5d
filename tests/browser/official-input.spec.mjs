@@ -2124,6 +2124,69 @@ test('M2 T07: page capture on a sibling preserves only native outside clicks', a
   } finally { await context.close(); }
 });
 
+test('M2 T06: transient dialogue changes retire a stroke even when the initial line is empty', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair');
+    const editor = page.locator('textarea'), canvas = page.locator('main canvas');
+    const actor = page.locator('main img');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    // Removing the dialogue need not mutate any ancestor of the portrait.
+    await page.locator('main section').evaluate(section => {
+      const wrapper = document.createElement('div');
+      section.before(wrapper);
+      wrapper.append(section);
+    });
+    for (const change of ['paragraph', 'empty', 'text', 'container', 'decorations']) {
+      await page.locator('section p').evaluateAll(([speaker, line], change) => {
+        speaker.textContent = change === 'paragraph' ? '인물' : '';
+        line.textContent = change === 'paragraph' ? '첫 장면' : '';
+        if (change === 'text') line.append(document.createTextNode(''));
+      }, change);
+      await editor.fill('원문');
+      await page.mouse.move(hair.x - 6, hair.y);
+      await page.mouse.down();
+      await page.mouse.move(hair.x + 6, hair.y, {steps: 3});
+      await expect(canvas).toHaveCount(1);
+      await page.locator('#line').evaluate((line, change) => {
+        const section = line.closest('section');
+        if (change === 'paragraph') {
+          const next = document.createElement('p');
+          next.innerHTML = '<span>다음 장면</span>';
+          line.after(next);
+          next.remove();
+        } else if (change === 'empty') {
+          line.textContent = '다음 장면';
+          line.textContent = '';
+        } else if (change === 'text') {
+          line.firstChild.data = '다음 장면';
+          line.firstChild.data = '';
+        } else if (change === 'container') {
+          const other = section.cloneNode(true);
+          section.replaceWith(other);
+          other.replaceWith(section);
+        } else {
+          for (const html of ['<span hidden>숨김</span>', '<span aria-hidden="true">장식</span>',
+            '<span style="display:none">숨김</span>', '<span contenteditable="true">입력</span>',
+            '<span role="tooltip">힌트</span>', '<button>버튼</button>', '<span> </span>']) {
+            line.insertAdjacentHTML('afterend', html);
+            line.nextSibling.remove();
+          }
+          const form = section.querySelector('form');
+          form.insertAdjacentHTML('beforeend', '<span>2/5000</span>');
+          form.lastChild.remove();
+        }
+      }, change);
+      await page.mouse.up();
+      await expect(canvas).toHaveCount(0);
+      await expect(actor).toHaveCSS('mask-image', 'none');
+      expect.soft(await editor.inputValue(), change).toBe(change === 'decorations' ? '원문\n' + hairAction : '원문');
+      await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    }
+  } finally { await context.close(); }
+});
+
 test('M2 T06/T40: hair aborts on scene or image change, lost canvas, Esc, disable and resize', async () => {
   const context = await open('');
   try {

@@ -88,13 +88,19 @@ export function isProductModule(file) {
   return /\.[cm]?js$/.test(file) && !/\.test\.[cm]?js$/.test(file);
 }
 
-function walk(node, visit, parent) {
+function walk(node, visit, parent, topLevelThis = true) {
   if (!node?.type) return;
-  visit(node, parent);
+  // Arrows inherit this. A class field's computed key uses the enclosing
+  // receiver, while its initializer and static blocks have their own.
+  if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' ||
+      node.type === 'StaticBlock' || (parent?.type === 'PropertyDefinition' && parent.value === node)) {
+    topLevelThis = false;
+  }
+  visit(node, parent, topLevelThis);
   for (const child of Object.values(node)) {
     if (Array.isArray(child)) {
-      for (const item of child) walk(item, visit, node);
-    } else walk(child, visit, node);
+      for (const item of child) walk(item, visit, node, topLevelThis);
+    } else walk(child, visit, node, topLevelThis);
   }
 }
 
@@ -154,8 +160,12 @@ export function analyzeArchitecture(sources, scripts) {
     // the local parameter for pointer samples in both gesture policies.
     const scopes = analyze(tree, {sourceType, ecmaVersion: 2022, optimistic: true});
     const globals = new Set(scopes.globalScope.through.map(ref => ref.identifier));
-    const isBrowserGlobal = node => globals.has(node) && browserGlobals.has(node.name);
-    walk(tree, (node, parent) => {
+    const classic = file.endsWith('.js');
+    function globalName(node, topLevelThis) {
+      if (classic && topLevelThis && node.type === 'ThisExpression') return 'globalThis';
+      if (globals.has(node)) return node.name;
+    }
+    walk(tree, (node, parent, topLevelThis) => {
       const requireCall = node.type === 'CallExpression' && globals.has(node.callee) && node.callee.name === 'require';
       if (requireCall || node.source) {
         const target = modulePath(file, requireCall ? node.arguments[0] : node.source);
@@ -165,19 +175,21 @@ export function analyzeArchitecture(sources, scripts) {
         } else references.push({file, node, target});
       }
 
-      if (node.type === 'MemberExpression' && isBrowserGlobal(node.object)) {
+      const receiver = node.type === 'MemberExpression' && globalName(node.object, topLevelThis);
+      if (browserGlobals.has(receiver)) {
         const name = apiName(node.property, node.computed);
         if (name) {
           if (parent.type === 'AssignmentExpression' && parent.left === node && parent.operator === '=') {
             if (providers.has(name)) unresolvedAt(file, node, `${name} 등록이 중복됩니다. 소유 모듈을 하나만 두세요.`);
             providers.set(name, file);
           } else references.push({file, node, name});
-        } else if (pure && node.object.name === 'globalThis') {
-          report(file, node, 'globalThis 직접 접근을 제거하고 환경 값은 인자로 전달하세요.');
+        } else if (pure && receiver === 'globalThis') {
+          report(file, node, (node.object.name ?? 'this') + ' 직접 접근을 제거하고 환경 값은 인자로 전달하세요.');
         }
       }
-      if (!globals.has(node)) return;
-      if (isBrowserGlobal(node)) {
+      const identifier = globalName(node, topLevelThis);
+      if (!identifier) return;
+      if (browserGlobals.has(identifier)) {
         const assignment = parent.type === 'AssignmentExpression' || parent.type === 'AssignmentPattern';
         const pattern = parent.type === 'VariableDeclarator' ? parent.id :
           assignment && parent.right === node ? parent.left : null;
@@ -188,14 +200,14 @@ export function analyzeArchitecture(sources, scripts) {
             if (name) references.push({file, node: property, name});
             else onlyApis = false;
           }
-          if (node.name === 'globalThis' && onlyApis) return;
+          if (identifier === 'globalThis' && onlyApis) return;
         }
       }
-      if (node.name === 'globalThis' && parent.object === node) return;
-      if (node.name.startsWith('ZetaOfficial')) {
-        references.push({file, node, name: node.name});
-      } else if (pure && (node.name === 'globalThis' || environment.has(node.name))) {
-        report(file, node, `순수 모듈의 ${node.name} 접근을 어댑터로 옮기고 결과를 인자로 전달하세요.`);
+      if (identifier === 'globalThis' && parent.object === node) return;
+      if (identifier.startsWith('ZetaOfficial')) {
+        references.push({file, node, name: identifier});
+      } else if (pure && (identifier === 'globalThis' || environment.has(identifier))) {
+        report(file, node, `순수 모듈의 ${node.name ?? 'this'} 접근을 어댑터로 옮기고 결과를 인자로 전달하세요.`);
       }
     });
   }

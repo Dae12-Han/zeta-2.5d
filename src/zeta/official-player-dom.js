@@ -36,17 +36,17 @@
     }
     return null;
   }
+  const ignoredText='button,[role="button"],[contenteditable],textarea,[aria-hidden="true"],[role="tooltip"],script,style,svg';
+  function dialogueArea(element,replyForm){
+    return element && !replyForm?.contains(element) && !element.closest(ignoredText) && visible(element);
+  }
   function readDialogue(dialogue,nodes,replyForm){
     // A reply form can include visible counters and validation messages.
     // Never exclude the dialogue itself if a form wraps the entire player.
     const walker=document.createTreeWalker(dialogue,NodeFilter.SHOW_TEXT,{
       acceptNode(node){
-        const element=node.parentElement;
-        if(replyForm?.contains(element))return NodeFilter.FILTER_REJECT;
-        if(!node.textContent.trim()||element.closest('button,[role="button"],[contenteditable],textarea,[aria-hidden="true"],[role="tooltip"],script,style,svg')||!visible(element)){
-          return NodeFilter.FILTER_REJECT;
-        }
-        return NodeFilter.FILTER_ACCEPT;
+        return node.textContent.trim() && dialogueArea(node.parentElement,replyForm)
+          ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
     });
     const lines=[];
@@ -123,20 +123,41 @@
     };
   }
 
+  // Detached additions have no layout. Check their original parent separately
+  // and skip controls and explicitly hidden subtrees within the removed content.
+  function hasDialogueText(node){
+    if(node.nodeType===Node.TEXT_NODE)return !!node.data.trim();
+    if(node.nodeType!==Node.ELEMENT_NODE || node.matches(ignoredText) || node.hidden ||
+       node.style.display==='none' || node.style.visibility==='hidden' || node.style.opacity==='0')return false;
+    return [...node.childNodes].some(hasDialogueText);
+  }
+
   // A → B → A must invalidate the press even if the final snapshot matches.
   function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid){
     let stale=false;
     const containsLine=element=>nodes.some(node=>element.contains(node));
+    function changedText(record){
+      const {target,type,oldValue}=record;
+      if(type==='characterData'){
+        return nodes.includes(target) || (target.nodeType===Node.TEXT_NODE && oldValue?.trim() &&
+          dialogueArea(target.parentElement,replyForm));
+      }
+      if(type!=='childList')return false;
+      if([...record.removedNodes].some(node=>node.contains(dialogue)||node.contains(sprite.image)||containsLine(node))){
+        return true;
+      }
+      // A line can appear and vanish in one batch, including in an empty scene.
+      return dialogue.contains(target) && [...record.addedNodes].some(node=>!dialogue.contains(node) &&
+        dialogueArea(target,replyForm) && hasDialogueText(node));
+    }
     function inspect(records){
       if(stale || !records.length)return;
       // A synchronous round trip may already be invisible in the final DOM.
       for(const record of records){
-        const {target,type,attributeName,removedNodes}=record;
+        const {target,attributeName}=record;
         const changesImage=target===sprite.image && ['src','srcset','alt'].includes(attributeName);
         const hidesActor=attributeName==='hidden' && target.contains(sprite.image);
-        if(changesImage || hidesActor ||
-              (type==='characterData' && nodes.includes(target)) ||
-              (type==='childList' && [...removedNodes].some(node=>node.contains(sprite.image)||containsLine(node))) ||
+        if(changesImage || hidesActor || changedText(record) ||
               (['hidden','aria-hidden'].includes(attributeName) && containsLine(target))){
           invalidate();
           return;
@@ -160,9 +181,13 @@
     }
     const observer=new MutationObserver(inspect);
     observer.observe(dialogue,{
-      subtree:true,childList:true,characterData:true,
+      subtree:true,childList:true,characterData:true,characterDataOldValue:true,
       attributeFilter:['hidden','aria-hidden','class','style']
     });
+    // The dialogue may have a separate wrapper outside the actor's ancestry.
+    for(let parent=dialogue.parentElement;parent&&!parent.contains?.(sprite.image);parent=parent.parentElement){
+      observer.observe(parent,{childList:true});
+    }
     // Watch only the selected actor and its containers during this press.
     // An animation changing the transform alone must not cancel a gesture.
     observer.observe(sprite.image,{attributeFilter:['src','srcset','alt','hidden','class','style']});

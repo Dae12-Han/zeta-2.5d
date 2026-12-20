@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {setImmediate} from 'node:timers/promises';
+import {types} from 'node:util';
 import {runInNewContext} from 'node:vm';
 
 const point = {id: 1, x: 150, y: 66};
@@ -27,8 +28,33 @@ function noReferences(value, forbidden, seen = new Set()) {
   assert.ok(!forbidden.includes(value), 'external reference in touch data');
   if (!value || !['object', 'function'].includes(typeof value) || seen.has(value)) return;
   seen.add(value);
+  // The player runs in a VM context, so instanceof would miss its collections.
+  if (types.isMap(value)) {
+    for (const [key, item] of value) {
+      noReferences(key, forbidden, seen);
+      noReferences(item, forbidden, seen);
+    }
+  } else if (types.isSet(value)) {
+    for (const item of value) noReferences(item, forbidden, seen);
+  }
   for (const key of Reflect.ownKeys(value)) noReferences(value[key], forbidden, seen);
 }
+
+test('touch data checks cross-realm Map keys, values and Set entries even in cycles', () => {
+  const image = {}, signal = {};
+  const forbidden = [image, signal];
+  const {map, set} = runInNewContext('({map: new Map(), set: new Set()})');
+  map.set('links', set);
+  set.add(map);
+  const frame = {zone: {metadata: map}};
+  noReferences(frame, forbidden);
+  for (const leak of [() => map.set(image, 1), () => map.set(1, {image}), () => set.add({signal})]) {
+    leak();
+    assert.throws(() => noReferences(frame, forbidden), /external reference/);
+    map.delete(image);
+    map.delete(1);
+  }
+});
 
 // Use the shipped entry, DOM adapter, policies, router, sessions and both views.
 // Observe the arguments at each boundary without replacing their decisions.
