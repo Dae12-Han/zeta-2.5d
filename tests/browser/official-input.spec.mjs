@@ -1955,6 +1955,50 @@ test('M2 T07: outside release preserves native clicks, both chord orders consume
   } finally { await context.close(); }
 });
 
+test('M2 T07: a passive foreground portrait owns the stroke over a draggable image', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'hair');
+    const editor = page.locator('textarea'), body = page.locator('body');
+    const button = page.getByRole('button', toggle);
+    await page.locator('main img').evaluate(front => {
+      const back = front.cloneNode();
+      back.alt = '뒤 인물';
+      back.style.cssText = 'position:fixed;left:180px;top:8px;object-fit:contain;z-index:1';
+      front.before(back);
+      Object.assign(front.style, {position: 'relative', pointerEvents: 'none', zIndex: 2});
+      back.addEventListener('click', () => document.body.dataset.progress++);
+      back.addEventListener('dragstart', event => {
+        setTimeout(() => { document.body.dataset.blocked = String(event.defaultPrevented); }, 0);
+      });
+    });
+    await expect(page.locator('[data-zone="hair"]')).toHaveCount(2);
+    async function drag(startY, handled) {
+      await body.evaluate(el => { delete el.dataset.blocked; });
+      await page.mouse.move(x, startY);
+      if (handled) await expect(page.locator('[data-hand]')).toBeVisible();
+      await page.mouse.down();
+      await page.mouse.move(x + 10, startY, {steps: 5});
+      await page.mouse.move(x + 12, startY);
+      await expect(body).toHaveAttribute('data-blocked', String(handled), {timeout: 2000});
+      if (handled) await expect(page.locator('img[alt="인물"] + canvas')).toBeVisible();
+      await page.mouse.up();
+    }
+    await drag(y, true);
+    await expect(editor).toHaveValue(hairAction);
+    await expect(body).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    await editor.fill('');
+    await drag(600, false);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await drag(y, false);
+    await expect(editor).toHaveValue('');
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('M2 T07: page capture on a sibling preserves only native outside clicks', async () => {
   const context = await open('');
   try {

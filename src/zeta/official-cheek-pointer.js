@@ -152,7 +152,11 @@
     function preventImageDrag(event) {
       const atEnd = event.currentTarget === win && event.eventPhase === Event.BUBBLING_PHASE;
       if (!atEnd && !event.cancelBubble) return;
-      if (!event.isTrusted || !pointer?.hair || pointer.image !== event.target || event.defaultPrevented) return;
+      if (!event.isTrusted || !pointer?.hair || event.defaultPrevented) return;
+      // A pointer-events:none portrait can own the stroke while the image
+      // underneath received the press and starts Chromium's native drag.
+      const pressedImage = event.target === pointer.element && event.target instanceof win.HTMLImageElement;
+      if (event.target !== pointer.image && !pressedImage) return;
       event.preventDefault();
       if (event.defaultPrevented && !pointer.blockedDrag) {
         pointer.blockedDrag = true;
