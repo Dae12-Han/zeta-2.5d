@@ -8,6 +8,7 @@
 
 | 변경하려는 동작 | 시작할 파일 |
 | --- | --- |
+| 얼굴 위치 계산과 편집 세션, 영역 지정 화면, 이미지별 보정값 저장 | [official-calibration.js](../src/zeta/official-calibration.js), [official-calibration-view.js](../src/zeta/official-calibration-view.js), [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
 | 터치 설정의 기본값, 복원과 저장 실패 처리 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
 | 조작 대상 선택과 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
 | 대사와 캐릭터 이미지 탐색, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
@@ -64,6 +65,7 @@ README, docs 아래 Markdown, 사용법 HTML과 문서 이미지만 변경되면
 - [Chromium 검사](../tests/browser/official-input.spec.mjs)는 모의 제타 화면에서 번들 모델과 샘플 일러스트를 사용합니다. 머리와 볼 조작 검사는 빌드된 확장을 그대로 로드하고 마우스 입력부터 초안과 화면 복원까지 확인합니다. 편집기 단독 검사에는 별도 테스트 호출부를 사용합니다. 실제 서버 답변이나 개인 프로필 복원은 검사하지 않습니다.
 - `npm run test:browser -- --grep "M2|T22|FR-13"`로 [머리 쓰다듬기](plans/head-stroke.md)의 효과와 초안 입력, 한글 조합, 복원 중 장면 교체를 확인합니다. [4단계 검증 기록](head-stroke-validation.md)에 모의 화면 결과와 실제 서비스에서 확인할 항목을 정리했습니다.
 - `npm run test:browser -- --grep NFR-01`로 쓰다듬기, 볼 클릭과 당김을 각각 20회 측정할 수 있습니다. 테스트 결과 폴더의 `reply-ms.json`에 버튼 해제부터 입력 이벤트까지의 시간을 밀리초로 남깁니다.
+- `npm run test:browser -- --grep "calibration|image switch discards|failed storage"`로 [위치 보정](plans/face-calibration.md)을 확인합니다. 시험용 확장의 편집·저장 검사와 배포본의 인물 선택, 적용한 위치에서의 지문 입력, 재시작 복원 검사를 구분합니다.
 - 실제 플레이 화면에서는 터치를 켜고 Shift를 누른 채 터치 버튼을 클릭하면 인식 영역이 표시됩니다. 녹색은 현재 손이 닿은 부위입니다. 같은 조작으로 숨길 수 있습니다. 인물 이동, 메뉴 겹침, 터치 끄기에도 손이 남지 않는지 확인하세요.
 
 [정리 기준과 검증 계획](plans/official-player-only.md) · [과거 검증 기록](README.md) · [이전 개발 안내](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/docs/DEVELOPMENT_GUIDE.md)

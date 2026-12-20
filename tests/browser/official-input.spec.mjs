@@ -2585,3 +2585,202 @@ test('M2 FR-04: a rejected write and a page-owned mask survive recovery without 
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
+
+const calibrationButton = (page, name) => page.getByRole('button', {name, exact: true});
+const calibrationDialog = page => page.getByRole('dialog', {name: '얼굴 위치 보정'});
+
+async function adjustCheek(page) {
+  const marker = calibrationButton(page, '왼쪽 볼');
+  const box = await marker.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + box.height * 1.3, {steps: 5});
+  await page.mouse.up();
+  await marker.press('ArrowDown');
+}
+
+test('calibration T18/33/34/43: apply, cancel, restart and switch images in the packaged player', async ({}, info) => {
+  const profile = info.outputPath('profile');
+  let context = await open(profile);
+  try {
+    let page = await prepareCheeks(context);
+    const edit = calibrationButton(page, '위치 보정');
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    const before = await cheekCenter(page, 'left');
+    await edit.press('Enter');
+    await expect(calibrationDialog(page)).toBeVisible();
+    // Opening a detected face must position the controls in the zoomed crop.
+    const cheek = calibrationButton(page, '왼쪽 볼');
+    const zoomed = await cheek.boundingBox();
+    await calibrationButton(page, '전체 보기').click();
+    await calibrationButton(page, '얼굴 확대').click();
+    expect(await cheek.boundingBox()).toEqual(zoomed);
+    await adjustCheek(page);
+    await page.keyboard.press('Escape');
+    await expect(edit).toBeFocused();
+    await expect(page.locator('[data-zone="left"]')).toBeVisible();
+    expect(await cheekCenter(page, 'left')).toEqual(before);
+    await edit.click();
+    await adjustCheek(page);
+    await calibrationButton(page, '적용').click();
+    await expect(edit).toBeFocused();
+    await expect(page.locator('[data-zone="left"]')).toBeVisible();
+    const after = await cheekCenter(page, 'left');
+    expect(after.y).toBeGreaterThan(before.y + 10);
+    await page.mouse.click(before.x, before.y);
+    await expect(editor).toHaveValue('원문');
+    await page.mouse.click(after.x, after.y);
+    await expect(editor).toHaveValue('원문\n' + action);
+    await edit.click();
+    await expect(page.locator('main canvas,[data-hand]')).toHaveCount(0);
+    await adjustCheek(page);
+    await calibrationButton(page, '취소').click();
+    await expect(editor).toHaveValue('원문\n' + action);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await context.close();
+
+    context = await open(profile);
+    page = context.pages()[0];
+    await page.setViewportSize({width: 1000, height: 900});
+    await page.goto(room + '-another');
+    await page.locator('main img').evaluate(img => { img.width = 760; img.height = 680; });
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone="left"]')).toBeVisible();
+    expect(await cheekCenter(page, 'left')).toEqual(after);
+    await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
+    const change = name => page.locator('main img').evaluate((img, name) => {
+      img.src = 'https://assets-labs.zeta-ai.io/assets/' + name + '.webp';
+    }, name);
+    const y = () => page.locator('[data-zone="left"]').evaluateAll(nodes => {
+      const rect = nodes[0]?.getBoundingClientRect();
+      return rect && rect.y + rect.height / 2;
+    });
+    await change('other');
+    await expect.poll(y).toBe(before.y);
+    await change('actor');
+    await expect.poll(y).toBe(after.y);
+  } finally { await context.close(); }
+});
+
+test('calibration T35/36/41: manual placement enables M2, M9, M10 and a saved face skips detection', async ({}, info) => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const image = page.locator('main img'), editor = page.locator('textarea');
+    const auto = await cheekCenter(page, 'left');
+    let calls = 0;
+    // Keep the actual portrait in the page. Only the detector fetch is unavailable.
+    await context.route('**/manual.webp', route => {
+      if (route.request().resourceType() === 'image') return route.fallback();
+      calls++;
+      return route.fulfill({status: 404, body: ''});
+    });
+    await image.evaluate(img => { img.src = 'https://assets-labs.zeta-ai.io/assets/manual.webp'; });
+    const draw = calibrationButton(page, '영역 지정');
+    await expect(draw).toBeVisible();
+    expect(calls).toBe(1);
+    await editor.fill('기존 대사');
+    const dialog = calibrationDialog(page);
+    async function place() {
+      await draw.click();
+      await expect(dialog).toContainText('머리카락');
+      const box = await dialog.locator('canvas').boundingBox();
+      await page.mouse.move(box.x + box.width * .408, box.y + box.height * .049);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * .593, box.y + box.height * .183, {steps: 5});
+      await page.mouse.up();
+      await expect(calibrationButton(page, '머리')).toBeFocused();
+    }
+    await place();
+    await adjustCheek(page);
+    await page.keyboard.press('Escape');
+    await expect(draw).toBeFocused();
+    await expect(page.locator('[data-zone]')).toHaveCount(0);
+    await place();
+    await page.screenshot({path: info.outputPath('manual-preview.png')});
+    await calibrationButton(page, '왼쪽 볼').press('ArrowRight');
+    await expect(editor).toHaveValue('기존 대사');
+    await expect(page.locator('main canvas,[data-hand]')).toHaveCount(0);
+    await calibrationButton(page, '적용').click();
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    const hair = await cheekCenter(page, 'hair'), left = await cheekCenter(page, 'left');
+    // Compare the sample portrait's eyes through chin with debug overlays hidden.
+    const button = page.getByRole('button', toggle);
+    await button.click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(0);
+    const clip = {x: 330, y: 30, width: 105, height: 110};
+    await page.mouse.move(hair.x, hair.y);
+    await page.locator('[data-hand]').evaluate(hand => hand.style.opacity = '0');
+    const face = await page.screenshot({clip, path: info.outputPath('manual-before.png')});
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 9, hair.y);
+    const patch = page.locator('main canvas');
+    await expect(patch).toBeVisible();
+    const bounds = await patch.boundingBox();
+    expect(bounds.y + bounds.height).toBeLessThan(Math.min(auto.y, left.y));
+    expect(bounds.y + bounds.height).toBeLessThan(78);
+    const stroke = await page.screenshot({clip, path: info.outputPath('manual-stroke.png')});
+    const diff = await changes(page, face, stroke, clip, bounds);
+    expect(diff.inside).toBeGreaterThan(10);
+    expect(diff.outside).toBe(0);
+    await page.mouse.up();
+    await expect(editor).toHaveValue('기존 대사\n' + hairAction);
+    await page.mouse.click(left.x, left.y);
+    await page.mouse.move(left.x, left.y);
+    await page.mouse.down();
+    await page.mouse.move(left.x + 7, left.y);
+    await page.mouse.up();
+    await expect(editor).toHaveValue(['기존 대사', hairAction, action, pullAction].join('\n'));
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress','0');
+    await button.click();
+    await expect(calibrationButton(page, '위치 보정')).toHaveCount(0);
+    await button.click();
+    await button.click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    expect(await cheekCenter(page, 'left')).toEqual(left);
+    await image.evaluate(img => { img.style.width = '75vw'; });
+    await page.setViewportSize({width: 600, height: 900});
+    await expect.poll(async () => (await cheekCenter(page, 'left')).x).toBeLessThan(left.x - 100);
+    await editor.fill('');
+    await page.mouse.click(left.x, left.y);
+    await expect(editor).toHaveValue('');
+    const resized = await cheekCenter(page, 'left');
+    await page.mouse.click(resized.x, resized.y);
+    await expect(editor).toHaveValue(action);
+    expect(calls).toBe(1);
+  } finally { await context.close(); }
+});
+
+test('calibration T37: actor selection and invalidation discard an unfinished edit', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    await page.locator('main img').evaluate(img => {
+      const other = img.cloneNode();
+      other.alt = '다른 인물';
+      other.src = 'https://assets-labs.zeta-ai.io/assets/other.webp';
+      other.style.cssText = 'position:fixed;left:430px;top:0;object-fit:contain';
+      img.after(other);
+    });
+    await expect(page.locator('[data-zone="left"]')).toHaveCount(2);
+    const edit = calibrationButton(page, '위치 보정');
+    const dialog = calibrationDialog(page);
+    await edit.click();
+    await calibrationButton(page, '2. 다른 인물').click();
+    await adjustCheek(page);
+    await page.locator('img[alt="다른 인물"]').evaluate(img => img.remove());
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-zone="left"]')).toHaveCount(1);
+    await edit.click();
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => history.pushState({}, '', location.pathname + '-next'));
+    await expect(dialog).toHaveCount(0);
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});

@@ -188,6 +188,7 @@
       if (!isEditorScroll?.(event.target)) cancel();
     }, options);
     signal.addEventListener('abort', cancel, {once: true});
+    return cancel;
   }
 
   globalThis.ZetaOfficialCheekPointer = Object.freeze({mount});

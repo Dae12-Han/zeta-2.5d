@@ -2,7 +2,7 @@
  'use strict';
  const {project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,acceptHair}){
+ function start({root,signal,resolve,notify,registerPick,acceptHair,readCalibration,onActors}){
   const cache=new Map();
   const frame=document.createElement('iframe');
   frame.hidden=true;
@@ -13,7 +13,7 @@
   const channel=new MessageChannel();
   const port=channel.port1;
   let ready=false,id=0,actors=[],pending=null,point=null,marked=null,debug=false;
-  let refreshFrame=0,paintFrame=0,timer;
+  let refreshFrame=0,paintFrame=0,timer,paused=false,detecting=false;
   const markers=[];
   const moving=new Set();
   const diagnostic=document.createElement('output');
@@ -107,10 +107,21 @@
   }
   registerPick?.({
    pick(x,y){
-    if(signal.aborted||document.hidden||pending||!sameScene(resolve()))return null;
+    if(paused||signal.aborted||document.hidden||pending||!sameScene(resolve()))return null;
     return locate({x,y}).hit;
    },
-   actorFor(token){return actors.find(actor=>actor.token===token);}
+   actorFor(token){return actors.find(actor=>actor.token===token);},
+   pause(value){
+    paused=value;
+    leave();
+    schedulePaint();
+   },
+   apply(actor,face){
+    if(!actors.includes(actor)||signal.aborted||!sameScene(resolve()))return;
+    assign(actor,face);
+    advance();
+    schedulePaint();
+   }
   });
   function paint(){
    paintFrame=0;
@@ -122,11 +133,12 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const {target,zones,hit:selection}=locate(point);
+   const {target,zones,hit:selection}=paused?{zones:[]}:locate(point);
    const active=selection?.zone;
    const part=active?.part;
    while(markers.length>(debug?zones.length:0))markers.pop().remove();
-   if(debug){
+   if(paused)diagnostic.remove();
+   else if(debug){
     diagnostic.textContent=toggle.getAttribute('aria-description')+' · '+actors.length+'명 · '+zones.length+'개'+
      (active?' · 호버 '+active.part:'');
     diagnostic.textContent+=' '+actors.filter(a=>!a.face&&a.stage).map(a=>a.stage).join(', ');
@@ -161,37 +173,54 @@
   }
   // One inference at a time. An undefined result is queued, null means detection failed.
   function submit(){
-   if(ready && pending)port.postMessage({id,url:pending.url});
+   if(ready && pending && detecting)port.postMessage({id,url:pending.url});
   }
   function sameScene(next){
-   return actors.length===next.length&&actors.every(({image,url},i)=>image===next[i].image&&url===next[i].url);
+   return actors.length===next.length&&actors.every(({image,url,name,width,height},i)=>
+    image===next[i].image&&url===next[i].url&&name===next[i].name&&
+    width===image.naturalWidth&&height===image.naturalHeight);
+  }
+  function assign(source,face){
+   for(const actor of actors){
+    if(actor.url===source.url&&actor.width===source.width&&actor.height===source.height)actor.face=face;
+   }
   }
   function finish(face){
+   detecting=false;
    clearTimeout(timer);
    if(signal.aborted||!pending)return;
    if(document.hidden||!sameScene(resolve())){
     refresh();
     return;
    }
-   if(face){
-    if(cache.size>=12)cache.delete(cache.keys().next().value);
-    cache.set(pending.url,face);
-   }
-   for(const actor of actors)if(actor.url===pending.url)actor.face=face;
+   assign(pending,face);
    pending=null;
    advance();
    schedulePaint();
   }
-  function advance(){
+  async function advance(){
    pending=actors.find(actor=>actor.face===undefined);
    if(!pending){
     const failed=actors.length&&!actors.some(actor=>actor.face);
     setStatus(!actors.length?'캐릭터를 기다리는 중':failed?'얼굴을 찾지 못했어요.':'머리와 양쪽 볼 인식 완료');
-    if(failed)notify('얼굴을 찾지 못했어요.');
+    if(failed)notify('얼굴을 찾지 못했어요. 영역 지정을 눌러 주세요.');
+    onActors(actors);
     return;
    }
-   id++;
+   const request=++id,actor=pending;
    setStatus('얼굴 인식 중');
+   // Read applied coordinates first. Only automatic detections are cached.
+   let saved,failed=false;
+   try{
+    saved=await readCalibration(actor.url,{width:actor.width,height:actor.height});
+   }catch{failed=true;}
+   if(signal.aborted||id!==request||pending?.token!==actor.token)return;
+   if(document.hidden||!sameScene(resolve()))return refresh();
+   if(failed)notify('보정값을 읽지 못해 자동 인식을 사용해요.');
+   if(saved)return finish(saved);
+   const cached=cache.get(actor.url);
+   if(cached&&cached.width===actor.width&&cached.height===actor.height)return finish(cached);
+   detecting=true;
    if(!frame.isConnected)root.append(frame);
    submit();
    timer=setTimeout(()=>{
@@ -202,7 +231,14 @@
   }
   port.onmessage=({data})=>{
    if(data.ready){ready=true;submit();return;}
-   if(data.id===id&&pending){pending.stage=data.stage;finish(data.face);}
+   if(data.id===id&&pending&&detecting){
+    pending.stage=data.stage;
+    if(data.face){
+     if(cache.size>=12)cache.delete(cache.keys().next().value);
+     cache.set(pending.url,data.face);
+    }
+    finish(data.face);
+   }
   };
   frame.addEventListener('load',()=>{
    frame.contentWindow.postMessage('zeta-face-port',new URL(detectorURL).origin,[channel.port2]);
@@ -214,6 +250,8 @@
    const next=document.hidden?[]:resolve();
    if(!sameScene(next)){
     id++;
+    detecting=false;
+    onActors([]);
     clearTimeout(timer);
     clearCursor();
     resize.disconnect();
@@ -223,7 +261,8 @@
     for(const actor of actors){
      actor.token=Symbol();
      resize.observe(actor.image);
-     actor.face=cache.get(actor.url);
+     actor.width=actor.image.naturalWidth;
+     actor.height=actor.image.naturalHeight;
     }
     advance();
    }else actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
@@ -251,7 +290,7 @@
   // Scrolling can place the pointer over a different part without a pointermove.
   for(const type of ['pointerover','pointermove','pointerdown','pointerup','wheel']){
    document.addEventListener(type,event=>{
-    if(!event.isTrusted||(type!=='wheel'&&event.pointerType!=='mouse'))return;
+    if(paused||!event.isTrusted||(type!=='wheel'&&event.pointerType!=='mouse'))return;
     point={x:event.clientX,y:event.clientY,down:Boolean(event.buttons&1)};
     schedulePaint();
    },options);
@@ -261,7 +300,13 @@
   window.addEventListener('blur',leave,{signal});
   document.addEventListener('pointerout',e=>{if(!e.relatedTarget)leave();},options);
   document.addEventListener('pointercancel',leave,options);
-  document.addEventListener('visibilitychange',scheduleRefresh,options);
+  document.addEventListener('visibilitychange',()=>{
+   // Hidden tabs may not get another animation frame before being shown.
+   if(document.hidden){
+    cancelAnimationFrame(refreshFrame);
+    refresh();
+   }else scheduleRefresh();
+  },options);
   document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement)scheduleRefresh();},options);
   window.addEventListener('scroll',schedulePaint,options);
   window.addEventListener('resize',scheduleRefresh,options);
