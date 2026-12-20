@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import geometry from './official-calibration-geometry.js';
 import calibration from './official-calibration.js';
 import store from './official-calibration-store.js';
 import math from './official-touch-math.js';
@@ -11,23 +14,23 @@ import {zonesForFace} from '../character/official-zones.mjs';
 
 const size = {width: 300, height: 400};
 const a = {x: 0, y: 0}, b = {x: 200, y: 200};
-const manual = () => calibration.placeFace(size, a, b);
+const manual = () => geometry.placeFace(size, a, b);
 const edit = options => calibration.createCalibration({size, valid: () => true, ...options});
 
 test('T35/41: reverse drawing and offset preserve the source ellipses', () => {
-  assert.deepEqual(calibration.placeFace(size, b, a), manual());
+  assert.deepEqual(geometry.placeFace(size, b, a), manual());
   const face = manual();
   assert.deepEqual(face.zones, [
     {part: 'hair', x: 100, y: 26, rx: 70, ry: 22},
     {part: 'left', x: 46, y: 130, rx: 26, ry: 20},
     {part: 'right', x: 154, y: 130, rx: 26, ry: 20}
   ]);
-  const small = calibration.placeFace(size, a, {x: 100, y: 100});
+  const small = geometry.placeFace(size, a, {x: 100, y: 100});
   assert.deepEqual(small.zones[1], {part: 'left', x: 23, y: 65, rx: 13, ry: 10});
-  const offset = calibration.placeFace(size, {x: 100, y: 200}, {x: 300, y: 400});
+  const offset = geometry.placeFace(size, {x: 100, y: 200}, {x: 300, y: 400});
   assert.equal(offset.zones[1].x, 146);
   assert.equal(offset.zones[1].y, 330);
-  assert.equal(calibration.issue(offset), null);
+  assert.equal(geometry.issue(offset), null);
 });
 
 test('reject empty and out-of-bounds selections, keep prior preview on failed redraw', () => {
@@ -70,9 +73,9 @@ test('FR-09: dissimilar ellipses can overlap away from their centres', () => {
   face.faceTop = 70;
   Object.assign(face.zones[0], {x: 100, y: 60, rx: 80, ry: 5});
   Object.assign(face.zones[1], {x: 170, y: 100, rx: 4, ry: 45});
-  assert.equal(calibration.issue(face), 'overlap');
+  assert.equal(geometry.issue(face), 'overlap');
   face.zones[1].x = 183;
-  assert.equal(calibration.issue(face), null);
+  assert.equal(geometry.issue(face), null);
 });
 
 test('T18/43: edits from detection never change original shape or commit after cancel', async () => {
@@ -268,7 +271,7 @@ test('T33/35: a restored manual selection can be redrawn lower and saved again',
   session.draw(from, to);
   assert.equal(session.issue, null);
   assert.equal(session.face.faceTop, 260);
-  assert.deepEqual(await session.apply(), calibration.placeFace(size, from, to));
+  assert.deepEqual(await session.apply(), geometry.placeFace(size, from, to));
   assert.deepEqual(await local.read(url, size), session.face);
 
   // Without a provenance marker, the saved boundary could have been detected.
@@ -401,6 +404,30 @@ test('T18: an off-image forehead leaves no safe hair space even after redraw', a
     assert.equal(session.issue, 'noHairSpace');
     assert.equal(await session.apply(), null);
   }
+});
+
+test('storage validates and copies calibration with only the geometry script loaded', async () => {
+  // The extension's storage adapter must work without loading the edit session.
+  const context = {crypto: webcrypto, TextEncoder};
+  for (const file of ['official-calibration-geometry.js', 'official-calibration-store.js']) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.doesNotThrow(() => runInNewContext(source, context, {filename: file}));
+  }
+  const url = 'https://assets-labs.zeta-ai.io/assets/independent.webp';
+  const data = {};
+  const local = context.ZetaOfficialCalibrationStore.createCalibrationStore({
+    get: async () => data, set: async record => Object.assign(data, record)
+  });
+  const face = manual();
+  await local.write(url, {...face, eyes: []});
+  const saved = Object.values(data)[0];
+  assert.deepEqual(structuredClone(saved), face);
+  const restored = await local.read(url, size);
+  restored.zones[0].rx = 0;
+  assert.deepEqual(structuredClone(saved), face);
+  assert.throws(() => local.write(url, restored), /Invalid calibration/);
+  saved.zones[0].rx = 0;
+  assert.equal(await local.read(url, size), null);
 });
 
 test('FR-18: v1 calibration remains bidirectionally compatible without persisting eye geometry', async () => {

@@ -67,7 +67,7 @@
     }
   }
 
-  function createGaze({captureScene, currentEditor, watchGesture}) {
+  function createGaze({captureScene, currentEditor, imageRect}) {
     let current = null;
 
     function reset() {
@@ -91,10 +91,9 @@
         return target?.actor;
       });
       if (!scene) return;
-      const actor = actors.find(a => a.image === scene.sprite.image && a.url === scene.sprite.url &&
-        a.name === scene.sprite.name && a.dialogue === scene.dialogue);
+      const actor = actors.find(scene.matchesActor);
       if (!actor?.face || (!waiting && actor.eyes === null)) return;
-      current = {actor, scene, point, pointedActor, waiting, actors, watch: watchGesture(scene, reset), aim: {x: 0, y: 0}};
+      current = {actor, scene, point, pointedActor, waiting, actors, watch: scene.watch(reset), aim: {x: 0, y: 0}};
     }
 
     function paint(requestEyes, exposed) {
@@ -127,8 +126,8 @@
         // A recovering stroke still owns the surface. Its disposal removes
         // the canvas, waking the hover observer with this last point intact.
         if (!state.surface && inUse(image)) return false;
-        const rect = image.getBoundingClientRect();
-        const {source, scale} = placement(face, rect, getComputedStyle(image).objectPosition);
+        const {width, height} = face;
+        const {source, scale} = placement({width, height}, imageRect(image), getComputedStyle(image).objectPosition);
         if (!(scale > 0) || !Number.isFinite(source.x + source.y)) return reset();
         const patch = eyePatch(eyes, source, scale);
         const visible = exposed(image, patch, eyeProbes(eyes, source, scale));

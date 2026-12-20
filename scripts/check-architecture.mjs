@@ -3,36 +3,74 @@ import path, {posix} from 'node:path';
 import {parse} from 'acorn';
 import {analyze} from 'eslint-scope';
 
-// Classify whole production modules only. Input and hover also contain DOM adapters.
-const layers = new Map([
-  ['src/character/face-geometry.mjs', 'policy'],
-  ['src/character/official-zones.mjs', 'policy'],
-  ['src/zeta/official-calibration.js', 'policy'],
-  ['src/zeta/official-cheek.js', 'policy'],
-  ['src/zeta/official-draft.js', 'policy'],
-  ['src/zeta/official-gaze.js', 'policy'],
-  ['src/zeta/official-gaze-view.js', 'adapter'],
-  ['src/zeta/official-hair.js', 'policy'],
-  ['src/zeta/official-hover-policy.js', 'policy'],
-  ['src/zeta/official-scene.js', 'policy'],
-  ['src/zeta/official-toggle-layout.js', 'policy'],
-  ['src/zeta/official-touch-math.js', 'policy'],
-  ['src/zeta/official-touch-router.js', 'policy'],
-  ['src/zeta/official-touch-settings.js', 'policy'],
-  ['src/character/face-auto.mjs', 'adapter'],
-  ['src/zeta/official-input.js', 'adapter'],
-  ['src/zeta/official-hover.js', 'adapter'],
-  ['src/zeta/official-calibration-store.js', 'adapter'],
-  ['src/zeta/official-calibration-view.js', 'adapter'],
-  ['src/zeta/official-cheek-pointer.js', 'adapter'],
-  ['src/zeta/official-cheek-view.js', 'adapter'],
-  ['src/zeta/official-hair-view.js', 'adapter'],
-  ['src/zeta/official-player-dom.js', 'adapter'],
-  ['src/zeta/official-toggle-view.js', 'adapter'],
-  ['src/zeta/official-touch-surface.js', 'adapter'],
-  ['src/character/detect.mjs', 'entry'],
-  ['src/zeta/official-player.js', 'entry'],
+const allowed = {
+  domain: ['domain'],
+  application: ['domain'],
+  adapters: ['domain', 'application', 'adapters'],
+  infrastructure: ['domain', 'infrastructure'],
+  bootstrap: ['domain', 'application', 'adapters', 'infrastructure'],
+};
+
+// Classify whole production modules. A session may also contain local calculations.
+const layers = new Map();
+function register(role, files) {
+  if (!Object.hasOwn(allowed, role)) throw new Error(`${role} 모듈 역할의 의존 규칙이 없습니다.`);
+  for (const file of files) {
+    if (layers.has(file)) throw new Error(`${file} 모듈 역할이 중복됩니다.`);
+    layers.set(file, role);
+  }
+}
+register('domain', [
+  'src/character/face-geometry.mjs',
+  'src/character/official-zones.mjs',
+  'src/zeta/official-calibration-geometry.js',
+  'src/zeta/official-draft.js',
+  'src/zeta/official-gaze.js',
+  'src/zeta/official-hover-policy.js',
+  'src/zeta/official-scene.js',
+  'src/zeta/official-toggle-layout.js',
+  'src/zeta/official-touch-math.js',
 ]);
+register('application', [
+  'src/zeta/official-action-session.js',
+  'src/zeta/official-calibration.js',
+  'src/zeta/official-cheek.js',
+  'src/zeta/official-face-resolution.js',
+  'src/zeta/official-hair.js',
+  'src/zeta/official-player-session.js',
+  'src/zeta/official-touch-router.js',
+  'src/zeta/official-touch-settings.js',
+]);
+register('adapters', [
+  'src/zeta/official-calibration-view.js',
+  'src/zeta/official-cheek-pointer.js',
+  'src/zeta/official-cheek-view.js',
+  'src/zeta/official-gaze-view.js',
+  'src/zeta/official-hair-view.js',
+  'src/zeta/official-hover.js',
+  'src/zeta/official-toggle-view.js',
+  'src/zeta/official-touch-surface.js',
+]);
+register('infrastructure', [
+  'src/character/face-auto.mjs',
+  'src/zeta/official-calibration-store.js',
+  'src/zeta/official-detector-client.js',
+  'src/zeta/official-input.js',
+  'src/zeta/official-player-dom.js',
+]);
+register('bootstrap', [
+  'src/character/detect.mjs',
+  'src/zeta/official-player.js',
+]);
+
+// Ports currently live on function parameters. Only standalone contracts belong here.
+const applicationContracts = new Set();
+function permits(from, targetRole, target) {
+  if (allowed[from].includes(targetRole)) return true;
+  return (from === 'application' || from === 'infrastructure') &&
+    targetRole === 'application' && applicationContracts.has(target);
+}
+
 const browserGlobals = new Set(['globalThis', 'window', 'self']);
 const environment = new Set([
   'window', 'document', 'chrome', 'browser', 'self', 'navigator', 'location', 'history',
@@ -46,13 +84,23 @@ const environment = new Set([
   'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'process', 'global', 'Buffer',
 ]);
 
-function walk(node, visit, parent) {
+export function isProductModule(file) {
+  return /\.[cm]?js$/.test(file) && !/\.test\.[cm]?js$/.test(file);
+}
+
+function walk(node, visit, parent, topLevelThis = true) {
   if (!node?.type) return;
-  visit(node, parent);
+  // Arrows inherit this. A class field's computed key uses the enclosing
+  // receiver, while its initializer and static blocks have their own.
+  if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' ||
+      node.type === 'StaticBlock' || (parent?.type === 'PropertyDefinition' && parent.value === node)) {
+    topLevelThis = false;
+  }
+  visit(node, parent, topLevelThis);
   for (const child of Object.values(node)) {
     if (Array.isArray(child)) {
-      for (const item of child) walk(item, visit, node);
-    } else walk(child, visit, node);
+      for (const item of child) walk(item, visit, node, topLevelThis);
+    } else walk(child, visit, node, topLevelThis);
   }
 }
 
@@ -74,22 +122,35 @@ function apiName(key, computed) {
 
 // Content scripts publish globals rather than ES exports. Resolve consumers only
 // after all producers are known, independently of filesystem enumeration order.
-export function checkArchitecture(sources, scripts) {
+export function analyzeArchitecture(sources, scripts) {
   const errors = [];
-  for (const script of scripts) {
-    if (!sources.has(script)) errors.push(`manifest에 등록한 ${script} 파일을 찾을 수 없습니다.`);
+  // A layer violation still has a known target. An unresolved edge makes
+  // a historical comparison incomplete, even if both trees miss it.
+  const unresolved = [];
+  function resolutionError(message) {
+    unresolved.push(message);
+    errors.push(message);
+  }
+  const loadOrder = new Map();
+  for (const [index, script] of scripts.entries()) {
+    const location = `extension/manifest.json content_scripts[0].js[${index}]`;
+    if (!sources.has(script)) resolutionError(`${location} ${script} 파일을 찾을 수 없습니다.`);
+    if (loadOrder.has(script)) errors.push(`${location} ${script} 등록이 중복됩니다.`);
+    else loadOrder.set(script, index);
   }
   const providers = new Map();
   const references = [];
   const graph = new Map();
-  const report = (file, node, message) => errors.push(`${file}:${node.loc.start.line} ${message}`);
+  const diagnostic = (file, node, message) => `${file}:${node.loc.start.line} ${message}`;
+  const report = (file, node, message) => errors.push(diagnostic(file, node, message));
+  const unresolvedAt = (file, node, message) => resolutionError(diagnostic(file, node, message));
 
   for (const [file, text] of sources) {
     const layer = layers.get(file);
     if (!layer) {
-      errors.push(`${file} 모듈 역할을 확인하고 check-architecture.mjs의 layers에 등록하세요.`);
-      continue;
+      errors.push(`${file}:1 모듈 역할을 확인하고 check-architecture.mjs의 layers에 등록하세요.`);
     }
+    const pure = layer === 'domain' || layer === 'application';
     graph.set(file, []);
     const sourceType = file.endsWith('.mjs') ? 'module' : 'script';
     const tree = parse(text, {
@@ -99,30 +160,36 @@ export function checkArchitecture(sources, scripts) {
     // the local parameter for pointer samples in both gesture policies.
     const scopes = analyze(tree, {sourceType, ecmaVersion: 2022, optimistic: true});
     const globals = new Set(scopes.globalScope.through.map(ref => ref.identifier));
-    const isBrowserGlobal = node => globals.has(node) && browserGlobals.has(node.name);
-    walk(tree, (node, parent) => {
+    const classic = file.endsWith('.js');
+    function globalName(node, topLevelThis) {
+      if (classic && topLevelThis && node.type === 'ThisExpression') return 'globalThis';
+      if (globals.has(node)) return node.name;
+    }
+    walk(tree, (node, parent, topLevelThis) => {
       const requireCall = node.type === 'CallExpression' && globals.has(node.callee) && node.callee.name === 'require';
       if (requireCall || node.source) {
         const target = modulePath(file, requireCall ? node.arguments[0] : node.source);
         if (file === 'src/character/face-auto.mjs' && target === 'vendor/mediapipe/vision_bundle.mjs') return;
         if (!target || !sources.has(target)) {
-          report(file, node, '의존 대상을 확인할 수 없습니다. 실제 소스의 상대 경로를 문자열로 지정하세요.');
+          unresolvedAt(file, node, '의존 대상을 확인할 수 없습니다. 실제 소스의 상대 경로를 문자열로 지정하세요.');
         } else references.push({file, node, target});
       }
 
-      if (node.type === 'MemberExpression' && isBrowserGlobal(node.object)) {
+      const receiver = node.type === 'MemberExpression' && globalName(node.object, topLevelThis);
+      if (browserGlobals.has(receiver)) {
         const name = apiName(node.property, node.computed);
         if (name) {
           if (parent.type === 'AssignmentExpression' && parent.left === node && parent.operator === '=') {
-            if (providers.has(name)) report(file, node, `${name} 등록이 중복됩니다. 소유 모듈을 하나만 두세요.`);
+            if (providers.has(name)) unresolvedAt(file, node, `${name} 등록이 중복됩니다. 소유 모듈을 하나만 두세요.`);
             providers.set(name, file);
           } else references.push({file, node, name});
-        } else if (layer === 'policy' && node.object.name === 'globalThis') {
-          report(file, node, 'globalThis 직접 접근을 제거하고 환경 값은 인자로 전달하세요.');
+        } else if (pure && receiver === 'globalThis') {
+          report(file, node, (node.object.name ?? 'this') + ' 직접 접근을 제거하고 환경 값은 인자로 전달하세요.');
         }
       }
-      if (!globals.has(node)) return;
-      if (isBrowserGlobal(node)) {
+      const identifier = globalName(node, topLevelThis);
+      if (!identifier) return;
+      if (browserGlobals.has(identifier)) {
         const assignment = parent.type === 'AssignmentExpression' || parent.type === 'AssignmentPattern';
         const pattern = parent.type === 'VariableDeclarator' ? parent.id :
           assignment && parent.right === node ? parent.left : null;
@@ -133,14 +200,14 @@ export function checkArchitecture(sources, scripts) {
             if (name) references.push({file, node: property, name});
             else onlyApis = false;
           }
-          if (node.name === 'globalThis' && onlyApis) return;
+          if (identifier === 'globalThis' && onlyApis) return;
         }
       }
-      if (node.name === 'globalThis' && parent.object === node) return;
-      if (node.name.startsWith('ZetaOfficial')) {
-        references.push({file, node, name: node.name});
-      } else if (layer === 'policy' && (node.name === 'globalThis' || environment.has(node.name))) {
-        report(file, node, `순수 모듈의 ${node.name} 접근을 어댑터로 옮기고 결과를 인자로 전달하세요.`);
+      if (identifier === 'globalThis' && parent.object === node) return;
+      if (identifier.startsWith('ZetaOfficial')) {
+        references.push({file, node, name: identifier});
+      } else if (pure && (identifier === 'globalThis' || environment.has(identifier))) {
+        report(file, node, `순수 모듈의 ${node.name ?? 'this'} 접근을 어댑터로 옮기고 결과를 인자로 전달하세요.`);
       }
     });
   }
@@ -169,7 +236,7 @@ export function checkArchitecture(sources, scripts) {
   for (const {file, node, name, target} of references) {
     const to = name ? providers.get(name) : target;
     if (!to) {
-      report(file, node, `${name} 제공 모듈이 없습니다. 전역 API 등록을 확인하세요.`);
+      unresolvedAt(file, node, `${name} 제공 모듈이 없습니다. 전역 API 등록을 확인하세요.`);
       continue;
     }
     if (name && to === file) continue; // Idempotent startup guard.
@@ -178,10 +245,11 @@ export function checkArchitecture(sources, scripts) {
       report(file, node, `${name} 제공자가 얼굴 인식 프레임에 없습니다. 모듈 import 또는 프레임 통신을 사용하세요.`);
     }
     graph.get(file).push({to, node});
-    if (layers.get(to) === 'entry' || layers.get(file) === 'policy' && layers.get(to) !== 'policy') {
-      report(file, node, `역방향 의존 → ${to}. 조립 진입점에서 필요한 동작을 주입하세요.`);
+    const fromRole = layers.get(file), toRole = layers.get(to);
+    if (fromRole && toRole && !permits(fromRole, toRole, to)) {
+      report(file, node, `역방향 의존 ${fromRole} → ${toRole} (${to}). 조립 진입점에서 필요한 동작을 주입하세요.`);
     }
-    if (name && scripts.includes(file) && (!scripts.includes(to) || scripts.indexOf(to) >= scripts.indexOf(file))) {
+    if (name && loadOrder.has(file) && (!loadOrder.has(to) || loadOrder.get(to) >= loadOrder.get(file))) {
       report(file, node, `manifest에서 ${to}를 소비자보다 먼저 로드하세요.`);
     }
   }
@@ -200,7 +268,13 @@ export function checkArchitecture(sources, scripts) {
     stack.pop();
   }
   for (const file of graph.keys()) visit(file, []);
-  return errors;
+  const dependencies = new Map();
+  for (const [file, edges] of graph) dependencies.set(file, new Set(edges.map(edge => edge.to)));
+  return {errors, unresolved, dependencies};
+}
+
+export function checkArchitecture(sources, scripts) {
+  return analyzeArchitecture(sources, scripts).errors;
 }
 
 const entry = process.argv[1];
@@ -213,7 +287,7 @@ if (entry && existsSync(entry) && realpathSync(entry) === script) {
     for (const entry of readdirSync(path.join(root, directory), {withFileTypes: true})) {
       const file = posix.join(directory, entry.name);
       if (entry.isDirectory()) collect(file);
-      else if (/\.[cm]?js$/.test(file) && !/\.test\.[cm]?js$/.test(file)) sources.set(file, read(file));
+      else if (isProductModule(file)) sources.set(file, read(file));
     }
   }
   collect('src');

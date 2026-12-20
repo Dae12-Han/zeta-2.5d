@@ -80,6 +80,19 @@ test('cross-part release and rejected starts never fall through or retain a patc
   assert.deepEqual(resets, [['hair', 1], ['cheek', 1], ['cheek', 2]]);
 });
 
+test('T06: a cancelled cheek reports whether a drag started, including coalesced moves', () => {
+  const {session, views, actions} = fixture();
+  const cancelled = [];
+  for (const history of [[], [end]]) {
+    assert.ok(session.down(start, side, dragging => cancelled.push(dragging)));
+    session.move(start, history);
+    views.at(-1).stop();
+    session.up(end, side);
+  }
+  assert.deepEqual(cancelled, [false, true]);
+  assert.deepEqual(actions, []);
+});
+
 test('T50: only a drag can end on the original portrait outside the pressed ellipse', () => {
   for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
     const far = {...start, y: 220};
@@ -129,9 +142,9 @@ test('T50/T51: translated reach uses visible portrait pixels for drags, not taps
   for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
     const {session, actions} = fixture();
     const zone = {...target.zone, x: 155, source: {...target.zone.source, x: 5}};
-    const actor = {token, coverage: {cols: 1, rows: 1, bits: Uint8Array.of(1)}};
+    const coverage = {cols: 1, rows: 1, bits: Uint8Array.of(1)};
     const end = {...start, x: 192};
-    const {match} = hover.pickTouch([{actor, zones: [zone], source: zone.source}], end, target);
+    const {match} = hover.pickTouch([{actor: token, coverage, zones: [zone], source: zone.source}], end, target);
     assert.equal(match.near, true);
     const moved = {token, zone: match.zone, near: match.near};
     // A short movement cannot move the original tap boundary with the sprite.

@@ -27,7 +27,11 @@
     panel.querySelectorAll('dd').forEach((item, i) => item.textContent = values[i]);
     const stage = panel.querySelector('.portrait'), image = stage.querySelector('img');
     const markers = stage.querySelectorAll('i');
-    const view = ZetaOfficialCheekView.createCheekView({profile, timeScale: () => 1 / speed});
+    const token = Symbol();
+    const view = ZetaOfficialCheekView.createCheekView({
+      profile, timeScale: () => 1 / speed,
+      openSurface: view => view.token === token ? ZetaOfficialTouchSurface.openSurface({image, zone: view.zone}) : null
+    });
     const session = ZetaOfficialCheek.createCheekSession({
       ...view,
       prepare(frame) {
@@ -40,14 +44,13 @@
       },
       begin({zone}) {
         return {
-          image, valid: () => true,
+          valid: () => true,
           watchView: () => ({valid: () => true, dispose() {}}),
           cancel() { report('조작 취소'); },
           commit(action) { report(side(zone.part) + (action === 'M9' ? ' · 찌르기' : ' · 당기기')); }
         };
       }
     });
-    const token = Symbol();
     const targets = {};
     function layout(face, scale) {
       const [, a, b] = face.zones;
@@ -55,7 +58,8 @@
       const top = Math.round(stage.clientHeight * .52 - (a.y + b.y) / 2 * scale);
       Object.assign(image.style, {width: Math.round(face.width * scale) + 'px',
         height: Math.round(face.height * scale) + 'px', left: left + 'px', top: top + 'px'});
-      const rect = image.getBoundingClientRect();
+      const {left: x, top: y, width, height} = image.getBoundingClientRect();
+      const rect = {left: x, top: y, width, height};
       const zones = ZetaOfficialHoverPolicy.project(face, rect, getComputedStyle(image).objectPosition);
       zones.slice(1).forEach((zone, i) => {
         const {x, y, rx, ry} = zone;

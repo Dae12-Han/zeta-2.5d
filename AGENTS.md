@@ -24,6 +24,7 @@
 | 목표 동작과 수용 조건 | [SRS](docs/SRS.md)에서 관련 요구사항과 테스트 ID를 찾고 확정 사항과 검토안을 구분한다. |
 | 구현 단계와 설계 근거 | [개발 스펙](docs/plans/)의 선행 조건·제외 범위와 [ADR](docs/adr/)의 제안·채택 상태 및 적용 단계를 확인한다. |
 | 모듈 책임과 의존성 | [모듈 책임과 중앙화](docs/CONVENTIONS.md#모듈-책임과-중앙화)를 따른다. 구조를 설계할 때는 [계층과 의존성 규칙](.agents/skills/pjt-dev-spec/references/clean-architecture.md)도 읽는다. |
+| 미룬 구조 변경 | [기술 부채 기록](docs/architecture-debt.md)에서 관련 경로와 재검토 계기를 찾는다. |
 | 과거 기능과 검증 사례 | [문서 지도](docs/README.md)에서 작성 시점과 대상 버전을 확인한다. |
 
 문서와 코드가 다르면 의도한 동작, 현재 구현, 실제로 확인한 결과를 구분한다.
