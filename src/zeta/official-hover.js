@@ -84,6 +84,29 @@
     sheets.pop();
    }
   }
+  // An absolute canvas can paint above an in-flow portrait that covers
+  // the speaker. Test the stacking order where the eye patch overlaps.
+  function eyesExposed(image,patch){
+   for(const other of actors){
+    if(other.image===image)continue;
+    const rect=other.image.getBoundingClientRect();
+    if(rect.left>=patch.left+patch.width||rect.right<=patch.left||
+       rect.top>=patch.top+patch.height||rect.bottom<=patch.top)continue;
+    const style=getComputedStyle(other.image);
+    // A transparent letterbox does not obscure the neighbouring actor.
+    const box=style.backgroundImage==='none'&&style.backgroundColor==='rgba(0, 0, 0, 0)'
+     ? placement(other,rect,style.objectPosition).source
+     : {x:rect.left,y:rect.top,width:rect.width,height:rect.height};
+    const left=Math.max(patch.left,box.x,rect.left,0);
+    const top=Math.max(patch.top,box.y,rect.top,0);
+    const right=Math.min(patch.left+patch.width,box.x+box.width,rect.right,innerWidth);
+    const bottom=Math.min(patch.top+patch.height,box.y+box.height,rect.bottom,innerHeight);
+    if(left>=right||top>=bottom)continue;
+    const x=(left+right)/2,y=(top+bottom)/2;
+    if(frontImage({x,y},[image,other.image],document.elementFromPoint(x,y))!==image)return false;
+   }
+   return true;
+  }
   function locate(point){
    const target=point && document.elementFromPoint(point.x,point.y);
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
@@ -143,7 +166,7 @@
    if(moving.size&&(point||debug))schedulePaint();
    const {target,zones,blocked,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
    if(blocked)gaze.reset();
-   else if(gaze.paint(requestEyes))schedulePaint();
+   else if(gaze.paint(requestEyes,eyesExposed))schedulePaint();
    const active=selection?.zone;
    const part=active?.part;
    while(markers.length>(debug?zones.length:0))markers.pop().remove();

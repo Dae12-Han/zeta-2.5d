@@ -3046,6 +3046,52 @@ test('FR-18 review: single move during recovery, missing editor and 2x srcset at
   } finally { await context.close(); }
 });
 
+test('FR-18: an in-flow foreground portrait must not acquire the speaker’s eyes', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    await page.locator('main img').evaluate(img => {
+      img.style.display = 'block';
+      const front = img.cloneNode();
+      front.alt = '앞 인물';
+      front.style.marginTop = '-680px';
+      front.style.objectPosition = '50% 100%';
+      front.height = 600;
+      front.style.background = 'black';
+      img.after(front);
+    });
+    await expect(page.locator('[data-zone=left]')).toHaveCount(2);
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(0);
+    const clip = {x: 340, y: 60, width: 95, height: 80};
+    const neutral = await page.screenshot({clip});
+    expect(await page.evaluate(() => document.elementFromPoint(380, 90).alt)).toBe('앞 인물');
+    const gaze = page.locator('[data-zeta-gaze]');
+    await page.mouse.move(710, 150);
+    await page.waitForTimeout(300);
+    expect(await changes(page, neutral, await page.screenshot({clip}), clip, clip)).toEqual({inside: 0, outside: 0});
+    await expect(gaze).toHaveCount(0);
+    const front = page.locator('img[alt="앞 인물"]');
+    await front.evaluate(el => { el.style.marginLeft = '450px'; });
+    await page.mouse.move(720, 155);
+    await expect(gaze).toBeVisible();
+    await front.evaluate(el => { el.style.marginLeft = '0px'; el.style.pointerEvents = 'none'; });
+    await expect(gaze).toHaveCount(0);
+    await expect(front).toHaveCSS('pointer-events', 'none');
+    expect(await changes(page, neutral, await page.screenshot({clip}), clip, clip)).toEqual({inside: 0, outside: 0});
+    // Overlap alone must not block a speaker painted above the other layer.
+    await page.locator('img[alt="인물"]').evaluate(img => {
+      Object.assign(img.style, {position: 'relative', zIndex: '1'});
+    });
+    await page.mouse.move(730, 160);
+    await expect(gaze).toBeVisible();
+    await expect(front).toHaveCSS('pointer-events', 'none');
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
 test('FR-18: fractional srcset rounding retains gaze on a saved portrait', async () => {
   const context = await open('');
   try {

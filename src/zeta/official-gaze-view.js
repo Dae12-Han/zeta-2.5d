@@ -4,15 +4,19 @@
   const {placement} = globalThis.ZetaOfficialHoverPolicy;
   const {openSurface, inUse} = globalThis.ZetaOfficialTouchSurface;
 
-  function open(image, face, eyes, source, scale) {
+  function eyePatch(eyes, source, scale) {
     const points = eyes.flatMap(eye => eye.outline);
     const xs = points.map(p => source.x + scale * p.x);
     const ys = points.map(p => source.y + scale * p.y);
     const left = Math.floor(Math.min(...xs)) - 2, top = Math.floor(Math.min(...ys)) - 2;
     const width = Math.ceil(Math.max(...xs)) + 2 - left;
     const height = Math.ceil(Math.max(...ys)) + 2 - top;
+    return {left, top, width, height};
+  }
+
+  function open(image, face, patch, source, scale) {
     const surface = openSurface({image, zone: {source, faceWidth: face.faceWidth * scale},
-      patch: {left, top, width, height}, overlay: true});
+      patch, overlay: true});
     if (surface) surface.ctx.canvas.dataset.zetaGaze = '';
     return surface;
   }
@@ -68,7 +72,7 @@
       current = {actor, scene, point, watch: watchGesture(scene, reset), aim: {x: 0, y: 0}};
     }
 
-    function paint(requestEyes) {
+    function paint(requestEyes, exposed) {
       if (!current) return false;
       const state = current;
       const {actor: {image, face, eyes, url}, watch, point, aim} = state;
@@ -88,6 +92,8 @@
         const rect = image.getBoundingClientRect();
         const {source, scale} = placement(face, rect, getComputedStyle(image).objectPosition);
         if (!(scale > 0) || !Number.isFinite(source.x + source.y)) return reset();
+        const patch = eyePatch(eyes, source, scale);
+        if (!exposed(image, patch)) return reset();
         const target = direction(eyes, {
           x: (point.x - source.x) / scale, y: (point.y - source.y) / scale
         });
@@ -100,7 +106,7 @@
         if (!moving && !aim.x && !aim.y) return reset();
         if (!state.surface) {
           state.source = source;
-          state.surface = open(image, face, eyes, source, scale);
+          state.surface = open(image, face, patch, source, scale);
         }
         if (!state.surface || !state.surface.offset()) return reset();
         draw(state.surface, eyes, aim, state.source, scale);
