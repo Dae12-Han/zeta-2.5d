@@ -3884,39 +3884,43 @@ test('official VN shadow: reject unsafe filters and retire stale hair or gaze pa
   } finally { await context.close(); }
 });
 
+async function shadowStage(page) {
+  await page.setViewportSize({width: 956, height: 704});
+  await page.goto(room);
+  await page.evaluate(filter => {
+    const stage = document.querySelector('main');
+    const img = stage.querySelector('img');
+    const second = img.cloneNode();
+    second.alt = '둘째';
+    second.src = 'https://assets-labs.zeta-ai.io/assets/other.webp';
+    stage.style.cssText = 'position:relative;width:440px;height:704px;background:black;margin:auto;overflow:hidden';
+    document.body.style.margin = '0';
+    for (const [i, sprite] of [img, second].entries()) {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:absolute;top:0;left:' + (i ? 132 : -48) +
+        'px;isolation:isolate;filter:brightness(0.6);pointer-events:none';
+      Object.assign(sprite.style, {width:'356px',height:'634px',objectPosition:'50% 100%',
+        mixBlendMode:'plus-lighter',filter,pointerEvents:'none'});
+      wrap.append(sprite);
+      stage.append(wrap);
+    }
+    const catcher = document.createElement('div');
+    catcher.id = 'stage-input';
+    catcher.style.cssText = 'position:absolute;inset:0;z-index:0';
+    stage.append(catcher);
+    document.body.dataset.progress = '0';
+    catcher.onclick = () => document.body.dataset.progress++;
+    const dialogue = document.querySelector('section');
+    dialogue.style.cssText = 'position:absolute;bottom:0;z-index:2';
+    dialogue.querySelectorAll('p').forEach(p => p.remove());
+  }, shadowFilter(4));
+}
+
 test('official VN shadow: transparent stage, empty reply, two overlapping sprites and saved calibration', async () => {
   const context = await open('', extension, 2);
   try {
     const page = context.pages()[0];
-    await page.setViewportSize({width: 956, height: 704});
-    await page.goto(room);
-    await page.evaluate(filter => {
-      const stage = document.querySelector('main');
-      const img = stage.querySelector('img');
-      const second = img.cloneNode();
-      second.alt = '둘째';
-      second.src = 'https://assets-labs.zeta-ai.io/assets/other.webp';
-      stage.style.cssText = 'position:relative;width:440px;height:704px;background:black;margin:auto;overflow:hidden';
-      document.body.style.margin = '0';
-      for (const [i, sprite] of [img, second].entries()) {
-        const wrap = document.createElement('div');
-        wrap.style.cssText = 'position:absolute;top:0;left:' + (i ? 132 : -48) +
-          'px;isolation:isolate;filter:brightness(0.6);pointer-events:none';
-        Object.assign(sprite.style, {width:'356px',height:'634px',objectPosition:'50% 100%',
-          mixBlendMode:'plus-lighter',filter,pointerEvents:'none'});
-        wrap.append(sprite);
-        stage.append(wrap);
-      }
-      const catcher = document.createElement('div');
-      catcher.id = 'stage-input';
-      catcher.style.cssText = 'position:absolute;inset:0;z-index:0';
-      stage.append(catcher);
-      document.body.dataset.progress = '0';
-      catcher.onclick = () => document.body.dataset.progress++;
-      const dialogue = document.querySelector('section');
-      dialogue.style.cssText = 'position:absolute;bottom:0;z-index:2';
-      dialogue.querySelectorAll('p').forEach(p => p.remove());
-    }, shadowFilter(4));
+    await shadowStage(page);
     const editor = page.locator('textarea'), toggleButton = page.getByRole('button', toggle);
     const first = page.locator('img[alt="인물"]'), second = page.locator('img[alt="둘째"]');
     const gaze = page.locator('[data-zeta-gaze]');
@@ -3969,10 +3973,97 @@ test('official VN shadow: transparent stage, empty reply, two overlapping sprite
     await expect(editor).toHaveValue(action + '\n' + pullAction + '\n' + hairAction);
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
-    await page.locator('#stage-input').evaluate(el => el.setAttribute('role', 'button'));
     await page.mouse.move(cheek.x, cheek.y);
+    await expect(gaze).toHaveCount(1);
+    await expect(page.locator('[data-hand]')).toHaveCount(1);
+    // Let the gaze settle, then turn the stage into a control without moving.
+    await page.waitForTimeout(450);
+    await page.locator('#stage-input').evaluate(el => el.setAttribute('role', 'button'));
     await expect(page.locator('[data-hand]')).toHaveCount(0);
     await expect(gaze).toHaveCount(0);
     await expect(first).toHaveCSS('mask-image', 'none');
+    await page.mouse.click(cheek.x, cheek.y);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '1');
+    await expect(editor).toHaveValue(action + '\n' + pullAction + '\n' + hairAction);
+  } finally { await context.close(); }
+});
+
+test('official VN shadow: pending outline must not block saved actors or overwrite edits', async () => {
+  const context = await open('');
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  try {
+    await legacyCalibrations(context);
+    let calls = 0;
+    await context.route('**/assets/actor.webp', async route => {
+      if (route.request().resourceType() === 'fetch') {
+        calls++;
+        await gate;
+      }
+      return route.fallback();
+    });
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect.poll(() => calls).toBe(1);
+    const markers = page.locator('[data-zone=left]');
+    await expect(markers).toHaveCount(2, {timeout: 2000});
+    const left = markers.first();
+    const top = (await left.boundingBox()).y;
+    await markers.last().click({force: true});
+    await expect(page.locator('textarea')).toHaveValue(action);
+    await calibrationButton(page, '위치 보정').click();
+    await calibrationButton(page, '1. 인물').click();
+    await adjustCheek(page);
+    await calibrationButton(page, '적용').click();
+    await expect(left).toBeVisible();
+    const moved = (await left.boundingBox()).y;
+    expect(moved).toBeGreaterThan(top);
+    const gaze = page.locator('[data-zeta-gaze]');
+    await left.hover({force: true});
+    await expect(gaze).toHaveCount(0);
+    release();
+    await expect(gaze).toHaveCount(1);
+    expect((await left.boundingBox()).y).toBe(moved);
+    expect(calls).toBe(1);
+    await expect(page.locator('textarea')).toHaveValue(action);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
+test('official VN shadow: invalid inner canvas at release cancels draft and restores mask', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const image = page.locator('main img');
+    await officialShadow(image, 4);
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    const {x, y} = await cheekCenter(page, 'left');
+    for (const child of ['last', 'first', 'intact']) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 8, y);
+      const layer = page.locator('main img + div');
+      await expect(layer.locator('canvas')).toHaveCount(2);
+      await page.mouse.move(x, y);
+      await layer.evaluate((el, child) => {
+        window.addEventListener('pointerup', () => {
+          if (child === 'last') el.lastElementChild.style.width = '1px';
+          if (child === 'first') el.firstElementChild.width = 0;
+          document.body.dataset.loss = child;
+        }, {capture: true, once: true});
+      }, child);
+      await page.mouse.up();
+      await expect(layer).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+      await expect(page.locator('body')).toHaveAttribute('data-loss', child);
+      await expect(editor).toHaveValue(child === 'intact' ? '원문\n' + pullAction : '원문', {timeout: 1000});
+    }
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });

@@ -182,7 +182,7 @@
     layer.style.cssText = canvas.style.cssText;
     layer.setAttribute('aria-hidden', 'true');
     layer.append(ring, canvas);
-    return {layer, ring, ctx};
+    return {layer, ring, ctx, padding, bitmapWidth: ring.width, bitmapHeight: ring.height};
   }
 
   function openSurface({image, zone, patch, overlay = false}) {
@@ -321,15 +321,24 @@
 
   // CSS sizing and the canvas bitmap can change independently. Neither
   // invalidates the context when a page hides or resizes our replacement.
+  function aligned(child, box, padding) {
+    const rect = child.getBoundingClientRect();
+    return getComputedStyle(child).pointerEvents === 'none' &&
+      ['left', 'top'].every(side => Math.abs(rect[side] - box[side] + padding) < .001) &&
+      ['width', 'height'].every(side => Math.abs(rect[side] - box[side] - 2 * padding) < .001);
+  }
+
   function patchBounds({canvas, layer, shadow, texture, width, height, filter}) {
     const style = getComputedStyle(layer);
+    const box = layer.getBoundingClientRect();
     if (shadow && (shadow.ctx.isContextLost() || shadow.ring.parentNode !== layer ||
         canvas.parentNode !== layer || style.mixBlendMode !== 'plus-lighter' ||
+        shadow.ring.width !== shadow.bitmapWidth || shadow.ring.height !== shadow.bitmapHeight ||
+        !aligned(canvas, box, 0) || !aligned(shadow.ring, box, shadow.padding) ||
         !shadow.ring.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}))) return null;
     if (canvas.width !== texture.width || canvas.height !== texture.height ||
         !canvas.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) ||
         style.pointerEvents !== 'none' || style.filter !== filter) return null;
-    const box = layer.getBoundingClientRect();
     // A fractional translation can introduce float error in the DOMRect.
     if (Math.abs(box.width - width) > .001 || Math.abs(box.height - height) > .001) return null;
     return box;

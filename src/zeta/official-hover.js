@@ -111,7 +111,7 @@
   // Replies can replace the entire dialogue, including the speaker name.
   // Only an unambiguous portrait under the pointer may substitute for it.
   function pointedActor(point){
-   let candidate=null;
+   let candidate=null,waiting=null;
    for(const actor of actors){
     const {image}=actor;
     const rect=image.getBoundingClientRect();
@@ -119,10 +119,17 @@
     const box=placement(actor,rect,style.objectPosition).source;
     if(point.x<box.x||point.x>=box.x+box.width||point.y<box.y||point.y>=box.y+box.height)continue;
     if(clearMargin(actor,box,{left:point.x,top:point.y,width:0,height:0}))continue;
-    if(candidate||!actor.bands||style.mixBlendMode!=='plus-lighter')return null;
+    if(style.mixBlendMode!=='plus-lighter'||!actor.face)return null;
+    if(actor.bands===undefined){
+     waiting=actor;
+     continue;
+    }
+    if(candidate||!actor.bands)return null;
     candidate=actor;
    }
-   return candidate;
+   // An unresolved image can anchor a scene watch, never a visible gaze.
+   if(waiting)return {actor:waiting,waiting:true};
+   return candidate&&{actor:candidate,waiting:false};
   }
   function touchExposed(image,point,target){
    if(target===image)return true;
@@ -151,6 +158,8 @@
     const box=style.backgroundImage==='none'&&style.backgroundColor==='rgba(0, 0, 0, 0)'
      ? placement(other,rect,style.objectPosition).source
      : {x:rect.left,y:rect.top,width:rect.width,height:rect.height};
+    // The pointer may be clear while an eye overlaps a still-loading margin.
+    if(other.face&&other.bands===undefined&&needsOutline(other))return undefined;
     if(clearMargin(other,box,patch))continue;
     boxes.set(other.image,box);
     const left=Math.max(patch.left,box.x,rect.left,0);
@@ -235,6 +244,12 @@
    }
    if(moving.size&&(point||debug))schedulePaint();
    const {target,zones,blocked,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
+   // Outline detection is optional. Publish all touch zones and the actor
+   // picker first, then share the serial eye queue without rewriting a face.
+   if(!pending&&!eyeJob&&!paused){
+    const next=actors.find(a=>a.face&&a.bitmapSize&&a.bands===undefined&&needsOutline(a));
+    if(next)requestEyes(next);
+   }
    if(blocked)gaze.reset();
    else if(gaze.paint(requestEyes,eyesExposed))schedulePaint();
    const active=selection?.zone;
@@ -280,8 +295,8 @@
   }
   function submit(){
    if(!ready)return;
-   if(pending && detecting)port.postMessage({id,url:pending.url,outline:needsOutline(pending),eyesOnly:!!pending.saved});
-   else if(eyeJob)port.postMessage({id:eyeJob.id,url:eyeJob.actor.url,eyesOnly:true,outline:needsOutline(eyeJob.actor)});
+   if(pending && detecting)port.postMessage({id,url:pending.url,outline:needsOutline(pending)});
+   else if(eyeJob)port.postMessage({id:eyeJob.id,url:eyeJob.actor.url,eyesOnly:true,outline:eyeJob.outline});
   }
   function sameScene(next){
    return actors.length===next.length&&actors.every(({image,url,name,width,height},i)=>
@@ -324,7 +339,6 @@
     const validBands=matches(pending,touch)?bands:null;
     const outline=needsOutline(pending)?validBands??null:undefined;
     remember(pending,face,eyes,outline);
-    face=pending.saved??face;
    }
    // Each image must establish its own bitmap size before sharing coordinates.
    pending.face=scaleFace(face,pending);
@@ -344,12 +358,12 @@
    try{return {width:bitmap.width,height:bitmap.height};}
    finally{bitmap.close();}
   }
-  // A saved face is ready for touch immediately. Only a visible, selected
-  // speaker with an actual hover needs a separate pass through the same port.
+  // The optional outline belongs to the image. A hover-only request also
+  // depends on the active dialogue and selected speaker.
   function requestEyes(actor,scene){
    if(eyeJob||pending||paused||signal.aborted||!actors.includes(actor))return;
-   const job=eyeJob={id:++id,actor};
-   job.watch=watchGesture(scene,()=>cancelEyes(job));
+   const job=eyeJob={id:++id,actor,outline:needsOutline(actor)};
+   if(scene)job.watch=watchGesture(scene,()=>cancelEyes(job));
    job.timer=setTimeout(()=>{
     if(eyeJob!==job)return;
     if(ready)port.postMessage(null);
@@ -361,22 +375,26 @@
   function cancelEyes(job,abort=true){
    if(!job||job!==eyeJob)return;
    eyeJob=null;
-   job.watch.cancel();
+   job.watch?.cancel();
    clearTimeout(job.timer);
    if(abort&&ready)port.postMessage(null);
   }
   function finishEyes(job,result,bands){
    const {actor}=job;
    const valid=!signal.aborted&&!document.hidden&&job===eyeJob&&job.id===id&&
-    actors.includes(actor)&&job.watch.valid()&&sameDialogue(resolve());
+    actors.includes(actor)&&(!job.watch||job.watch.valid())&&sameDialogue(resolve());
    cancelEyes(job,false);
    if(!valid)return;
+   const cached=cache.get(actor.url);
+   const prior=matches(actor,cached)?cached:null;
    const eyes=matches(actor,result)?result.eyes??null:null;
-   remember(actor,null,eyes,matches(actor,result)?bands:null);
+   const validBands=matches(actor,result)?bands:null;
+   const outline=job.outline?validBands??null:undefined;
+   remember(actor,prior?.face??null,eyes,outline);
    for(const other of actors){
     if(other.url===actor.url&&matches(other,actor.bitmapSize)){
      other.eyes=scaleEyes(eyes,actor.bitmapSize,other);
-     other.bands=cache.get(actor.url)?.bands;
+     other.bands=outline;
     }
    }
    // The view holds the current pointer and its own scene watch. Completion
@@ -412,14 +430,8 @@
    if(document.hidden||!sameScene(resolve()))return refresh();
    if(failed)notify('보정값을 읽지 못해 자동 인식을 사용해요.');
    const cached=cache.get(actor.url);
-   const reusable=matches(actor,cached)&&(!needsOutline(actor)||cached.bands!==undefined);
-   if(saved){
-    if(!needsOutline(actor)||reusable)return finish(saved);
-    // Keep saved touch coordinates available during the outline request.
-    actor.saved=saved;
-    actor.face=scaleFace(saved,actor);
-    schedulePaint();
-   }else if(reusable&&cached.face)return finish(cached.face);
+   if(saved)return finish(saved);
+   if(cached?.face&&matches(actor,cached))return finish(cached.face);
    detecting=true;
    if(!frame.isConnected)root.append(frame);
    submit();
@@ -480,7 +492,7 @@
   const observer=new MutationObserver(scheduleRefresh);
   observer.observe(document.body,{subtree:true,childList:true,characterData:true,
    attributeFilter:['alt','src','srcset','hidden','style','class','aria-hidden',
-    'placeholder','data-placeholder','aria-label','contenteditable']});
+    'placeholder','data-placeholder','aria-label','contenteditable','role','tabindex']});
   const options={signal,capture:true,passive:true};
   function motion(event){
    if(actors.some(actor=>event.target.contains(actor.image))){
