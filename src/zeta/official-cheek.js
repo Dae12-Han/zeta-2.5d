@@ -133,7 +133,7 @@
         cancel();
         return false;
       }
-      return true;
+      return handle.preview ? 'preview' : true;
     }
 
     function move(point, history) {

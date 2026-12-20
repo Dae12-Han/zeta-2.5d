@@ -162,7 +162,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
     ZetaOfficialScene: scene, ZetaOfficialPlayerSession: api, ZetaOfficialTouchSettings: settings,
     ZetaOfficialInput: {createOfficialComposer({binding}) {
       bindings.push(binding);
-      return {editor: () => binding};
+      return {editor: () => binding, editorState: () => ({node: binding, hasVisibleEditor: true})};
     }},
     ZetaOfficialToggleView: {createToggleView({onCalibrate}) {
       calibrate = onCalibrate;
