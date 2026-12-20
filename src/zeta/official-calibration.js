@@ -15,7 +15,7 @@
     });
     const faceTop = Math.min(protectedTop ?? height, y + h * .30);
     const hair = zone('hair', .50, .13, .35, .11);
-    // A redraw may tighten a detected boundary, never lower it.
+    // Redrawing alone cannot lower a detected boundary. Only an explicit edit can.
     // Fit only the hair into the visible strip, leaving clearance on both sides.
     if (hair.y + hair.ry >= faceTop && y < faceTop) {
       hair.y = (y + faceTop) / 2;
@@ -95,8 +95,13 @@
       zone.y = clamp(point.y, zone.ry, size.height - zone.ry);
     }
 
+    function moveBoundary(y) {
+      if (!draft || !Number.isFinite(y) || !canEdit()) return;
+      draft.faceTop = clamp(y, 0, size.height);
+    }
+
     function currentIssue() {
-      if (protectedTop === 0) return 'noHairSpace';
+      if (!draft && protectedTop === 0) return 'noHairSpace';
       return issue(draft) || placementIssue(draft);
     }
 
@@ -124,7 +129,7 @@
         if (next) draft = next;
         return Boolean(next);
       },
-      move, apply,
+      move, moveBoundary, apply,
       cancel() { closed = true; draft = null; }
     };
   }

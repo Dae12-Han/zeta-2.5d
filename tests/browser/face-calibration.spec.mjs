@@ -96,6 +96,25 @@ test('T18/33–36/43: isolated calibration editor, storage and restart', async (
     const rect = await board.boundingBox();
     const point = (x, y) => ({x: rect.x + x * rect.width, y: rect.y + y * rect.height});
     await drag(page, point(.408, .049), point(.593, .183));
+    const line = page.getByRole('slider', {name: '얼굴 보호선'});
+    const boundary = () => line.evaluate(el => Number(el.getAttribute('aria-valuenow')));
+    const initialTop = await boundary();
+    const grip = await line.locator('span').boundingBox();
+    await page.mouse.move(grip.x + 10, grip.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 10, grip.y - 30);
+    await expect(button(page, '적용')).toBeDisabled();
+    expect(await boundary()).toBeLessThan(initialTop);
+    await board.evaluate(canvas => {
+      const section = canvas.parentElement;
+      section.addEventListener('pointermove', e => section.releasePointerCapture(e.pointerId), {once: true});
+    });
+    await page.mouse.move(grip.x + 10, grip.y - 28);
+    await page.mouse.move(grip.x + 10, grip.y - 26);
+    await page.mouse.up();
+    expect(await boundary()).toBe(initialTop);
+    await line.press('ArrowDown');
+    expect(await boundary()).toBeCloseTo(initialTop + 1);
     const left = button(page, '왼쪽 볼'), right = button(page, '오른쪽 볼');
     const position = locator => locator.evaluate(el => [el.style.left, el.style.top].join());
     const original = await position(left);
@@ -159,6 +178,8 @@ test('T18/33–36/43: isolated calibration editor, storage and restart', async (
     await page.goto(room + 'a');
     await button(page, '위치 보정').click();
     await button(page, '전체 보기').click();
+    expect(Number(await page.getByRole('slider', {name: '얼굴 보호선'}).getAttribute('aria-valuenow')))
+      .toBeCloseTo(initialTop + 1);
     expect(await position(button(page, '왼쪽 볼'))).toBe(applied);
     await button(page, '다시 지정').click();
     const full = await page.locator('canvas').boundingBox();
@@ -213,9 +234,16 @@ test('FR-09: failed storage keeps edited preview and permits an explicit retry',
     await expect(canvas).toBeVisible();
     const {x, y} = await canvas.boundingBox();
     await drag(page, {x: x + 120, y: y + 130}, {x: x + 10, y: y + 12});
-    await button(page, '오른쪽 볼').press('ArrowDown');
+    const right = button(page, '오른쪽 볼');
+    await right.press('ArrowDown');
     await button(page, '전체 보기').click();
-    const before = await button(page, '오른쪽 볼').boundingBox();
+    // Scrolling the dialog to reach Apply moves the canvas and marker together.
+    const cheekBox = () => right.evaluate(marker => {
+      const origin = marker.getRootNode().querySelector('canvas').getBoundingClientRect();
+      const {x, y, width, height} = marker.getBoundingClientRect();
+      return {x: x - origin.x, y: y - origin.y, width, height};
+    });
+    const before = await cheekBox();
     await button(page, '적용').click();
     await expect(page.getByRole('status')).toContainText('저장하지 못했어요');
     // Wait through layout and delivery of the observed resize, not just the DOM write.
@@ -223,7 +251,7 @@ test('FR-09: failed storage keeps edited preview and permits an explicit retry',
       image.width = 180;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
-    expect(await button(page, '오른쪽 볼').boundingBox()).toEqual(before);
+    expect(await cheekBox()).toEqual(before);
     await expect(page.locator('body')).toHaveAttribute('data-attempts', '1');
     await expect(button(page, '적용')).toBeEnabled();
     await expect(page.getByRole('status')).toContainText('다시 적용', {timeout: 500});
@@ -232,7 +260,7 @@ test('FR-09: failed storage keeps edited preview and permits an explicit retry',
     await expect(page.locator('body')).toHaveAttribute('data-attempts', '2');
     await button(page, '위치 보정').click();
     await button(page, '전체 보기').click();
-    expect(await button(page, '오른쪽 볼').boundingBox()).toEqual(before);
+    expect(await cheekBox()).toEqual(before);
   } finally {
     await context.close();
   }
@@ -271,7 +299,7 @@ test('FR-09: cropped hair requires redraw even when only a cheek moves', async (
   } finally { await context.close(); }
 });
 
-for (const y of [0, -5]) test('FR-09: no space above the face at y=' + y, async ({}, info) => {
+for (const y of [0, -5]) test('T48: explicitly move the boundary after a clipped detection at y=' + y, async ({}, info) => {
   const face = zonesForFace({bounds: {x: 380, y, width: 380, height: 420},
     anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
   const context = await (await fixture(info, face))();
@@ -279,15 +307,34 @@ for (const y of [0, -5]) test('FR-09: no space above the face at y=' + y, async 
     const page = context.pages()[0];
     await page.goto(room + 'a');
     await button(page, '위치 보정').click();
-    await expect(page.getByRole('status')).toContainText('보정을 적용할 수 없어요');
+    const line = page.getByRole('slider', {name: '얼굴 보호선'});
     await expect(button(page, '적용')).toBeDisabled();
-    await expect(button(page, '다시 지정')).toBeDisabled();
-    await expect(page.getByRole('dialog')).not.toContainText('드래그');
+    if (y === 0) await button(page, '다시 지정').click();
+    await expect(line).toBeHidden();
     const box = await page.locator('canvas').boundingBox();
-    await drag(page, {x: box.x + 40, y: box.y + 1}, {x: box.x + 190, y: box.y + 150});
-    await expect(page.getByRole('status')).toContainText('보정을 적용할 수 없어요');
+    await drag(page, {x: box.x + 70, y: box.y + 1}, {x: box.x + 170, y: box.y + 90});
+    await expect(line).toHaveAttribute('aria-valuenow', '0');
+    await expect(page.getByRole('status')).toContainText('보호선');
     await expect(button(page, '적용')).toBeDisabled();
+    const grip = await line.locator('span').boundingBox();
+    const start = {x: grip.x + grip.width / 2, y: grip.y + grip.height / 2};
+    await drag(page, start, {x: start.x + 20, y: start.y + 110});
+    await expect(button(page, '적용')).toBeEnabled();
+    const height = () => line.evaluate(el => Number(el.getAttribute('aria-valuenow')));
+    const moved = await height();
+    await line.press('ArrowUp');
+    expect(await height()).toBeCloseTo(moved - 1);
+    await line.press('Shift+ArrowDown');
+    expect(await height()).toBeCloseTo(moved + 9);
+    await button(page, '전체 보기').click();
+    expect(await height()).toBeCloseTo(moved + 9);
+    await button(page, '적용').click();
+    await button(page, '위치 보정').click();
+    expect(await height()).toBeCloseTo(moved + 9);
+    await line.press('ArrowDown');
     await button(page, '취소').click();
     await expect(page.locator('body')).toHaveAttribute('data-result', 'cancelled');
+    await button(page, '위치 보정').click();
+    expect(await height()).toBeCloseTo(moved + 9);
   } finally { await context.close(); }
 });

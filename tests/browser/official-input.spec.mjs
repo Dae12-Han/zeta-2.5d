@@ -3629,6 +3629,46 @@ test('calibration: a clipped second cheek still makes an overlap ambiguous', asy
   } finally { await context.close(); }
 });
 
+test('T48: moving the face boundary enables the corrected hair in the packaged player', async ({}, info) => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const dialog = calibrationDialog(page);
+    const line = dialog.getByRole('slider', {name: '얼굴 보호선'});
+    const apply = calibrationButton(page, '적용');
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    const before = await cheekCenter(page, 'hair');
+    await calibrationButton(page, '위치 보정').click();
+    const dragY = async (element, dy) => {
+      const {x, y, width, height} = await element.boundingBox();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x + width / 2, y + height / 2 + dy, {steps: 4});
+      await page.mouse.up();
+    };
+    await dragY(calibrationButton(page, '머리'), 40);
+    await expect(apply).toBeDisabled();
+    await expect(dialog.locator('output')).toContainText('보호선');
+    await dragY(line.locator('span'), 45);
+    await expect(apply).toBeEnabled();
+    await dialog.screenshot({path: info.outputPath('boundary.png')});
+    const saved = await line.getAttribute('aria-valuenow');
+    await apply.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(editor).toHaveValue('원문');
+    await calibrationButton(page, '위치 보정').click();
+    await expect(line).toHaveAttribute('aria-valuenow', saved);
+    await page.keyboard.press('Escape');
+    const after = await cheekCenter(page, 'hair');
+    expect(after.y).toBeGreaterThan(before.y);
+    await touch(page, after, 'hair');
+    await expect(editor).toHaveValue('원문\n' + hairAction);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('calibration: fractional movement updates hair clearance without resizing', async () => {
   const context = await open('');
   try {
