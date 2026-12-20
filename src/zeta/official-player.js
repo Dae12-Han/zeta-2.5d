@@ -150,9 +150,9 @@
    session.toggleDebug=globalThis.ZetaOfficialHover.start({
     root,signal:controller.signal,notify:inform,
     gaze:globalThis.ZetaOfficialGazeView.createGaze({
-     captureScene:()=>{
+     captureScene:pointed=>{
       const editor=composer.editor();
-      const scene=editor && roomKey()===room && capture(room,editor);
+      const scene=editor && roomKey()===room && capture(room,editor,null,pointed);
       return scene && {...scene,editor};
      },
      currentEditor:composer.editor,watchGesture

@@ -3783,3 +3783,329 @@ test('calibration: partial detection announces manual placement before opening t
     await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toBeEmpty();
   } finally { await context.close(); }
 });
+
+const shadowFilter = px => 'drop-shadow(rgba(0, 0, 0, 0.15) 0px ' + px + 'px ' + px + 'px)';
+
+async function officialShadow(image, px) {
+  await image.evaluate((img, filter) => {
+    const stack = document.createElement('div');
+    stack.style.cssText = 'isolation:isolate;filter:brightness(0.6);pointer-events:none';
+    img.before(stack);
+    stack.append(img);
+    Object.assign(img.style, {filter, mixBlendMode: 'plus-lighter', pointerEvents: 'none'});
+  }, shadowFilter(px));
+}
+
+test('official VN shadow: calibration, T44 gaze and pull preserve the sprite effect', async () => {
+  const context = await open('');
+  try {
+    const {page, image, a} = await reactionScene(context);
+    const editor = page.locator('textarea');
+    const body = page.locator('body');
+    const gaze = page.locator('[data-zeta-gaze]');
+    await officialShadow(image, 4);
+    await calibrationButton(page, '위치 보정').click();
+    const apply = calibrationButton(page, '적용');
+    await expect(apply).toBeEnabled({timeout: 2000});
+    await apply.click();
+    await expect(calibrationDialog(page)).toHaveCount(0);
+    const clip = {x: 360, y: 146, width: 210, height: 150};
+    const eyes = {x: 426, y: 205, width: 90, height: 20};
+    const capture = () => page.screenshot({clip});
+    const before = await capture();
+    await page.mouse.move(900, 214);
+    await expect(gaze).toBeVisible();
+    await expect(gaze.locator('..')).toHaveCSS('filter', shadowFilter(4));
+    await expect(gaze.locator('..')).toHaveCSS('mix-blend-mode', 'plus-lighter');
+    await page.waitForTimeout(310);
+    const diff = await changes(page, before, await capture(), clip, eyes, 'x');
+    expect(diff.offsets.map(Math.sign)).toEqual([1, 1]);
+    expect(diff.outside).toBe(0);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 12, a.y);
+    const cheek = page.locator('main img + div');
+    await expect(cheek).toBeVisible();
+    await expect(cheek).toHaveCSS('filter', shadowFilter(4));
+    await page.mouse.up();
+    await expect(editor).toHaveValue(pullAction);
+    await expect(cheek).toHaveCount(0);
+    await page.mouse.move(-10, -10);
+    await expect(image).toHaveCSS('mask-image', 'none');
+    await expect(image).toHaveCSS('filter', shadowFilter(4));
+    expect(await changes(page, before, await capture(), clip, clip)).toEqual({inside: 0, outside: 0});
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
+    await expect(body).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
+test('official VN shadow: reject unsafe filters and retire stale hair or gaze patches', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const image = page.locator('main img');
+    const filter = value => image.evaluate((img, value) => { img.style.filter = value; }, value);
+    const canvas = page.locator('main canvas');
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    await officialShadow(image, 25);
+    await page.mouse.move(715, 250);
+    await expect(page.locator('[data-zeta-gaze]')).toBeVisible();
+    await filter('brightness(0.65) blur(1px)');
+    await expect(canvas).toHaveCount(0);
+    await calibrationButton(page, '위치 보정').click();
+    const apply = calibrationButton(page, '적용');
+    await expect(apply).toBeDisabled();
+    for (const value of ['none', shadowFilter(26), 'blur(1px)', 'drop-shadow(0px 1px 2px black)']) {
+      await filter(shadowFilter(4));
+      await expect(apply).toBeEnabled();
+      await filter(value);
+      await expect(apply).toBeDisabled();
+    }
+    await calibrationButton(page, '취소').click();
+    const hair = await cheekCenter(page, 'hair');
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    expect(await page.evaluate(() => window.lastPress.defaultPrevented)).toBe(false);
+    await page.mouse.up();
+    await filter(shadowFilter(4));
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 8, hair.y);
+    await expect(page.locator('main img + div')).toHaveCSS('filter', shadowFilter(4));
+    await filter(shadowFilter(25));
+    await expect(canvas).toHaveCount(0);
+    await page.mouse.up();
+    await expect(image).toHaveCSS('mask-image', 'none');
+    await expect(editor).toHaveValue('원문');
+    // Keep the immediate retry and also force a native selection drag:
+    // crossing a passive image can leave exactly its node selected.
+    const next = await cheekCenter(page, 'hair');
+    async function stroke(held = false) {
+      await page.mouse.move(next.x, next.y);
+      await expect(page.locator('[data-hand=open]')).toBeVisible();
+      await page.mouse.down();
+      // On macOS a quick move starts a new selection instead of dragging it.
+      if (held) await page.waitForTimeout(400);
+      await page.mouse.move(next.x + 8, next.y, {steps: 4});
+    }
+    async function releaseStroke() {
+      await expect(page.locator('main img + div')).toHaveCSS('filter', shadowFilter(25));
+      await expect(image).toHaveCSS('mask-image', /gradient/);
+      await page.mouse.up();
+      await expect(editor).toHaveValue('원문\n' + hairAction);
+      await expect(canvas).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+    }
+    await stroke();
+    await releaseStroke();
+    await editor.fill('원문');
+    await image.evaluate(img => {
+      const range = document.createRange();
+      range.selectNode(img);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      document.querySelector('main').addEventListener('dragstart', event => {
+        setTimeout(() => { document.body.dataset.blocked = String(event.defaultPrevented); }, 0);
+      });
+    });
+    await stroke(true);
+    await expect(page.locator('body')).toHaveAttribute('data-blocked', 'true');
+    await releaseStroke();
+    // The same press on a selection including dialogue belongs to the browser.
+    await editor.fill('원문');
+    await page.evaluate(() => {
+      delete document.body.dataset.blocked;
+      getSelection().selectAllChildren(document.querySelector('main'));
+    });
+    await stroke(true);
+    await page.mouse.up();
+    await expect(page.locator('body')).toHaveAttribute('data-blocked', 'false', {timeout: 2000});
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+async function shadowStage(page) {
+  await page.setViewportSize({width: 956, height: 704});
+  await page.goto(room);
+  await page.evaluate(filter => {
+    const stage = document.querySelector('main');
+    const img = stage.querySelector('img');
+    const second = img.cloneNode();
+    second.alt = '둘째';
+    second.src = 'https://assets-labs.zeta-ai.io/assets/other.webp';
+    stage.style.cssText = 'position:relative;width:440px;height:704px;background:black;margin:auto;overflow:hidden';
+    document.body.style.margin = '0';
+    for (const [i, sprite] of [img, second].entries()) {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:absolute;top:0;left:' + (i ? 132 : -48) +
+        'px;isolation:isolate;filter:brightness(0.6);pointer-events:none';
+      Object.assign(sprite.style, {width:'356px',height:'634px',objectPosition:'50% 100%',
+        mixBlendMode:'plus-lighter',filter,pointerEvents:'none'});
+      wrap.append(sprite);
+      stage.append(wrap);
+    }
+    const catcher = document.createElement('div');
+    catcher.id = 'stage-input';
+    catcher.style.cssText = 'position:absolute;inset:0;z-index:0';
+    stage.append(catcher);
+    document.body.dataset.progress = '0';
+    catcher.onclick = () => document.body.dataset.progress++;
+    const dialogue = document.querySelector('section');
+    dialogue.style.cssText = 'position:absolute;bottom:0;z-index:2';
+    dialogue.querySelectorAll('p').forEach(p => p.remove());
+  }, shadowFilter(4));
+}
+
+test('official VN shadow: transparent stage, empty reply, two overlapping sprites and saved calibration', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    const editor = page.locator('textarea'), toggleButton = page.getByRole('button', toggle);
+    const first = page.locator('img[alt="인물"]'), second = page.locator('img[alt="둘째"]');
+    const gaze = page.locator('[data-zeta-gaze]');
+    await toggleButton.click({modifiers: ['Shift']});
+    // Re-enter with a cached single portrait, then add the overlapping
+    // second portrait. A face-only cache hit must not skip the outline.
+    await second.evaluate(img => { window.extra = img; img.remove(); });
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    await toggleButton.click();
+    await toggleButton.click();
+    await toggleButton.click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    await page.evaluate(() => document.querySelector('#stage-input').previousElementSibling.append(window.extra));
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    await page.locator('[data-zone=right]').first().hover({force: true});
+    await expect(first).toHaveCSS('mask-image', /gradient/);
+    await calibrationButton(page, '위치 보정').click();
+    await calibrationButton(page, '1. 인물').click();
+    await calibrationButton(page, '적용').click();
+    await expect(calibrationDialog(page)).toHaveCount(0);
+    await toggleButton.click();
+    await toggleButton.click();
+    await toggleButton.click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const point = async (part, actor) => {
+      const rect = await page.locator('[data-zone=' + part + ']').nth(actor).boundingBox();
+      return {x:rect.x + rect.width / 2, y:rect.y + rect.height / 2};
+    };
+    const cheek = await point('right', 0), other = await point('left', 1);
+    expect(cheek.x).toBeGreaterThan((await second.boundingBox()).x);
+    for (const [where, sprite] of [[cheek, first], [other, second]]) {
+      await page.mouse.move(where.x, where.y);
+      await expect(page.locator('[data-hand]')).toHaveCount(1);
+      await expect(gaze).toHaveCount(1);
+      await expect(sprite).toHaveCSS('mask-image', /gradient/);
+    }
+    await page.mouse.move(40, 230);
+    await expect(gaze).toHaveCount(0);
+    await expect(editor).toHaveValue('');
+    await touch(page, cheek, 'right');
+    await expect(editor).toHaveValue(action);
+    await page.mouse.move(other.x, other.y);
+    await page.mouse.down();
+    await page.mouse.move(other.x + 4, other.y, {steps: 4});
+    await page.waitForTimeout(180);
+    await page.mouse.up();
+    await expect(editor).toHaveValue(action + '\n' + pullAction);
+    const head = await point('hair', 0);
+    await touch(page, head, 'hair');
+    await expect(editor).toHaveValue(action + '\n' + pullAction + '\n' + hairAction);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await page.mouse.move(cheek.x, cheek.y);
+    await expect(gaze).toHaveCount(1);
+    await expect(page.locator('[data-hand]')).toHaveCount(1);
+    // Let the gaze settle, then turn the stage into a control without moving.
+    await page.waitForTimeout(450);
+    await page.locator('#stage-input').evaluate(el => el.setAttribute('role', 'button'));
+    await expect(page.locator('[data-hand]')).toHaveCount(0);
+    await expect(gaze).toHaveCount(0);
+    await expect(first).toHaveCSS('mask-image', 'none');
+    await page.mouse.click(cheek.x, cheek.y);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '1');
+    await expect(editor).toHaveValue(action + '\n' + pullAction + '\n' + hairAction);
+  } finally { await context.close(); }
+});
+
+test('official VN shadow: pending outline must not block saved actors or overwrite edits', async () => {
+  const context = await open('');
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  try {
+    await legacyCalibrations(context);
+    let calls = 0;
+    await context.route('**/assets/actor.webp', async route => {
+      if (route.request().resourceType() === 'fetch') {
+        calls++;
+        await gate;
+      }
+      return route.fallback();
+    });
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect.poll(() => calls).toBe(1);
+    const markers = page.locator('[data-zone=left]');
+    await expect(markers).toHaveCount(2, {timeout: 2000});
+    const left = markers.first();
+    const top = (await left.boundingBox()).y;
+    await markers.last().click({force: true});
+    await expect(page.locator('textarea')).toHaveValue(action);
+    await calibrationButton(page, '위치 보정').click();
+    await calibrationButton(page, '1. 인물').click();
+    await adjustCheek(page);
+    await calibrationButton(page, '적용').click();
+    await expect(left).toBeVisible();
+    const moved = (await left.boundingBox()).y;
+    expect(moved).toBeGreaterThan(top);
+    const gaze = page.locator('[data-zeta-gaze]');
+    await left.hover({force: true});
+    await expect(gaze).toHaveCount(0);
+    release();
+    await expect(gaze).toHaveCount(1);
+    expect((await left.boundingBox()).y).toBe(moved);
+    expect(calls).toBe(1);
+    await expect(page.locator('textarea')).toHaveValue(action);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
+test('official VN shadow: invalid inner canvas at release cancels draft and restores mask', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const image = page.locator('main img');
+    await officialShadow(image, 4);
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    const {x, y} = await cheekCenter(page, 'left');
+    for (const child of ['last', 'first', 'intact']) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 8, y);
+      const layer = page.locator('main img + div');
+      await expect(layer.locator('canvas')).toHaveCount(2);
+      await page.mouse.move(x, y);
+      await layer.evaluate((el, child) => {
+        window.addEventListener('pointerup', () => {
+          if (child === 'last') el.lastElementChild.style.width = '1px';
+          if (child === 'first') el.firstElementChild.width = 0;
+          document.body.dataset.loss = child;
+        }, {capture: true, once: true});
+      }, child);
+      await page.mouse.up();
+      await expect(layer).toHaveCount(0);
+      await expect(image).toHaveCSS('mask-image', 'none');
+      await expect(page.locator('body')).toHaveAttribute('data-loss', child);
+      await expect(editor).toHaveValue(child === 'intact' ? '원문\n' + pullAction : '원문', {timeout: 1000});
+    }
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});

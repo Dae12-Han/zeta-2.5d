@@ -85,10 +85,22 @@
     }
   }
 
+  // Official portraits blend inside an isolated stack. Only accept the
+  // observed single black shadow, never arbitrary filters or additive layers.
+  function shadowPadding(style) {
+    if (style.mixBlendMode === 'normal' && style.filter === 'none') return 0;
+    if (style.mixBlendMode !== 'plus-lighter') return null;
+    const match = /^drop-shadow\(rgba\(0, 0, 0, 0\.15\) 0px ([\d.]+)px ([\d.]+)px\)$/.exec(style.filter);
+    if (!match) return null;
+    const offset = Number(match[1]), blur = Number(match[2]);
+    if (!(offset <= 25 && blur <= 25 && blur > 0)) return null;
+    return Math.ceil(offset + 3 * blur);
+  }
+
   function translations(image, style) {
     if (!image.complete || !image.naturalWidth || !image.isConnected ||
-        style.objectFit !== 'contain' || style.opacity !== '1' || style.filter !== 'none' ||
-        style.clipPath !== 'none' || style.mixBlendMode !== 'normal' ||
+        style.objectFit !== 'contain' || style.opacity !== '1' || shadowPadding(style) === null ||
+        style.clipPath !== 'none' ||
         !defaultMask(style) ||
         style.backgroundImage !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)') return false;
     for (const side of ['Top', 'Bottom', 'Left', 'Right']) {
@@ -148,6 +160,31 @@
       (style.getPropertyValue(maskImage) === 'none' || (effect && ownsMask(effect))));
   }
 
+  // A shadow needs alpha from neighbouring pixels. Copy the surrounding
+  // ring once, filter the group and clip AFTER filtering. Filtering a bare
+  // rectangle would cast a second, rectangular shadow onto the portrait.
+  function shadowLayer(image, source, bounds, canvas, padding) {
+    const {width, height, left, top} = bounds;
+    const layer = document.createElement('div');
+    const ring = document.createElement('canvas');
+    const w = width + 2 * padding, h = height + 2 * padding;
+    const density = Math.min(devicePixelRatio, Math.floor(1024 / Math.max(w, h)));
+    ring.width = Math.round(w * density);
+    ring.height = Math.round(h * density);
+    const ctx = ring.getContext('2d');
+    if (!ctx || !ring.width || !ring.height) return null;
+    ctx.scale(ring.width / w, ring.height / h);
+    ctx.translate(padding, padding);
+    ctx.drawImage(image, source.x - left, source.y - top, source.width, source.height);
+    ctx.clearRect(0, 0, width, height);
+    ring.style.cssText = canvas.style.cssText;
+    Object.assign(ring.style, {left: -padding + 'px', top: -padding + 'px', width: w + 'px', height: h + 'px'});
+    layer.style.cssText = canvas.style.cssText;
+    layer.setAttribute('aria-hidden', 'true');
+    layer.append(ring, canvas);
+    return {layer, ring, ctx, padding, bitmapWidth: ring.width, bitmapHeight: ring.height};
+  }
+
   function openSurface({image, zone, patch, overlay = false}) {
     if (!image || owners.has(image)) return null;
     const {source} = zone;
@@ -174,10 +211,15 @@
       source.width * sx, source.height * sy);
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'all:initial;display:block;position:absolute;left:0;top:0;pointer-events:none';
-    Object.assign(canvas.style, {width: width + 'px', height: height + 'px', zIndex: style.zIndex});
-    const effect = {overlay, image, canvas, ctx, texture, rect, x, y, width, height, left, top,
+    Object.assign(canvas.style, {width: width + 'px', height: height + 'px'});
+    const padding = shadowPadding(style);
+    const shadow = padding ? shadowLayer(image, source, {width, height, left, top}, canvas, padding) : null;
+    if (padding && !shadow) return null;
+    const layer = shadow?.layer ?? canvas;
+    Object.assign(layer.style, {zIndex: style.zIndex, filter: style.filter, mixBlendMode: style.mixBlendMode});
+    const effect = {overlay, image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height, left, top,
       url: image.currentSrc || image.src,
-      position: style.objectPosition, dx: 0, dy: 0, clips: [],
+      filter: style.filter, position: style.objectPosition, dx: 0, dy: 0, clips: [],
       original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
     owners.set(image, effect);
     return {
@@ -192,7 +234,7 @@
       dispose() {
         if (owners.get(image) !== effect) return;
         owners.delete(image);
-        (effect.clips[0] ?? canvas).remove();
+        (effect.clips[0] ?? layer).remove();
         if (ownsMask(effect)) image.style.setProperty(maskImage, effect.original, effect.priority);
       }
     };
@@ -209,7 +251,7 @@
   // Absolute siblings can skip overflow clips between an in-flow image and
   // their containing block. Mirror rounded frames at their full size so the
   // browser resolves percentages, elliptical corners and inner border radii.
-  function syncClips({canvas, image, clips}, position) {
+  function syncClips({layer: canvas, image, clips}, position) {
     const rounded = [];
     const bounds = {left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity};
     const limit = (clips[0] ?? canvas).offsetParent;
@@ -265,25 +307,38 @@
   }
 
   function inspect(effect) {
-    const {image, canvas, ctx, rect} = effect;
+    const {image, layer, ctx, rect} = effect;
     if (owners.get(image) !== effect || (image.currentSrc || image.src) !== effect.url) return null;
     const style = getComputedStyle(image);
     const box = image.getBoundingClientRect();
     const shift = translations(image, style);
-    if (ctx.isContextLost() || !shift || style.objectPosition !== effect.position ||
-        box.width !== rect.width || box.height !== rect.height || style.zIndex !== canvas.style.zIndex ||
-        (effect.published && !canvas.isConnected) ||
+    if (ctx.isContextLost() || !shift || style.filter !== effect.filter || style.objectPosition !== effect.position ||
+        box.width !== rect.width || box.height !== rect.height || style.zIndex !== layer.style.zIndex ||
+        (effect.published && !layer.isConnected) ||
         (effect.applied ? !ownsMask(effect) : style.getPropertyValue(maskImage) !== 'none')) return null;
     return {style, box, shift};
   }
 
   // CSS sizing and the canvas bitmap can change independently. Neither
   // invalidates the context when a page hides or resizes our replacement.
-  function patchBounds({canvas, texture, width, height}) {
+  function aligned(child, box, padding) {
+    const rect = child.getBoundingClientRect();
+    return getComputedStyle(child).pointerEvents === 'none' &&
+      ['left', 'top'].every(side => Math.abs(rect[side] - box[side] + padding) < .001) &&
+      ['width', 'height'].every(side => Math.abs(rect[side] - box[side] - 2 * padding) < .001);
+  }
+
+  function patchBounds({canvas, layer, shadow, texture, width, height, filter}) {
+    const style = getComputedStyle(layer);
+    const box = layer.getBoundingClientRect();
+    if (shadow && (shadow.ctx.isContextLost() || shadow.ring.parentNode !== layer ||
+        canvas.parentNode !== layer || style.mixBlendMode !== 'plus-lighter' ||
+        shadow.ring.width !== shadow.bitmapWidth || shadow.ring.height !== shadow.bitmapHeight ||
+        !aligned(canvas, box, 0) || !aligned(shadow.ring, box, shadow.padding) ||
+        !shadow.ring.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}))) return null;
     if (canvas.width !== texture.width || canvas.height !== texture.height ||
         !canvas.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) ||
-        getComputedStyle(canvas).pointerEvents !== 'none') return null;
-    const box = canvas.getBoundingClientRect();
+        style.pointerEvents !== 'none' || style.filter !== filter) return null;
     // A fractional translation can introduce float error in the DOMRect.
     if (Math.abs(box.width - width) > .001 || Math.abs(box.height - height) > .001) return null;
     return box;
@@ -293,9 +348,9 @@
     const state = inspect(effect);
     if (!state) return false;
     const {style, box, shift} = state;
-    const {image, canvas, x, y} = effect;
+    const {image, layer, x, y} = effect;
     if (!effect.published) {
-      image.after(canvas);
+      image.after(layer);
       effect.published = true;
     }
     const bounds = syncClips(effect, style.position);
@@ -311,13 +366,23 @@
     if (dx !== effect.dx || dy !== effect.dy) {
       effect.dx = dx;
       effect.dy = dy;
-      canvas.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+      layer.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
     }
     const insets = [bounds.top - top, left + snap(effect.width) - bounds.right,
       top + snap(effect.height) - bounds.bottom, bounds.left - left].map(value => Math.max(0, value));
-    canvas.style.clipPath = insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
+    layer.style.clipPath = effect.shadow || insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
     // Transparent overlays draw only within the lids. Keep the original visible.
-    if (effect.overlay) return true;
+    if (effect.overlay && !effect.shadow) return true;
+    // Additive blending would double the underlying eyes. Replace the patch
+    // once, filling only the transparent space behind the moving irises.
+    if (effect.overlay) {
+      const {ctx, texture} = effect;
+      ctx.save();
+      ctx.resetTransform();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.drawImage(texture, 0, 0);
+      ctx.restore();
+    }
     const mask = strip('right', left - originX, effect.width) + ',' + strip('bottom', top - originY, effect.height);
     if (effect.mask !== mask) {
       image.style.setProperty(maskImage, mask, 'important');

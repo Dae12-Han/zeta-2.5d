@@ -149,6 +149,19 @@
       }
     }
 
+    // A cancelled stroke across a passive sprite can select the image node.
+    // Chromium then starts a selection drag on the receiving ancestor and
+    // cancels the next stroke. Never take over a text or multi-node selection.
+    function selectedPortrait(target) {
+      const {image, element} = pointer;
+      if (target !== element || !target.contains(image) || target.draggable) return false;
+      const selection = win.getSelection();
+      if (selection?.rangeCount !== 1 || selection.isCollapsed) return false;
+      const range = selection.getRangeAt(0);
+      return range.startContainer === image.parentNode && range.endContainer === image.parentNode &&
+        range.endOffset === range.startOffset + 1 && range.startContainer.childNodes[range.startOffset] === image;
+    }
+
     function preventImageDrag(event) {
       const atEnd = event.currentTarget === win && event.eventPhase === Event.BUBBLING_PHASE;
       if (!atEnd && !event.cancelBubble) return;
@@ -156,7 +169,7 @@
       // A pointer-events:none portrait can own the stroke while the image
       // underneath received the press and starts Chromium's native drag.
       const pressedImage = event.target === pointer.element && event.target instanceof win.HTMLImageElement;
-      if (event.target !== pointer.image && !pressedImage) return;
+      if (event.target !== pointer.image && !pressedImage && !selectedPortrait(event.target)) return;
       event.preventDefault();
       if (event.defaultPrevented && !pointer.blockedDrag) {
         pointer.blockedDrag = true;

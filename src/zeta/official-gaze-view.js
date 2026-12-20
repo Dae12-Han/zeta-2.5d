@@ -77,18 +77,24 @@
       old?.surface?.dispose();
     }
 
-    function move(actors, point) {
+    function move(actors, point, pointedActor) {
+      if (current?.scene.pointed && pointedActor(point)?.actor !== current.actor) reset();
       if (current) {
         current.point = point;
         return;
       }
       if (!actors.some(actor => actor.face && actor.eyes !== null)) return;
-      const scene = captureScene();
+      let waiting = false;
+      const scene = captureScene(() => {
+        const target = pointedActor(point);
+        waiting = !!target?.waiting;
+        return target?.actor;
+      });
       if (!scene) return;
       const actor = actors.find(a => a.image === scene.sprite.image && a.url === scene.sprite.url &&
         a.name === scene.sprite.name && a.dialogue === scene.dialogue);
-      if (!actor?.face || actor.eyes === null) return;
-      current = {actor, scene, point, watch: watchGesture(scene, reset), aim: {x: 0, y: 0}};
+      if (!actor?.face || (!waiting && actor.eyes === null)) return;
+      current = {actor, scene, point, pointedActor, waiting, actors, watch: watchGesture(scene, reset), aim: {x: 0, y: 0}};
     }
 
     function paint(requestEyes, exposed) {
@@ -100,6 +106,19 @@
             !image.complete || (image.currentSrc || image.src) !== url ||
             image.naturalWidth !== face.width ||
             image.naturalHeight !== face.height || document.hidden) return reset();
+        // A layout change can move the portrait off a stationary pointer.
+        if (state.scene.pointed) {
+          const target = state.pointedActor(point);
+          if (state.waiting) {
+            if (target?.waiting) return false;
+            // Re-select only after the watched scene and editor survived the
+            // wait. A press, edit, leave or scene change discards this point.
+            reset();
+            if (target) move(state.actors, point, state.pointedActor);
+            return !!current;
+          }
+          if (target?.waiting || target?.actor !== state.actor) return reset();
+        }
         if (eyes === null) return reset();
         if (eyes === undefined) {
           requestEyes(state.actor, state.scene);
@@ -112,7 +131,9 @@
         const {source, scale} = placement(face, rect, getComputedStyle(image).objectPosition);
         if (!(scale > 0) || !Number.isFinite(source.x + source.y)) return reset();
         const patch = eyePatch(eyes, source, scale);
-        if (!exposed(image, patch, eyeProbes(eyes, source, scale))) return reset();
+        const visible = exposed(image, patch, eyeProbes(eyes, source, scale));
+        if (visible === undefined && !state.surface) return false;
+        if (!visible) return reset();
         const target = direction(eyes, {
           x: (point.x - source.x) / scale, y: (point.y - source.y) / scale
         });

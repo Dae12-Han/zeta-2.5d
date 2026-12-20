@@ -75,7 +75,7 @@
       .map(sprite=>({...sprite,dialogue}));
   }
 
-  function capture(key,editor,selected){
+  function capture(key,editor,selected,pointed){
     if(!key || document.hidden)return null;
     const dialogue=playerDialogue();
     if(!dialogue)return null;
@@ -83,8 +83,10 @@
     const form=editor?.closest('form,[role="form"]');
     const replyForm=form && form!==dialogue && dialogue.contains(form)?form:null;
     const line=readDialogue(dialogue,nodes,replyForm);
-    const sprite=selectSprite(sceneSprites(dialogue),line,selected);
-    return sprite ? {key,dialogue,line,sprite,nodes,replyForm} : null;
+    const sprites=sceneSprites(dialogue);
+    const fallback=!line&&sprites.length>1&&pointed?pointed():null;
+    const sprite=selectSprite(sprites,line,selected??fallback);
+    return sprite ? {key,dialogue,line,sprite,nodes,replyForm,pointed:!!fallback} : null;
   }
 
   // A → B → A must invalidate the press even if the final snapshot matches.
