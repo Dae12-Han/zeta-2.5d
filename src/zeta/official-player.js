@@ -3,11 +3,11 @@
  const wrapperOrigin='https://zeta-ai.io';
  const roomPath=/^\/[^/]+\/vn\/rooms\/[^/]+\/?$/;
  const setting = 'officialTouchEnabled';
- const editorPrompt = '제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.';
- const touchActions = {
-  M2: '*머리를 부드럽게 쓰다듬는다.*',
-  M9: '*볼을 손가락으로 콕 찌른다.*',
-  M10: '*볼을 살짝 잡아당긴다.*'
+ const notices = {
+  clear:'',
+  missing:'제타에서 답장 입력창을 하나만 열고 다시 담아 주세요.',
+  replaced:'답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.',
+  composing:'글자 입력을 마친 뒤 다시 담아 주세요.'
  };
 
  const roomKey=()=>location.origin===playerOrigin&&roomPath.test(location.pathname)?
@@ -50,15 +50,13 @@
   mount
  });
 
- function mountTouch({targets,controller,composer}){
+ function mountTouch({targets,controller,actions}){
   const imageFor = token => targets.actorFor(token)?.image;
   function beginAction(target,invalidate){
-   const handle=begin(target,invalidate);
-   if(!handle){
-    // Own only a focused IME press. Leave unrelated editors to the page.
-    return composer.isComposing() && composer.editor()===document.activeElement?{deferred:true}:null;
-   }
-   return {...handle,commit:id=>handle.commit(touchActions[id])};
+   const handle=actions.begin({token:target.token},invalidate);
+   if(!handle||handle.deferred||target.zone.part==='hair')return handle;
+   // The cheek renderer still consumes an image until its token migration.
+   return {...handle,image:imageFor(target.token)};
   }
   const cheek=globalThis.ZetaOfficialCheek.createCheekSession({
    ...globalThis.ZetaOfficialCheekView.createCheekView(),
@@ -132,6 +130,15 @@
   const controller=new AbortController();
   const composer=createOfficialComposer({signal:controller.signal,binding});
   const owner={controller,composer,room};
+  owner.actions=globalThis.ZetaOfficialActionSession.createActionSession({
+   captureAction:token=>captureAction(owner,token),
+   notify(code,error){
+    if(session!==owner)return;
+    if(code==='failure'){
+     inform(typeof error?.code==='string'&&error.code ? error.message : '입력창을 확인해 주세요.');
+    }else inform(notices[code]);
+   }
+  });
   session=owner;
   owner.toggleDebug=globalThis.ZetaOfficialHover.start({
    root,signal:controller.signal,notify:inform,
@@ -159,7 +166,7 @@
    stop(){
     session=null;
     toggle.setActors([]);
-    owner.gesture?.cancel();
+    owner.actions.cancel();
     controller.abort();
     inform('');
    },
@@ -172,9 +179,7 @@
    },
    cancelTouch(){
     cancelPointer?.();
-    owner.gesture?.cancel();
-    // Pending draft confirmations must not overwrite calibration notices.
-    owner.gesture=null;
+    owner.actions.cancel();
     inform('');
    },
    pause:value=>owner.targets.pause(value),
@@ -188,76 +193,37 @@
   if(!suspended)player.sync(roomKey(),settings.enabled);
  }
 
- // Gesture handlers call begin on pointerdown, then commit once on a valid release.
- // This object stays inside the isolated extension world, never on the page window.
- function begin(target,onInvalid){
-  const owner=session;
-  if(!owner||player.editing)return null;
-  const selected=target && owner.targets?.actorFor(target.token);
-  if(target && !selected)return null;
-  const {node:editor,hasVisibleEditor}=owner.composer.editorState();
+ // Keep the original editor and sprite in the adapter, including during confirmation.
+ function captureAction(owner,token){
+  if(session!==owner||player.editing)return null;
+  const selected=token===undefined?null:owner.targets?.actorFor(token);
+  if(token!==undefined&&!selected)return null;
+  const {composer}=owner;
+  const {node:editor,hasVisibleEditor}=composer.editorState();
   const start=capture(roomKey(),editor,selected);
-  if(!start || start.key!==owner.room)return null;
-  // Even a deferred press owns its notice while the previous write settles.
-  owner.gesture?.cancel();
-  owner.gesture=null;
-  if(target && owner.composer.isComposing()){
-   inform('글자 입력을 마친 뒤 다시 담아 주세요.');
-   return null;
-  }
-  if(!editor && (hasVisibleEditor || !selected)){
-   inform(editorPrompt);
-   return null;
-  }
-  inform('');
-  const gesture=watchGesture(start,onInvalid);
-  owner.gesture=gesture;
-  let finished=false;
-  const matches=()=>sameScene(start,capture(roomKey(),editor,selected));
-  const currentScene=()=>session===owner && gesture.valid() && matches();
+  if(!start||start.key!==owner.room)return null;
   return {
-   preview:!editor,
-   image:start.sprite.image,
-   signal:owner.controller.signal,
-   valid(){
-    if(!currentScene())return false;
-    if(!editor)return true;
-    const now=owner.composer.editor();
-    if(now===editor)return true;
-    if(owner.gesture===gesture)inform(now?'답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.':editorPrompt);
-    return false;
+   hasEditor:!!editor,hasVisibleEditor,
+   composing:composer.isComposing(),
+   focused:!!editor&&editor===document.activeElement,
+   watch:onInvalid=>watchGesture(start,onInvalid),
+   sameScene:()=>session===owner&&sameScene(start,capture(roomKey(),editor,selected)),
+   editorState(){
+    const now=composer.editor();
+    return now===editor?'same':now?'replaced':'missing';
    },
-   cancel:gesture.cancel,
-   // The view can outlive a duplicate or an 80ms composer check.
-   watchView(generation,notify){
-    const view=watchGesture(start,()=>notify(generation));
-    const dispose=()=>{
-     view.cancel();
-     owner.controller.signal.removeEventListener('abort',abort);
-    };
-    function abort(){dispose();notify(generation);}
-    owner.controller.signal.addEventListener('abort',abort,{once:true});
-    return {valid:()=>session===owner && view.valid() && matches(),dispose};
-   },
-   async commit(action){
-    if(finished)return false;
-    finished=true;
-    try{
-     // Only a reply present at pointerdown can receive this action.
-     if(!editor)return false;
-     const result=await owner.composer.stage(action,currentScene,editor);
-     return result.changed;
-    }catch(error){
-     if(session===owner && owner.gesture===gesture)inform(error.code && typeof error.code==='string'?error.message:'입력창을 확인해 주세요.');
-     return false;
-    }finally{
-     gesture.cancel();
-     if(owner.gesture===gesture)owner.gesture=null;
-    }
+   async stage(text,isCurrent){
+    const {changed}=await composer.stage(text,isCurrent,editor);
+    return {changed};
    }
   };
  }
- globalThis.ZetaOfficialPlayer=Object.freeze({begin,pick:(x,y)=>session?.targets?.pick(x,y)??null});
+
+ // Isolated composer callers supply text directly, gestures supply action IDs.
+ globalThis.ZetaOfficialPlayer=Object.freeze({
+  begin:()=>session?.actions.begin()??null,
+  pick:(x,y)=>session?.targets?.pick(x,y)??null
+ });
 
  const settings=globalThis.ZetaOfficialTouchSettings.createTouchSettings({
   read:async()=>(await chrome.storage.local.get(setting))[setting],

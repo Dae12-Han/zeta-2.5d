@@ -33,7 +33,7 @@ npm run check:build
 
 [플레이어 세션](src/zeta/official-player-session.js)이 방 전환과 터치 설정에 따라 조작을 시작하거나 종료하고, 위치 보정 중에는 다른 조작을 막습니다. [플레이어](src/zeta/official-player.js)는 브라우저 이벤트와 입력창, [얼굴 인식과 손 표시](src/zeta/official-hover.js)를 연결합니다. [시선 계산](src/zeta/official-gaze.js)과 [눈동자 표시](src/zeta/official-gaze-view.js)는 눈 윤곽과 홍채를 인식한 경우에만 작동합니다. 눈 좌표는 보정값에 저장하지 않습니다.
 
-[터치 라우터](src/zeta/official-touch-router.js)는 처음 누른 부위에 따라 [머리](src/zeta/official-hair.js)와 [볼](src/zeta/official-cheek.js) 중 한 곳에만 조작을 전달합니다. [초안 모듈](src/zeta/official-draft.js)은 마지막 내용 줄과 같은 지문을 건너뛰고, [입력 모듈](src/zeta/official-input.js)은 기존 글을 보존하며 입력창에 지문을 추가합니다.
+[터치 라우터](src/zeta/official-touch-router.js)는 처음 누른 부위에 따라 [머리](src/zeta/official-hair.js)와 [볼](src/zeta/official-cheek.js) 중 한 곳에만 조작을 전달합니다. [행동 입력 세션](src/zeta/official-action-session.js)은 처음 누른 시점의 장면과 입력창을 확인해 지문을 한 번만 요청합니다. [초안 모듈](src/zeta/official-draft.js)은 행동별 문구를 정하고 마지막 내용 줄과 같은 지문을 건너뜁니다. [입력 모듈](src/zeta/official-input.js)은 기존 글을 보존하며 입력창에 지문을 추가합니다.
 
 [위치 보정](src/zeta/official-calibration.js)에서 적용한 좌표와 이미지 크기는 [이미지 주소의 해시](src/zeta/official-calibration-store.js)를 키로 Chrome 로컬 저장소에 보관합니다. 터치 설정은 모든 방에서 공유합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
 

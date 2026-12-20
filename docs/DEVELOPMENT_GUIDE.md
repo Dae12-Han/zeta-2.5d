@@ -16,7 +16,8 @@
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |
 | 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
 | 브라우저 이벤트, 세션 조립과 Chrome 저장소 연결 | [official-player.js](../src/zeta/official-player.js) |
-| 원문과 지문 합성, 중복 지문과 길이 제한 | [official-draft.js](../src/zeta/official-draft.js) |
+| 입력 시작·취소·한 번의 확정, 입력 감시와 화면 복원 감시의 종료 | [official-action-session.js](../src/zeta/official-action-session.js) |
+| 행동별 지문, 초안 합성과 중복·길이 판정 | [official-draft.js](../src/zeta/official-draft.js) |
 | 입력창 탐색과 변경 감지, 한글 조합 보호, 편집과 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 화면 좌표 변환과 여러 인물의 호버 영역 중첩 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
 | 인식 요청 취소, 방별 좌표 캐시, 이미지 측정과 가림 확인, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
@@ -29,7 +30,7 @@
 | MediaPipe 실행과 전신 일러스트 재시도 | [face-auto.mjs](../src/character/face-auto.mjs) |
 | 얼굴 경계와 눈·입 기준점, 머리와 양쪽 볼의 타원 | [face-geometry.mjs](../src/character/face-geometry.mjs)와 [official-zones.mjs](../src/character/official-zones.mjs) |
 
-터치를 켜면 `mountTouch`가 포인터를 한 번 등록합니다. 라우터가 처음 누른 부위에 따라 머리와 볼 세션 중 하나를 선택합니다. 답장 입력창이 없을 때 시작한 터치는 화면에만 반영합니다. 누를 때 입력창이 하나였고 같은 장면과 입력창이 유지된 채 같은 부위 안에서 놓으면 플레이어가 머리 쓰다듬기(M2), 볼 찌르기(M9), 볼 당기기(M10)를 지문으로 바꿔 기존 초안 편집기에 넘깁니다. 머리 클릭은 시각 효과만 표시합니다. 한글 조합 중인 답장 칸에 포커스가 있으면 해당 누름만 차단합니다. 입력이 끝나도 복원 중에는 장면을 감시하며 터치를 끄거나 방을 떠나면 포인터와 표시를 정리합니다. 확장은 대사를 전송하지 않습니다.
+터치를 켜면 `mountTouch`가 포인터를 한 번 등록합니다. 라우터가 처음 누른 부위에 따라 머리와 볼 세션 중 하나를 선택합니다. 답장 입력창이 없을 때 시작한 터치는 화면에만 반영합니다. 처음 누른 장면과 답장 입력창이 유지된 채 같은 부위 안에서 놓으면 행동 입력 세션이 머리 쓰다듬기(M2), 볼 찌르기(M9), 볼 당기기(M10)에 맞는 문구를 초안 모듈에서 찾아 입력을 한 번 요청합니다. 플레이어의 `captureAction`은 처음 확인한 입력창을 고정합니다. 입력 모듈은 포커스를 옮긴 직후 다시 검사하고 입력 80ms 뒤에 초안이 유지됐는지 확인합니다. 머리 클릭은 시각 효과만 표시합니다. 한글 조합 중인 답장 칸에 포커스가 있으면 해당 누름만 차단합니다. 입력이 끝나도 복원 중에는 장면을 감시하며 터치를 끄거나 방을 떠나면 포인터와 표시를 정리합니다. 확장은 대사를 전송하지 않습니다.
 
 ## 빌드와 테스트
 

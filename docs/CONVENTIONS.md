@@ -95,7 +95,8 @@ scope는 확장자가 아닌 **영향받는 책임**을 적습니다. 대표적�
 
 | 공유 정보 | 소유 파일 |
 | --- | --- |
-| 초안 합성, 마지막 내용 줄의 중복 판정과 길이 제한 | [official-draft.js](../src/zeta/official-draft.js) |
+| 입력 시작·취소·한 번의 확정, 입력 감시와 화면 복원 감시의 종료 | [official-action-session.js](../src/zeta/official-action-session.js) |
+| 행동별 지문, 초안 합성과 중복·길이 판정 | [official-draft.js](../src/zeta/official-draft.js) |
 | 답장 입력창 탐색, 원문 읽기와 편집 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 터치 설정값과 읽기·저장 응답 순서 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
 | 조작 대상 선택과 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |

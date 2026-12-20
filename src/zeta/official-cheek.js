@@ -117,6 +117,10 @@
         if (active === press) cancel();
         else finishView(id);
       });
+      if (!watch) {
+        handle.cancel();
+        return false;
+      }
       const id = press.generation;
       view = {id, watch, token: target.token, part: zone.part};
       press.handle = handle;

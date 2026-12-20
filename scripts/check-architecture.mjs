@@ -7,6 +7,7 @@ import {analyze} from 'eslint-scope';
 const layers = new Map([
   ['src/character/face-geometry.mjs', 'policy'],
   ['src/character/official-zones.mjs', 'policy'],
+  ['src/zeta/official-action-session.js', 'policy'],
   ['src/zeta/official-calibration.js', 'policy'],
   ['src/zeta/official-cheek.js', 'policy'],
   ['src/zeta/official-draft.js', 'policy'],

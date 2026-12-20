@@ -145,7 +145,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
     image: {complete: true, naturalWidth: 300, naturalHeight: 400, getBoundingClientRect: () => ({})}
   };
   const bindings = [], subscriptions = [], notices = [], watches = [], writes = [], applied = [];
-  let change, calibrate, view, reads = 0, pointers = 0;
+  let change, calibrate, view, beginHair, beginCheek, reads = 0, pointers = 0;
   const context = {
     window: win, document: new EventTarget(), AbortController, getComputedStyle: () => ({}),
     location: {origin: 'https://labs.zeta-ai.io', pathname: '/ko/vn/rooms/A'},
@@ -162,7 +162,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
     ZetaOfficialScene: scene, ZetaOfficialPlayerSession: api, ZetaOfficialTouchSettings: settings,
     ZetaOfficialInput: {createOfficialComposer({binding}) {
       bindings.push(binding);
-      return {editor: () => binding, editorState: () => ({node: binding, hasVisibleEditor: true})};
+      return {editor: () => binding, isComposing: () => false, editorState: () => ({node: binding, hasVisibleEditor: true})};
     }},
     ZetaOfficialToggleView: {createToggleView({onCalibrate}) {
       calibrate = onCalibrate;
@@ -185,12 +185,14 @@ test('pagehide releases both watches, ignores storage while away and restores on
       write: (url, face) => new Promise((resolve, reject) => writes.push({url, face, resolve, reject}))
     })},
     ZetaOfficialHoverPolicy: {project: () => [], scaleFace: (face, size) => ({...face, ...size})},
-    ZetaOfficialCheek: {createCheekSession() {}}, ZetaOfficialCheekView: {createCheekView() {}},
-    ZetaOfficialHair: {createHairSession() {}}, ZetaOfficialHairView: {createHairView() {}},
+    ZetaOfficialCheek: {createCheekSession({begin}) { beginCheek = begin; }}, ZetaOfficialCheekView: {createCheekView() {}},
+    ZetaOfficialHair: {createHairSession({begin}) { beginHair = begin; }}, ZetaOfficialHairView: {createHairView() {}},
     ZetaOfficialTouchRouter: {createTouchRouter() {}}, ZetaOfficialGazeView: {createGaze() {}},
     ZetaOfficialCheekPointer: {mount() { pointers++; return () => {}; }}
   };
   const run = name => runInNewContext(readFileSync(new URL(name, import.meta.url), 'utf8'), context);
+  run('./official-draft.js');
+  run('./official-action-session.js');
   run('./official-player-dom.js');
   context.ZetaOfficialPlayerDOM = {...context.ZetaOfficialPlayerDOM,
     capture: key => ({key, sprite: actor, dialogue: actor, nodes: []})};
@@ -203,6 +205,14 @@ test('pagehide releases both watches, ignores storage while away and restores on
   assert.ok(subscriptions[0].aborted);
   setting(true);
   assert.equal(bindings[1], bindings[0]);
+  // Only the legacy cheek adapter receives the image. Neither handler needs a signal.
+  const hair = beginHair({token: actor.token, zone: {part: 'hair'}});
+  const cheek = beginCheek({token: actor.token, zone: {part: 'left'}});
+  assert.equal(cheek.image, actor.image);
+  assert.ok(!('image' in hair) && !('signal' in hair) && !('signal' in cheek));
+  cheek.cancel();
+  assert.deepEqual(watches.map(w => w.disconnects), [1, 1]);
+  watches.length = 0;
   const handle = context.ZetaOfficialPlayer.begin();
   const recovery = handle.watchView(1, () => {});
   win.dispatchEvent(new Event('pagehide'));
