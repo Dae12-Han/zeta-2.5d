@@ -4,6 +4,8 @@ import {webcrypto} from 'node:crypto';
 import calibration from './official-calibration.js';
 import store from './official-calibration-store.js';
 import math from './official-touch-math.js';
+import hover from './official-hover-policy.js';
+import hair from './official-hair.js';
 import {zonesForFace} from '../character/official-zones.mjs';
 
 const size = {width: 300, height: 400};
@@ -178,4 +180,40 @@ test('T35: recheck projected patch clearance at apply time without losing the pr
   problem = null;
   assert.deepEqual(await session.apply(), manual());
   assert.deepEqual(saved, [manual()]);
+});
+
+test('T18/33: redraw, persistence and rounded M2 patches respect the original forehead', async () => {
+  const face = zonesForFace({bounds: {x: 380, y: 20, width: 380, height: 420},
+    anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
+  const records = {};
+  const local = store.createCalibrationStore({
+    get: async key => ({[key]: records[key]}), set: async entry => Object.assign(records, entry)
+  });
+  const url = 'https://assets-labs.zeta-ai.io/assets/cropped.webp';
+  const session = edit({size: face, face, save: value => local.write(url, value)});
+  assert.equal(session.issue, 'redraw');
+  session.draw({x: 380, y: 0}, {x: 760, y: 440});
+  const adjusted = session.face;
+  assert.equal(adjusted.faceTop, 20);
+  assert.equal(adjusted.zones[0].y + adjusted.zones[0].ry, 15);
+  session.move('hair', {x: 570, y: 15});
+  assert.equal(await session.apply(), null);
+  assert.deepEqual(records, {});
+  session.draw({x: 760, y: 440}, {x: 380, y: 0});
+  assert.deepEqual(await session.apply(), adjusted);
+  const restored = await local.read(url, face);
+  assert.deepEqual(restored, adjusted);
+  const reopened = edit({size: face, face: restored, save: assert.fail});
+  reopened.draw({x: 370, y: 0}, {x: 780, y: 500});
+  assert.equal(reopened.face.faceTop, 20);
+  for (const height of [2048, 680, 100]) {
+    const rect = {left: 0, top: 0, width: 1152, height, right: 1152, bottom: height};
+    const [zone] = hover.project(restored, rect);
+    const patch = hair.hairPatch(zone, rect);
+    if (height === 100) assert.equal(patch, null);
+    else assert.ok(patch && patch.top + patch.height <= 20 * height / 2048);
+  }
+  const noHair = edit({size: face, face: {...face, faceTop: 0}, save: assert.fail});
+  noHair.draw({x: 380, y: 0}, {x: 760, y: 440});
+  assert.equal(await noHair.apply(), null);
 });

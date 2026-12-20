@@ -240,10 +240,21 @@ test('FR-09: cropped hair requires redraw even when only a cheek moves', async (
     await expect(page.getByRole('status')).toContainText('다시 지정', {timeout: 500});
     await button(page, '다시 지정').click();
     const {x, y} = await page.locator('canvas').boundingBox();
-    await drag(page, {x: x + 70, y: y + 20}, {x: x + 180, y: y + 160});
+    const box = await page.locator('canvas').boundingBox();
+    await drag(page, {x: x + 70, y}, {x: x + 180, y: y + box.height * 440 / 2048});
+    const checkHair = async () => {
+      await button(page, '전체 보기').click();
+      const [top, height] = await button(page, '머리').evaluate(el =>
+        [el.style.top, el.style.height].map(value => parseFloat(value) * 2048 / 100));
+      expect(top - height / 2).toBeGreaterThan(0);
+      expect(top + height / 2).toBeLessThan(20);
+    };
+    await checkHair();
     await expect(page.getByRole('status')).toBeEmpty();
     await button(page, '적용').click();
     await expect(page.locator('body')).toHaveAttribute('data-result', 'applied');
     await expect(page.locator('body')).toHaveAttribute('data-attempts', '1');
+    await button(page, '위치 보정').click();
+    await checkHair();
   } finally { await context.close(); }
 });

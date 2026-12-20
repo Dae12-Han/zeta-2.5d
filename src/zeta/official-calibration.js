@@ -5,7 +5,7 @@
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
   const fits = (n, limit) => Number.isFinite(n) && n >= 0 && n <= limit;
 
-  function placeFace({width, height}, a, b) {
+  function placeFace({width, height}, a, b, protectedTop = height) {
     if (![a, b].every(p => fits(p?.x, width) && fits(p?.y, height))) return null;
     const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
     const w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
@@ -13,9 +13,17 @@
     const zone = (part, cx, cy, rx, ry) => ({
       part, x: x + cx * w, y: y + cy * h, rx: rx * w, ry: ry * h
     });
+    const faceTop = Math.min(protectedTop, y + h * .30);
+    const hair = zone('hair', .50, .13, .35, .11);
+    // A redraw can tighten the detected or restored boundary, never lower it.
+    // Fit only the hair into the visible strip, leaving clearance on both sides.
+    if (hair.y + hair.ry >= faceTop && y < faceTop) {
+      hair.y = (y + faceTop) / 2;
+      hair.ry = Math.min(hair.ry, (faceTop - y) / 4);
+    }
     return {
-      width, height, faceWidth: w, faceTop: y + h * .30,
-      zones: [zone('hair', .50, .13, .35, .11), zone('left', .23, .65, .13, .10),
+      width, height, faceWidth: w, faceTop,
+      zones: [hair, zone('left', .23, .65, .13, .10),
         zone('right', .77, .65, .13, .10)]
     };
   }
@@ -65,6 +73,7 @@
   function createCalibration({size, face, valid, save, placementIssue = () => null}) {
     let draft = face && face.width === size.width && face.height === size.height &&
       issue(face) !== 'invalid' ? snapshot(face) : null;
+    const protectedTop = draft?.faceTop;
     let closed = false, saving = false;
 
     function canEdit() {
@@ -103,7 +112,7 @@
       get saving() { return saving; },
       draw(a, b) {
         if (!canEdit()) return false;
-        const next = placeFace(size, a, b);
+        const next = placeFace(size, a, b, protectedTop);
         if (next) draft = next;
         return Boolean(next);
       },

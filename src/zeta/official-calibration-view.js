@@ -131,6 +131,7 @@
       status.textContent = message || (session.saving ? '저장 중…' :
         drawing ? '' : issue === 'overlap' ? '겹친 부위를 떨어뜨려 주세요.' :
         issue === 'redraw' ? '머리를 놓을 공간이 부족해요. 다시 지정으로 얼굴 영역을 그려 주세요.' :
+        issue === 'surface' ? '현재 이미지 효과로는 터치할 수 없어요. 효과가 끝난 뒤 적용해 주세요.' :
         issue === 'size' ? '표시 영역이 너무 커요. 다시 지정으로 더 작게 그려 주세요.' :
         issue === 'hair' ? '머리를 얼굴 위로 옮기고 이미지 가장자리에서 띄워 주세요.' :
         issue === 'cheek' ? '볼을 이미지 가장자리에서 안쪽으로 옮겨 주세요.' :
