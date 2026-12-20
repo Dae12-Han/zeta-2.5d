@@ -197,6 +197,7 @@
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
    const zones=[],candidates=[],layers=[];
+   let owner;
    let uncertain=false;
    for(const actor of actors){
     const {image,face}=actor;
@@ -215,11 +216,18 @@
      continue;
     }
     const projected=project(face,rect,getComputedStyle(image).objectPosition);
+    if(pressed&&actor.token===pressed.token){
+     owner={actor,zone:projected.find(zone=>zone.part===pressed.zone.part)};
+    }
     // A clipped patch still participates in ambiguity, even behind the front sprite.
     if(under)candidates.push({actor,zones:projected,source:projected[0].source});
     zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
-   const {match,waiting}=uncertain?{}:pickTouch(candidates,point,pressed);
+   const {match,waiting,background}=uncertain?{}:pickTouch(candidates,point,pressed);
+   if(background&&!blocked&&owner&&zones.includes(owner.zone)&&supportsSurface(owner.actor.image)&&
+      (target===owner.actor.image||stageLayer(target,owner.actor.image))){
+    return {target,zones,blocked,hit:{token:owner.actor.token,zone:owner.zone,background:true}};
+   }
    const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
     withHitLayers(layers,changed=>touchExposed(match.actor.image,point,
      changed?document.elementFromPoint(point.x,point.y):target,match.onPortrait||match.near?layers:null));

@@ -4349,7 +4349,63 @@ test('official VN shadow: invalid inner canvas at release cancels draft and rest
   } finally { await context.close(); }
 });
 
-test('T50: drag from each ellipse to the torso, reject transparent pixels and controls', async () => {
+test('T07/T28: release hair strokes and outward cheek pulls on the empty VN stage', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const editor = page.locator('textarea');
+    const drag = async (part, index, dx, dy, cancel = false) => {
+      await editor.fill('원문');
+      const box = await page.locator('[data-zone=' + part + ']').nth(index).boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, {steps: 8});
+      await expect(editor).toHaveValue('원문');
+      if (cancel) await page.keyboard.press('Escape');
+      await page.mouse.up();
+    };
+    for (const args of [['right', 0, 52, 17], ['left', 1, -48, 5], ['right', 1, 98, 14]]) {
+      await drag(...args);
+      await expect(editor).toHaveValue('원문\n' + pullAction, {timeout: 1500});
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    for (const [index, dx, dy] of [[1, 98, 14], [0, -98, 0], [0, 0, -35]]) {
+      await drag('hair', index, dx, dy);
+      await expect(editor).toHaveValue('원문\n' + hairAction, {timeout: 1500});
+      await expect(page.locator('main img').nth(index).locator('..')).toHaveCSS('filter', 'brightness(1)');
+      await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    }
+    // Leaving the viewport still cancels, even after crossing empty stage pixels.
+    const hair = await page.locator('[data-zone=hair]').first().boundingBox();
+    await drag('hair', 0, 0, -hair.y - hair.height);
+    await expect(editor).toHaveValue('원문');
+    // Esc keeps the native stage click for both gestures.
+    await drag('right', 1, 98, 14, true);
+    await expect(editor).toHaveValue('원문');
+    await drag('hair', 1, 98, 14, true);
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '2');
+    await drag('left', 1, 98, 14);
+    await expect(editor).toHaveValue('원문');
+    const box = await page.locator('[data-zone=right]').last().boundingBox();
+    await page.evaluate(({x, y}) => {
+      const button = document.createElement('button');
+      button.style.cssText = 'position:fixed;z-index:3;width:40px;height:40px;left:' +
+        (x + 85) + 'px;top:' + y + 'px';
+      document.body.append(button);
+    }, box);
+    await drag('right', 1, 98, 14);
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '2');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T50: drag to the torso, release hair on a transparent margin and reject controls', async () => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
@@ -4376,6 +4432,8 @@ test('T50: drag from each ellipse to the torso, reject transparent pixels and co
     }
     await editor.fill('원문');
     await drag('hair', margin);
+    await expect(editor).toHaveValue('원문\n' + hairAction);
+    await editor.fill('원문');
     await drag('right', margin);
     await drag('left', await cheekCenter(page, 'right'));
     await page.evaluate(({x, y}) => {
@@ -4384,6 +4442,7 @@ test('T50: drag from each ellipse to the torso, reject transparent pixels and co
       document.body.append(button);
     }, torso);
     await drag('left', torso);
+    await drag('hair', torso);
     await expect(editor).toHaveValue('원문');
     await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
