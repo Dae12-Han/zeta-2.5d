@@ -25,14 +25,19 @@
  // The verified editor belongs to the room. A toggle only ends the gesture session.
  let binding={};
  let session=null, room=null;
+ const {supportsSurface}=globalThis.ZetaOfficialTouchSurface;
+ const calibrationStore=globalThis.ZetaOfficialCalibrationStore.createCalibrationStore(chrome.storage.local);
  const toggle = globalThis.ZetaOfficialToggleView.createToggleView({
   visible,
+  onCalibrate:calibrate,
   onToggle:()=>settings.toggle(),
   getDebugToggle:()=>session?.toggleDebug
  });
  const {root, inform} = toggle;
 
  function stop(){
+  session?.editing?.abort();
+  toggle.setActors([]);
   session?.gesture?.cancel();
   session?.controller.abort();
   session=null;
@@ -59,10 +64,73 @@
    begin:beginAction
   });
   const router=globalThis.ZetaOfficialTouchRouter.createTouchRouter({hair,cheek});
-  globalThis.ZetaOfficialCheekPointer.mount({
+  return globalThis.ZetaOfficialCheekPointer.mount({
    pick:targets.pick,session:router,imageFor,signal:controller.signal,
    isEditorScroll:target=>target===binding.node
   });
+ }
+ function zoneIssue(zone,rect){
+  const {surfaceBounds}=globalThis.ZetaOfficialTouchSurface;
+  const hair=zone.part==='hair';
+  const patch=hair?globalThis.ZetaOfficialHair.hairPatch(zone,rect):undefined;
+  if(hair&&!patch)return 'hair';
+  const target=hair?zone:globalThis.ZetaOfficialCheek.reactionZone(zone);
+  const {issue}=surfaceBounds(target,rect,patch);
+  return issue==='bounds'?(hair?'hair':'cheek'):issue;
+ }
+ function calibrate(actor,opener){
+  const owner=session;
+  if(!owner||owner.editing||owner.targets.actorFor(actor.token)!==actor)return;
+  const current=()=>capture(roomKey(),owner.composer.editor(),actor);
+  const start=current();
+  if(!start||start.key!==room||start.sprite.name!==actor.name)return;
+  const {image,width,height,url}=actor;
+  if(!actor.bitmapSize){
+   inform('이미지 원본 크기를 확인하지 못했어요. 다시 열어 주세요.');
+   return;
+  }
+  const controller=new AbortController();
+  const {signal}=controller;
+  const abort=()=>controller.abort();
+  owner.editing=controller;
+  owner.cancelTouch();
+  owner.gesture?.cancel();
+  // A pending draft confirmation no longer owns the notice while editing.
+  owner.gesture=null;
+  owner.targets.pause(true);
+  inform('');
+  const watch=watchGesture(start,abort);
+  document.addEventListener('visibilitychange',abort,{signal});
+  const valid=()=>!signal.aborted&&session===owner&&owner.targets.actorFor(actor.token)===actor&&
+   image.complete&&image.naturalWidth===width&&image.naturalHeight===height&&
+   watch.valid()&&sameScene(start,current());
+  const editor=globalThis.ZetaOfficialCalibration.createCalibration({
+   size:{width,height},face:actor.face,valid,
+   save:face=>calibrationStore.write(url,globalThis.ZetaOfficialHoverPolicy.scaleFace(face,actor.bitmapSize)),
+   placementIssue(face){
+    if(!supportsSurface(image))return 'surface';
+    const rect=image.getBoundingClientRect();
+    const zones=globalThis.ZetaOfficialHoverPolicy.project(face,rect,getComputedStyle(image).objectPosition);
+    return zones.map(zone=>zoneIssue(zone,rect)).find(Boolean)??null;
+   }
+  });
+  function onClose(result){
+   const apply=result&&valid();
+   watch.cancel();
+   owner.editing=null;
+   abort();
+   owner.targets.pause(false);
+   if(apply){
+    owner.targets.apply(actor,result);
+    inform('보정한 위치를 저장했어요.');
+   }
+  }
+  try{
+   globalThis.ZetaOfficialCalibrationView.openCalibration({image,opener,session:editor,signal,onClose});
+  }catch{
+   if(owner.editing===controller)onClose(null);
+   inform('이미지를 확인한 뒤 다시 보정해 주세요.');
+  }
  }
  function sync(){
   const next=roomKey();
@@ -81,12 +149,17 @@
    session={controller,composer};
    session.toggleDebug=globalThis.ZetaOfficialHover.start({
     root,signal:controller.signal,notify:inform,
-    acceptHair:globalThis.ZetaOfficialHair.hairPatch,
+    readCalibration:calibrationStore.read,
+    onActors(actors){
+     if(!actors.length)session.editing?.abort();
+     toggle.setActors(actors);
+    },
+    zoneIssue,supportsSurface,
     registerPick(targets){session.targets=targets;},
     resolve:()=>roomKey()===room ? resolveActors() : []
    });
    // Register after hover so its passive listener sees captured presses too.
-   if(session.targets)mountTouch(session);
+   if(session.targets)session.cancelTouch=mountTouch(session);
   }
  }
 
@@ -94,7 +167,7 @@
  // This object stays inside the isolated extension world, never on the page window.
  function begin(target,onInvalid){
   const owner=session;
-  if(!owner)return null;
+  if(!owner||owner.editing)return null;
   const selected=target && owner.targets?.actorFor(target.token);
   if(target && !selected)return null;
   const editor=owner.composer.editor();

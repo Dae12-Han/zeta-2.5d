@@ -1,8 +1,8 @@
 (() => {
  'use strict';
- const {project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
+ const {scaleFace,placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,acceptHair}){
+ function start({root,signal,resolve,notify,registerPick,zoneIssue,supportsSurface,readCalibration,onActors}){
   const cache=new Map();
   const frame=document.createElement('iframe');
   frame.hidden=true;
@@ -13,7 +13,7 @@
   const channel=new MessageChannel();
   const port=channel.port1;
   let ready=false,id=0,actors=[],pending=null,point=null,marked=null,debug=false;
-  let refreshFrame=0,paintFrame=0,timer;
+  let refreshFrame=0,paintFrame=0,timer,paused=false,detecting=false;
   const markers=[];
   const moving=new Set();
   const diagnostic=document.createElement('output');
@@ -88,6 +88,7 @@
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
    const zones=[],candidates=[],layers=[];
+   let uncertain=false;
    for(const actor of actors){
     const {image,face}=actor;
     if(!image.isConnected||document.hidden)continue;
@@ -95,22 +96,39 @@
     const under=!blocked&&point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top&&point.y<rect.bottom;
     // A sprite can cover a cheek even if its own face has not been detected.
     if(under)layers.push(image);
+    // Until a portrait resolves, only its contained image can hide a competing hit.
+    if(under&&face===undefined){
+     const {source:s}=placement(actor,rect,getComputedStyle(image).objectPosition);
+     if(point.x>=s.x&&point.x<s.x+s.width&&point.y>=s.y&&point.y<s.y+s.height)uncertain=true;
+    }
     if(!face)continue;
-    const projected=project(face,rect,getComputedStyle(image).objectPosition)
-     .filter(zone=>zone.part!=='hair'||!acceptHair||acceptHair(zone,rect));
-    zones.push(...projected);
+    const projected=project(face,rect,getComputedStyle(image).objectPosition);
+    // A clipped patch still participates in ambiguity, even behind the front sprite.
     if(under)candidates.push({actor,zones:projected});
+    zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
-   const match=pickUnique(candidates,point);
-   const exposed=match&&frontImage(point,layers,target)===match.actor.image;
+   const match=!uncertain&&pickUnique(candidates,point);
+   const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
+    frontImage(point,layers,target)===match.actor.image;
    return {target,zones,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
   }
   registerPick?.({
    pick(x,y){
-    if(signal.aborted||document.hidden||pending||!sameScene(resolve()))return null;
+    if(paused||signal.aborted||document.hidden||!sameScene(resolve()))return null;
     return locate({x,y}).hit;
    },
-   actorFor(token){return actors.find(actor=>actor.token===token);}
+   actorFor(token){return actors.find(actor=>actor.token===token);},
+   pause(value){
+    paused=value;
+    leave();
+    schedulePaint();
+   },
+   apply(actor,face){
+    if(!actors.includes(actor)||signal.aborted||!sameScene(resolve()))return;
+    applyToCopies(actor,face);
+    advance();
+    schedulePaint();
+   }
   });
   function paint(){
    paintFrame=0;
@@ -122,11 +140,12 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const {target,zones,hit:selection}=locate(point);
+   const {target,zones,hit:selection}=paused?{zones:[]}:locate(point);
    const active=selection?.zone;
    const part=active?.part;
    while(markers.length>(debug?zones.length:0))markers.pop().remove();
-   if(debug){
+   if(paused)diagnostic.remove();
+   else if(debug){
     diagnostic.textContent=toggle.getAttribute('aria-description')+' · '+actors.length+'명 · '+zones.length+'개'+
      (active?' · 호버 '+active.part:'');
     diagnostic.textContent+=' '+actors.filter(a=>!a.face&&a.stage).map(a=>a.stage).join(', ');
@@ -161,37 +180,77 @@
   }
   // One inference at a time. An undefined result is queued, null means detection failed.
   function submit(){
-   if(ready && pending)port.postMessage({id,url:pending.url});
+   if(ready && pending && detecting)port.postMessage({id,url:pending.url});
   }
   function sameScene(next){
-   return actors.length===next.length&&actors.every(({image,url},i)=>image===next[i].image&&url===next[i].url);
+   return actors.length===next.length&&actors.every(({image,url,name,width,height},i)=>
+    image===next[i].image&&url===next[i].url&&name===next[i].name&&
+    width===image.naturalWidth&&height===image.naturalHeight);
+  }
+  function applyToCopies(source,face){
+   const {width,height}=source.bitmapSize;
+   const original=scaleFace(face,source.bitmapSize);
+   for(const actor of actors){
+    if(actor.url===source.url&&actor.bitmapSize?.width===width&&actor.bitmapSize.height===height){
+     actor.face=scaleFace(original,actor);
+    }
+   }
   }
   function finish(face){
+   detecting=false;
    clearTimeout(timer);
    if(signal.aborted||!pending)return;
    if(document.hidden||!sameScene(resolve())){
     refresh();
     return;
    }
-   if(face){
-    if(cache.size>=12)cache.delete(cache.keys().next().value);
-    cache.set(pending.url,face);
-   }
-   for(const actor of actors)if(actor.url===pending.url)actor.face=face;
+   // Each image must establish its own bitmap size before sharing coordinates.
+   pending.face=face;
    pending=null;
    advance();
    schedulePaint();
   }
-  function advance(){
+  async function bitmapSize({image,width,height}){
+   if(!image.srcset&&!image.closest('picture'))return {width,height};
+   // Reuse the decoded resource without a fetch or reading its pixels.
+   const bitmap=await createImageBitmap(image);
+   try{return {width:bitmap.width,height:bitmap.height};}
+   finally{bitmap.close();}
+  }
+  async function advance(){
    pending=actors.find(actor=>actor.face===undefined);
    if(!pending){
-    const failed=actors.length&&!actors.some(actor=>actor.face);
-    setStatus(!actors.length?'캐릭터를 기다리는 중':failed?'얼굴을 찾지 못했어요.':'머리와 양쪽 볼 인식 완료');
-    if(failed)notify('얼굴을 찾지 못했어요.');
+    const missing=actors.filter(actor=>!actor.face).length;
+    if(!actors.length)setStatus('캐릭터를 기다리는 중');
+    else if(!missing)setStatus('머리와 양쪽 볼 인식 완료');
+    else if(missing===actors.length){
+     setStatus('얼굴을 찾지 못했어요.');
+     notify('얼굴을 찾지 못했어요. 영역 지정을 눌러 주세요.');
+    }else{
+     setStatus(actors.length+'명 중 '+missing+'명은 영역 지정이 필요해요.');
+     notify('인식하지 못한 '+missing+'명은 위치 보정에서 영역 지정을 선택해 주세요.');
+    }
+    onActors(actors);
     return;
    }
-   id++;
+   const request=++id,actor=pending;
    setStatus('얼굴 인식 중');
+   // Read applied coordinates first. Only automatic detections are cached.
+   let saved,failed=false;
+   try{
+    actor.bitmapSize=await bitmapSize(actor);
+    if(signal.aborted||id!==request)return;
+    saved=await readCalibration(actor.url,actor.bitmapSize);
+   }catch{failed=true;}
+   if(signal.aborted||id!==request||pending?.token!==actor.token)return;
+   if(document.hidden||!sameScene(resolve()))return refresh();
+   if(failed)notify('보정값을 읽지 못해 자동 인식을 사용해요.');
+   if(saved)return finish(scaleFace(saved,actor));
+   const cached=cache.get(actor.url);
+   if(cached&&cached.width===actor.bitmapSize?.width&&cached.height===actor.bitmapSize?.height){
+    return finish(scaleFace(cached,actor));
+   }
+   detecting=true;
    if(!frame.isConnected)root.append(frame);
    submit();
    timer=setTimeout(()=>{
@@ -202,7 +261,15 @@
   }
   port.onmessage=({data})=>{
    if(data.ready){ready=true;submit();return;}
-   if(data.id===id&&pending){pending.stage=data.stage;finish(data.face);}
+   if(data.id===id&&pending&&detecting){
+    pending.stage=data.stage;
+    if(data.face){
+     pending.bitmapSize??={width:data.face.width,height:data.face.height};
+     if(cache.size>=12)cache.delete(cache.keys().next().value);
+     cache.set(pending.url,data.face);
+    }
+    finish(scaleFace(data.face,pending));
+   }
   };
   frame.addEventListener('load',()=>{
    frame.contentWindow.postMessage('zeta-face-port',new URL(detectorURL).origin,[channel.port2]);
@@ -214,16 +281,19 @@
    const next=document.hidden?[]:resolve();
    if(!sameScene(next)){
     id++;
+    detecting=false;
+    onActors([]);
     clearTimeout(timer);
     clearCursor();
     resize.disconnect();
     if(ready)port.postMessage(null);
-    if(actors.length&&!actors.some(actor=>actor.face)&&!pending)notify('');
+    if(!pending&&actors.some(actor=>!actor.face))notify('');
     actors=next;
     for(const actor of actors){
      actor.token=Symbol();
      resize.observe(actor.image);
-     actor.face=cache.get(actor.url);
+     actor.width=actor.image.naturalWidth;
+     actor.height=actor.image.naturalHeight;
     }
     advance();
    }else actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
@@ -251,7 +321,7 @@
   // Scrolling can place the pointer over a different part without a pointermove.
   for(const type of ['pointerover','pointermove','pointerdown','pointerup','wheel']){
    document.addEventListener(type,event=>{
-    if(!event.isTrusted||(type!=='wheel'&&event.pointerType!=='mouse'))return;
+    if(paused||!event.isTrusted||(type!=='wheel'&&event.pointerType!=='mouse'))return;
     point={x:event.clientX,y:event.clientY,down:Boolean(event.buttons&1)};
     schedulePaint();
    },options);
@@ -261,7 +331,13 @@
   window.addEventListener('blur',leave,{signal});
   document.addEventListener('pointerout',e=>{if(!e.relatedTarget)leave();},options);
   document.addEventListener('pointercancel',leave,options);
-  document.addEventListener('visibilitychange',scheduleRefresh,options);
+  document.addEventListener('visibilitychange',()=>{
+   // Hidden tabs may not get another animation frame before being shown.
+   if(document.hidden){
+    cancelAnimationFrame(refreshFrame);
+    refresh();
+   }else scheduleRefresh();
+  },options);
   document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement)scheduleRefresh();},options);
   window.addEventListener('scroll',schedulePaint,options);
   window.addEventListener('resize',scheduleRefresh,options);

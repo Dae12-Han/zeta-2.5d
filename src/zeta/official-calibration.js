@@ -75,10 +75,12 @@
   }
 
   function createCalibration({size, face, valid, save, placementIssue = () => null}) {
-    let draft = face && face.width === size.width && face.height === size.height &&
-      issue(face) !== 'invalid' ? snapshot(face) : null;
-    // Older snapshots lack provenance. Keep their boundary to protect detected faces.
-    const protectedTop = draft?.estimatedFaceTop ? undefined : draft?.faceTop;
+    const source = face && face.width === size.width && face.height === size.height ? face : null;
+    let draft = source && issue(source) !== 'invalid' ? snapshot(source) : null;
+    // A clipped outline can prevent a preview without invalidating the forehead.
+    // Only a known manual estimate may be replaced on redraw.
+    const protectedTop = !draft?.estimatedFaceTop && Number.isFinite(source?.faceTop)
+      ? clamp(source.faceTop, 0, size.height) : undefined;
     let closed = false, saving = false;
 
     function canEdit() {
@@ -94,6 +96,7 @@
     }
 
     function currentIssue() {
+      if (protectedTop === 0) return 'noHairSpace';
       return issue(draft) || placementIssue(draft);
     }
 

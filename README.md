@@ -6,6 +6,8 @@
 
 답장 입력창을 열고 머리를 쓰다듬거나 볼을 클릭해 보세요. 볼을 살짝 당길 수도 있습니다. 처음 누른 부위에서 놓으면 행동 지문이 초안 끝에 한 줄 추가됩니다. 머리를 클릭만 하면 머리카락이 잠깐 눌리고 지문은 들어가지 않습니다. 작성 중인 글은 그대로 남습니다. 내용을 확인하고 제타에서 직접 전송하세요. 얼굴 인식은 브라우저 안에서 처리합니다.
 
+터치 위치가 어긋나면 **위치 보정**을 누르세요. 얼굴을 찾지 못하면 **영역 지정**으로 머리카락 위부터 턱 끝까지 그려 주세요. 머리와 양쪽 볼을 조정하고 적용하면 다른 방에서도 같은 이미지에 보정한 위치를 사용합니다.
+
 ## 설치 안내
 
 Chrome 116 이상과 Node.js 20 이상에서 저장소 루트의 다음 명령을 실행하세요.
@@ -25,7 +27,7 @@ npm run check:build
 
 [장면 판정](src/zeta/official-scene.js)은 조작을 시작한 대상과 대사가 그대로인지 확인합니다. [터치 버튼](src/zeta/official-toggle-view.js)은 기존 메뉴를 피할 수 있는 위치에 표시됩니다.
 
-[플레이어](src/zeta/official-player.js)가 방과 터치 설정에 따라 [얼굴 인식과 손 표시](src/zeta/official-hover.js)를 제어합니다. [터치 라우터](src/zeta/official-touch-router.js)는 처음 누른 부위에 따라 [머리](src/zeta/official-hair.js)와 [볼](src/zeta/official-cheek.js) 중 한 곳에만 조작을 전달합니다. [초안 모듈](src/zeta/official-draft.js)은 마지막 내용 줄과 같은 지문을 건너뛰고, [입력 모듈](src/zeta/official-input.js)은 기존 글을 보존하며 입력창에 지문을 추가합니다. Chrome 로컬 저장소에는 터치 설정만 저장합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
+[플레이어](src/zeta/official-player.js)가 방과 터치 설정에 따라 [얼굴 인식과 손 표시](src/zeta/official-hover.js)를 제어합니다. [터치 라우터](src/zeta/official-touch-router.js)는 처음 누른 부위에 따라 [머리](src/zeta/official-hair.js)와 [볼](src/zeta/official-cheek.js) 중 한 곳에만 조작을 전달합니다. [초안 모듈](src/zeta/official-draft.js)은 마지막 내용 줄과 같은 지문을 건너뛰고, [입력 모듈](src/zeta/official-input.js)은 기존 글을 보존하며 입력창에 지문을 추가합니다. [위치 보정](src/zeta/official-calibration.js)에서 적용한 좌표와 이미지 크기는 [이미지 주소의 해시](src/zeta/official-calibration-store.js)를 키로 Chrome 로컬 저장소에 보관합니다. 터치 설정은 모든 방에서 공유합니다. 이전 패널, 데모와 외형 백업 도구는 [Git 이력에서 복구](docs/LEGACY_INSTALLATION.md)할 수 있습니다.
 
 ## AI 기반 개발 및 검증
 
