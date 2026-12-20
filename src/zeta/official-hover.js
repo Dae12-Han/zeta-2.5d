@@ -227,6 +227,9 @@
     image===next[i].image&&url===next[i].url&&name===next[i].name&&
     width===image.naturalWidth&&height===image.naturalHeight);
   }
+  function sameDialogue(next){
+   return sameScene(next)&&actors[0]?.dialogue===next[0]?.dialogue;
+  }
   function matches(actor,bitmap){
    return !!bitmap&&actor.bitmapSize?.width===bitmap.width&&actor.bitmapSize?.height===bitmap.height;
   }
@@ -296,7 +299,7 @@
   function finishEyes(job,result){
    const {actor}=job;
    const valid=!signal.aborted&&!document.hidden&&job===eyeJob&&job.id===id&&
-    actors.includes(actor)&&job.watch.valid()&&sameScene(resolve());
+    actors.includes(actor)&&job.watch.valid()&&sameDialogue(resolve());
    cancelEyes(job,false);
    if(!valid)return;
    const eyes=matches(actor,result)?result.eyes??null:null;
@@ -385,7 +388,13 @@
      actor.height=actor.image.naturalHeight;
     }
     advance();
-   }else actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
+   }else if(actors[0]?.dialogue!==next[0]?.dialogue){
+    // A player can swap dialogue containers without replacing the cast or
+    // shared editor. Retire only speaker-specific work, keeping touch zones.
+    cancelEyes(eyeJob);
+    gaze.reset();
+    actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
+   }
    cancelAnimationFrame(paintFrame);
    paint();
   }

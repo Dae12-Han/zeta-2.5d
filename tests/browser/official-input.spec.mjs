@@ -3142,6 +3142,42 @@ test('FR-18: a clipped portrait or a player control covering one eye suppresses 
   } finally { await context.close(); }
 });
 
+test('FR-18: switching dialogue wrappers retires the previous speaker with a shared editor', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    await page.locator('main').evaluate(main => {
+      const img = main.querySelector('img');
+      const other = img.cloneNode();
+      other.alt = '둘째';
+      other.style.cssText = 'position:fixed;left:430px;top:8px;object-fit:contain';
+      img.after(other);
+      main.append(main.querySelector('form'));
+      const first = document.createElement('div');
+      main.insertBefore(first, main.querySelector('section'));
+      first.append(main.querySelector('section'));
+      const second = first.cloneNode(true);
+      second.querySelector('p').textContent = '둘째';
+      second.hidden = true;
+      first.after(second);
+    });
+    await expect(page.locator('[data-zone=left]')).toHaveCount(2);
+    const active = name => page.locator('img[alt="' + name + '"] + [data-zeta-gaze]');
+    await page.mouse.move(110, 150);
+    await expect(active('인물')).toBeVisible();
+    await page.locator('main > div').evaluateAll(([first, second]) => {
+      first.hidden = true;
+      second.hidden = false;
+    });
+    await expect(active('인물')).toHaveCount(0, {timeout: 2000});
+    await page.mouse.move(130, 150);
+    await expect(active('둘째')).toBeVisible();
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
 test('FR-18: fractional srcset rounding retains gaze on a saved portrait', async () => {
   const context = await open('');
   try {
