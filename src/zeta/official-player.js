@@ -25,6 +25,7 @@
  // The verified editor belongs to the room. A toggle only ends the gesture session.
  let binding={};
  let session=null, room=null;
+ const {supportsSurface}=globalThis.ZetaOfficialTouchSurface;
  const calibrationStore=globalThis.ZetaOfficialCalibrationStore.createCalibrationStore(chrome.storage.local);
  const toggle = globalThis.ZetaOfficialToggleView.createToggleView({
   visible,
@@ -107,6 +108,7 @@
    size:{width,height},face:actor.face,valid,
    save:face=>calibrationStore.write(url,globalThis.ZetaOfficialHoverPolicy.scaleFace(face,actor.bitmapSize)),
    placementIssue(face){
+    if(!supportsSurface(image))return 'surface';
     const rect=image.getBoundingClientRect();
     const zones=globalThis.ZetaOfficialHoverPolicy.project(face,rect,getComputedStyle(image).objectPosition);
     return zones.map(zone=>zoneIssue(zone,rect)).find(Boolean)??null;
@@ -152,7 +154,7 @@
      if(!actors.length)session.editing?.abort();
      toggle.setActors(actors);
     },
-    zoneIssue,
+    zoneIssue,supportsSurface,
     registerPick(targets){session.targets=targets;},
     resolve:()=>roomKey()===room ? resolveActors() : []
    });

@@ -1,8 +1,8 @@
 (() => {
  'use strict';
- const {scaleFace,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
+ const {scaleFace,placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,zoneIssue,readCalibration,onActors}){
+ function start({root,signal,resolve,notify,registerPick,zoneIssue,supportsSurface,readCalibration,onActors}){
   const cache=new Map();
   const frame=document.createElement('iframe');
   frame.hidden=true;
@@ -88,6 +88,7 @@
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
    const zones=[],candidates=[],layers=[];
+   let uncertain=false;
    for(const actor of actors){
     const {image,face}=actor;
     if(!image.isConnected||document.hidden)continue;
@@ -95,14 +96,20 @@
     const under=!blocked&&point.x>=rect.left&&point.x<rect.right&&point.y>=rect.top&&point.y<rect.bottom;
     // A sprite can cover a cheek even if its own face has not been detected.
     if(under)layers.push(image);
+    // Until a portrait resolves, only its contained image can hide a competing hit.
+    if(under&&face===undefined){
+     const {source:s}=placement(actor,rect,getComputedStyle(image).objectPosition);
+     if(point.x>=s.x&&point.x<s.x+s.width&&point.y>=s.y&&point.y<s.y+s.height)uncertain=true;
+    }
     if(!face)continue;
     const projected=project(face,rect,getComputedStyle(image).objectPosition);
     // A clipped patch still participates in ambiguity, even behind the front sprite.
     if(under)candidates.push({actor,zones:projected});
     zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
-   const match=pickUnique(candidates,point);
-   const exposed=match&&zones.includes(match.zone)&&frontImage(point,layers,target)===match.actor.image;
+   const match=!uncertain&&pickUnique(candidates,point);
+   const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
+    frontImage(point,layers,target)===match.actor.image;
    return {target,zones,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
   }
   registerPick?.({
@@ -118,7 +125,7 @@
    },
    apply(actor,face){
     if(!actors.includes(actor)||signal.aborted||!sameScene(resolve()))return;
-    assign(actor,face);
+    applyToCopies(actor,face);
     advance();
     schedulePaint();
    }
@@ -180,11 +187,12 @@
     image===next[i].image&&url===next[i].url&&name===next[i].name&&
     width===image.naturalWidth&&height===image.naturalHeight);
   }
-  function assign(source,face){
+  function applyToCopies(source,face){
+   const {width,height}=source.bitmapSize;
+   const original=scaleFace(face,source.bitmapSize);
    for(const actor of actors){
-    if(actor.url===source.url&&actor.width===source.width&&actor.height===source.height){
-     actor.bitmapSize=source.bitmapSize;
-     actor.face=face;
+    if(actor.url===source.url&&actor.bitmapSize?.width===width&&actor.bitmapSize.height===height){
+     actor.face=scaleFace(original,actor);
     }
    }
   }
@@ -196,7 +204,8 @@
     refresh();
     return;
    }
-   assign(pending,face);
+   // Each image must establish its own bitmap size before sharing coordinates.
+   pending.face=face;
    pending=null;
    advance();
    schedulePaint();
@@ -211,9 +220,16 @@
   async function advance(){
    pending=actors.find(actor=>actor.face===undefined);
    if(!pending){
-    const failed=actors.length&&!actors.some(actor=>actor.face);
-    setStatus(!actors.length?'캐릭터를 기다리는 중':failed?'얼굴을 찾지 못했어요.':'머리와 양쪽 볼 인식 완료');
-    if(failed)notify('얼굴을 찾지 못했어요. 영역 지정을 눌러 주세요.');
+    const missing=actors.filter(actor=>!actor.face).length;
+    if(!actors.length)setStatus('캐릭터를 기다리는 중');
+    else if(!missing)setStatus('머리와 양쪽 볼 인식 완료');
+    else if(missing===actors.length){
+     setStatus('얼굴을 찾지 못했어요.');
+     notify('얼굴을 찾지 못했어요. 영역 지정을 눌러 주세요.');
+    }else{
+     setStatus(actors.length+'명 중 '+missing+'명은 영역 지정이 필요해요.');
+     notify('인식하지 못한 '+missing+'명은 위치 보정에서 영역 지정을 선택해 주세요.');
+    }
     onActors(actors);
     return;
    }
@@ -271,7 +287,7 @@
     clearCursor();
     resize.disconnect();
     if(ready)port.postMessage(null);
-    if(actors.length&&!actors.some(actor=>actor.face)&&!pending)notify('');
+    if(!pending&&actors.some(actor=>!actor.face))notify('');
     actors=next;
     for(const actor of actors){
      actor.token=Symbol();

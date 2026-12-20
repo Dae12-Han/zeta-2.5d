@@ -141,11 +141,18 @@
     return {x, y, width, height, extent};
   }
 
+  function supportsSurface(image, style = getComputedStyle(image)) {
+    // A gesture may be re-grabbed while our own mask is still recovering.
+    const effect = owners.get(image);
+    return Boolean(translations(image, style) &&
+      (style.getPropertyValue(maskImage) === 'none' || (effect && ownsMask(effect))));
+  }
+
   function openSurface({image, zone, patch}) {
     if (!image || owners.has(image)) return null;
     const {source} = zone;
     const style = getComputedStyle(image);
-    if (!translations(image, style) || style.getPropertyValue(maskImage) !== 'none' || !(zone.faceWidth > 0)) return null;
+    if (!supportsSurface(image, style) || !(zone.faceWidth > 0)) return null;
     const rect = image.getBoundingClientRect();
     const bounds = surfaceBounds(zone, rect, patch);
     if (bounds.issue) return null;
@@ -324,7 +331,7 @@
     }
   }
 
-  const api = {surfaceBounds, openSurface, drawTriangles, drawPixelAligned, surfaceReady};
+  const api = {supportsSurface, surfaceBounds, openSurface, drawTriangles, drawPixelAligned, surfaceReady};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialTouchSurface = Object.freeze(api);
 })();

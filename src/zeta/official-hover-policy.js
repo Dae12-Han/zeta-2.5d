@@ -17,14 +17,19 @@
       zones: face.zones.map(z => ({...z, x: z.x * sx, y: z.y * sy, rx: z.rx * sx, ry: z.ry * sy}))};
   }
 
-  function project(face, rect, position = '50% 50%') {
+  function placement(face, rect, position = '50% 50%') {
     const scale = Math.min(rect.width / face.width, rect.height / face.height);
     const width = face.width * scale;
     const height = face.height * scale;
     const [px, py] = position.split(' ');
     const x = rect.left + offset(px, rect.width - width);
     const y = rect.top + offset(py, rect.height - height);
-    const source = {x, y, width, height};
+    return {scale, source: {x, y, width, height}};
+  }
+
+  function project(face, rect, position) {
+    const {scale, source} = placement(face, rect, position);
+    const {x, y} = source;
     return face.zones.map(zone => ({
       ...zone,
       x: x + zone.x * scale,
@@ -50,7 +55,7 @@
     return match;
   }
 
-  const api = {scaleFace, project, pickUnique};
+  const api = {scaleFace, placement, project, pickUnique};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialHoverPolicy = Object.freeze(api);
 })();
