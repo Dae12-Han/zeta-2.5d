@@ -139,6 +139,21 @@ test('T49: resizing rejects invalid input and cannot bypass bounds, overlap or h
   assert.equal(session.issue, null);
 });
 
+test('T49: a resized edge preview can move inward or return without jumping on the other axis', async () => {
+  const session = edit({face: manual(), save: assert.fail});
+  session.move('right', {x: 270, y: 375});
+  session.resize('right', 45, 35);
+  const start = session.face.zones[2];
+  session.move('right', {x: 269, y: 375});
+  assert.deepEqual(session.face.zones[2], {...start, x: 269});
+  session.move('right', {x: 220, y: 330}, start);
+  assert.equal(session.issue, null);
+  session.move('right', {x: 310, y: 405}, start);
+  assert.deepEqual(session.face.zones[2], start);
+  assert.equal(session.issue, 'bounds');
+  assert.equal(await session.apply(), null);
+});
+
 test('T37: invalidate before save and ignore late success even on A → B → A', async () => {
   let valid = false, finish;
   const session = edit({face: manual(), valid: () => valid,

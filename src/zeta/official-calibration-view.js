@@ -203,15 +203,16 @@
     horizontal.oninput = vertical.oninput = reset.onclick = resize;
 
     function move(zone, dx, dy) {
-      session.move(zone.part, {x: zone.x + dx, y: zone.y + dy});
+      session.move(zone.part, {x: zone.x + dx, y: zone.y + dy}, zone);
       keepVisible(zone.part);
     }
 
     function keepVisible(part) {
+      if (drag || crop === whole) return;
       const next = session.face.zones.find(z => z.part === part);
       if (next.x - next.rx < crop.x || next.y - next.ry < crop.y ||
           next.x + next.rx > crop.x + crop.w || next.y + next.ry > crop.y + crop.h) {
-        if (!drag && crop !== whole) showImage(null);
+        showImage(null);
       }
     }
 
@@ -377,7 +378,7 @@
       if (event.pointerId !== drag?.id) return;
       const {zone, boundaryY} = drag;
       if (boundaryY !== null) session.moveBoundary(boundaryY);
-      if (zone) session.move(zone.part, zone);
+      if (zone) move(zone, 0, 0);
       drag = null;
       box.hidden = true;
       render();

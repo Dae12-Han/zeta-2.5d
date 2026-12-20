@@ -260,6 +260,44 @@ test('T49: resize each manual ellipse, reset one and keep saved sizes on cancel'
   } finally { await context.close(); }
 });
 
+test('T49: selecting or cancelling a drag on an enlarged edge ellipse preserves its centre', async ({}, info) => {
+  const context = await (await fixture(info))();
+  try {
+    const page = context.pages()[0];
+    await page.goto(room + 'a');
+    await button(page, '위치 보정').click();
+    const canvas = page.locator('canvas');
+    const {x, y} = await canvas.boundingBox();
+    await drag(page, {x: x + 6, y: y + 50}, {x: x + 146, y: y + 200});
+    await button(page, '전체 보기').click();
+    const hair = button(page, '머리');
+    const centre = () => hair.evaluate(el => [el.style.left, el.style.top]);
+    const original = await centre();
+    await page.getByRole('slider', {name: '머리 가로'}).press('End');
+    await expect(button(page, '적용')).toBeDisabled();
+    await button(page, '왼쪽 볼 크기').click();
+    await hair.click();
+    expect(await centre()).toEqual(original);
+    const rect = await hair.boundingBox();
+    const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 35, cy);
+    expect(await centre()).not.toEqual(original);
+    await canvas.evaluate(el => el.parentElement.addEventListener('pointermove', e => {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }, {once: true}));
+    await page.mouse.move(cx + 40, cy);
+    await page.mouse.move(cx + 42, cy);
+    await page.mouse.up();
+    expect(await centre()).toEqual(original);
+    await expect(button(page, '적용')).toBeDisabled();
+    await button(page, '원래 크기').click();
+    await expect(button(page, '적용')).toBeEnabled();
+    expect(await centre()).toEqual(original);
+  } finally { await context.close(); }
+});
+
 test('T37: image switch discards pending preview', async ({}, info) => {
   const context = await (await fixture(info))();
   try {
