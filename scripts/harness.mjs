@@ -184,7 +184,7 @@ function legacyFolders() {
   return dirs;
 }
 
-function collectFiles(candidates, all) {
+function collectFiles(candidates, all, destination = null) {
   const directories = new Set();
   const skippedDirectories = [];
   const files = new Map();
@@ -219,6 +219,7 @@ function collectFiles(candidates, all) {
         event = JSON.parse(data.toString('utf8'));
         ensure(validEvent(event, name), '유효하지 않은 기록입니다.');
       } catch {
+        if (dir === destination) conflicts.add(name);
         skippedFiles++;
         continue;
       }
@@ -233,11 +234,21 @@ function collectFiles(candidates, all) {
       }
     }
   }
+  // A PR can be assigned at finish but an existing PR cannot be changed.
+  for (const [name, {event}] of files) {
+    if (event.type !== 'finish') continue;
+    const startName = event.id + '.start.json';
+    const start = files.get(startName)?.event;
+    if (!conflicts.has(startName) && start?.pr && event.pr && start.pr !== event.pr) conflicts.add(name);
+  }
   for (const name of conflicts) files.delete(name);
-  for (const {sources} of files.values()) duplicateFiles += sources.length - 1;
+  for (const {sources} of files.values()) {
+    const copies = sources.filter(dir => dir !== destination).length;
+    duplicateFiles += Math.max(0, copies - 1);
+  }
   if (skippedFiles) console.warn(`[기록] 읽지 못하거나 지원하지 않는 파일 ${skippedFiles}건을 제외했습니다.`);
   if (skippedDirectories.length) console.warn(`[기록] 읽지 못하거나 지원하지 않는 폴더 ${skippedDirectories.length}곳을 제외했습니다.`);
-  if (conflicts.size) console.warn(`[기록] 이름이 같고 내용이 다른 기록 ${conflicts.size}건을 제외했습니다.`);
+  if (conflicts.size) console.warn(`[기록] 내용이 충돌하는 기록 ${conflicts.size}건을 제외했습니다.`);
   return {files, directories: [...directories], skippedDirectories, skippedFiles, duplicateFiles,
     conflicts: [...conflicts]};
 }
@@ -245,11 +256,27 @@ function collectFiles(candidates, all) {
 function migrate() {
   ensure(!process.env.ZETA_HARNESS_DIR, '이관할 때는 ZETA_HARNESS_DIR 설정을 해제하세요.');
   const directory = sharedFolder();
-  const {files, ...report} = collectFiles(legacyFolders(), true);
+  mkdirSync(directory, {recursive: true, mode: 0o700});
+  const target = realpathSync(directory);
+  const {files, ...report} = collectFiles([...legacyFolders(), target], true, target);
+  report.directories = report.directories.filter(dir => dir !== target);
+  // A conflicting start or finish makes the whole task ambiguous across stores.
+  const blocked = new Set();
+  function blockTask(name) {
+    if (!name.endsWith('.verify.json')) blocked.add(name.split('.')[0]);
+  }
+  for (const name of report.conflicts) blockTask(name);
   let copied = 0;
   let existing = 0;
-  if (files.size) mkdirSync(directory, {recursive: true, mode: 0o700});
-  for (const [name, {event, data}] of files) {
+  // Publish starts before their counterparts so a racing start conflict blocks later writes.
+  const order = {start: 0, finish: 1, verify: 2};
+  const entries = [...files].sort(([, a], [, b]) => order[a.event.type] - order[b.event.type]);
+  for (const [name, {event, data, sources}] of entries) {
+    if (blocked.has(event.id)) continue;
+    if (sources.includes(target)) {
+      if (sources.length > 1) existing++;
+      continue;
+    }
     const path = join(directory, name);
     try {
       publish(path, data);
@@ -258,7 +285,10 @@ function migrate() {
       if (error.code !== 'EEXIST') throw error;
       // A concurrent writer may have published the same filename since discovery.
       if (matchesFile(path, event)) existing++;
-      else report.conflicts.push(name);
+      else {
+        report.conflicts.push(name);
+        blockTask(name);
+      }
     }
   }
   return {directory, ...report, copied, existing};
@@ -309,7 +339,7 @@ function summary(options) {
   }
   return {...source, skippedFiles, pr, tasks: tasks.length, open: tasks.length - closed.length,
     done: closed.filter(e => e.status === 'done').length, partial: closed.filter(e => e.status === 'partial').length,
-    verification, unlinkedRuns: runs.filter(r => !r.id).length,
+    verification, unlinkedRuns: runs.filter(r => !ids.has(r.id)).length,
     agentReported: {...counts(observations),
       bySource: Object.fromEntries(['AGENTS.md', ...skills].map(s => [s, {
         tasks: s === 'AGENTS.md' ? closed.length : closed.filter(e => e.applied.includes(s)).length,
