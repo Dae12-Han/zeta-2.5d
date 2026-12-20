@@ -98,6 +98,7 @@ test('T37: invalidate before save and ignore late success even on A → B → A'
   const pending = session.apply();
   assert.equal(session.saving, true);
   assert.equal(await session.apply(), null);
+  session.moveBoundary(100);
   session.move('left', a);
   assert.deepEqual(session.face, manual());
   session.cancel();
@@ -244,14 +245,54 @@ test('T18/33: redraw, persistence and rounded M2 patches respect the original fo
   }
 });
 
-test('T18: no redraw can fit hair above a detected forehead at the image edge', async () => {
+test('T48: only an explicit boundary edit can free space below the hair at the image edge', async () => {
   const face = zonesForFace({bounds: {x: 380, y: 0, width: 380, height: 420},
     anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
-  const noHair = edit({size: face, face, save: assert.fail});
+  const saved = [];
+  const noHair = edit({size: face, face, save: value => saved.push(value)});
   assert.equal(noHair.issue, 'noHairSpace');
   noHair.draw({x: 380, y: 0}, {x: 760, y: 440});
   assert.equal(noHair.issue, 'noHairSpace');
   assert.equal(await noHair.apply(), null);
+  const {zones} = noHair.face;
+  noHair.moveBoundary(zones[0].y + zones[0].ry);
+  assert.equal(noHair.issue, 'hair');
+  assert.equal(await noHair.apply(), null);
+  noHair.moveBoundary(132);
+  assert.deepEqual(noHair.face.zones, zones);
+  assert.equal(face.faceTop, 0);
+  assert.equal((await noHair.apply()).faceTop, 132);
+  assert.equal(saved.length, 1);
+  noHair.moveBoundary(150);
+  assert.equal(noHair.face.faceTop, 132);
+});
+
+test('T48: boundary edits keep manual zones and round-trip at 2x without a new storage key', async () => {
+  const records = {};
+  const local = store.createCalibrationStore({
+    get: async () => records, set: async entry => Object.assign(records, entry)
+  });
+  const bitmap = {width: 600, height: 800};
+  const url = 'https://assets-labs.zeta-ai.io/assets/portrait.webp';
+  const session = edit({save: value => local.write(url, hover.scaleFace(value, bitmap))});
+  session.moveBoundary(100);
+  assert.equal(session.face, null);
+  session.draw(a, b);
+  session.moveBoundary(-1);
+  assert.equal(session.face.faceTop, 0);
+  session.moveBoundary(401);
+  assert.equal(session.face.faceTop, 400);
+  session.moveBoundary(75.25);
+  session.moveBoundary(NaN);
+  const applied = await session.apply();
+  assert.deepEqual(applied, {...manual(), faceTop: 75.25});
+  const restored = await local.read(url, bitmap);
+  assert.equal(restored.faceTop, 150.5);
+  const again = edit({face: hover.scaleFace(restored, size), save: assert.fail});
+  assert.deepEqual(again.face, applied);
+  again.moveBoundary(22);
+  again.cancel();
+  assert.deepEqual(await local.read(url, bitmap), restored);
 });
 
 function clippedFace(top, left, right) {
