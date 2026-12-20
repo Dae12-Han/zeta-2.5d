@@ -20,10 +20,10 @@
       if (visual && (part !== visual.part || target.token !== visual.token)) cancel();
       const press = {session, part, id: point.id, token: target.token};
       active = visual = press;
-      const accepted = session.down(point, target, () => {
+      const accepted = session.down(point, target, dragging => {
         if (active !== press) return;
         active = visual = null;
-        onCancel?.();
+        onCancel?.(dragging);
       });
       if (!accepted && active === press) cancel();
       return active === press && accepted;

@@ -1611,7 +1611,8 @@ test('T27: only the selected cheek moves, follows its image and returns to the o
     expect(await changes(page, before, await capture('restored'), clip, patch)).toEqual({inside: 0, outside: 0});
     await page.evaluate(() => {
       const observer = new MutationObserver(() => {
-        const canvas = document.querySelector('main canvas');
+        // Moving to the second cheek can paint gaze before pointerdown.
+        const canvas = document.querySelector('main canvas:not([data-zeta-gaze])');
         if (canvas) {
           document.body.dataset.poke = String(canvas.getBoundingClientRect().x);
           observer.disconnect();
@@ -2138,10 +2139,14 @@ test('M2 T06: transient dialogue changes retire a stroke even when the initial l
       section.before(wrapper);
       wrapper.append(section);
     });
-    for (const change of ['paragraph', 'empty', 'text', 'container', 'decorations']) {
+    await page.addStyleTag({content: '.player-hint {display:none} .message:empty {display:none} .shown {display:block}'});
+    const decorations = ['decorations', 'css-hidden', 'hidden-cleared'];
+    for (const change of ['paragraph', 'empty', 'text', 'container', ...decorations,
+      'cleared', 'cleared-text', 'visible-override']) {
       await page.locator('section p').evaluateAll(([speaker, line], change) => {
-        speaker.textContent = change === 'paragraph' ? '인물' : '';
-        line.textContent = change === 'paragraph' ? '첫 장면' : '';
+        const filled = ['paragraph', 'css-hidden', 'cleared', 'visible-override'].includes(change);
+        speaker.textContent = filled ? '인물' : '';
+        line.textContent = filled ? '첫 장면' : '';
         if (change === 'text') line.append(document.createTextNode(''));
       }, change);
       await editor.fill('원문');
@@ -2151,7 +2156,21 @@ test('M2 T06: transient dialogue changes retire a stroke even when the initial l
       await expect(canvas).toHaveCount(1);
       await page.locator('#line').evaluate((line, change) => {
         const section = line.closest('section');
-        if (change === 'paragraph') {
+        if (['css-hidden', 'hidden-cleared', 'cleared', 'visible-override'].includes(change)) {
+          const next = document.createElement('p');
+          const hidden = change === 'css-hidden' || change === 'hidden-cleared';
+          next.className = hidden ? 'player-hint' : change === 'cleared' ? 'message' : 'player-hint shown';
+          next.textContent = '다음 장면';
+          line.after(next);
+          if (next.checkVisibility() === hidden) throw new Error('Unexpected paragraph visibility');
+          if (change === 'cleared' || change === 'hidden-cleared') next.replaceChildren();
+          next.remove();
+        } else if (change === 'cleared-text') {
+          const text = document.createTextNode('다음 대사');
+          line.append(text);
+          text.data = '';
+          text.remove();
+        } else if (change === 'paragraph') {
           const next = document.createElement('p');
           next.innerHTML = '<span>다음 장면</span>';
           line.after(next);
@@ -2181,7 +2200,7 @@ test('M2 T06: transient dialogue changes retire a stroke even when the initial l
       await page.mouse.up();
       await expect(canvas).toHaveCount(0);
       await expect(actor).toHaveCSS('mask-image', 'none');
-      expect.soft(await editor.inputValue(), change).toBe(change === 'decorations' ? '원문\n' + hairAction : '원문');
+      expect.soft(await editor.inputValue(), change).toBe(decorations.includes(change) ? '원문\n' + hairAction : '원문');
       await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
     }
   } finally { await context.close(); }
@@ -4356,6 +4375,47 @@ test('official VN shadow: invalid inner canvas at release cancels draft and rest
       await expect(editor).toHaveValue(child === 'intact' ? '원문\n' + pullAction : '원문', {timeout: 1000});
     }
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T06/T50: a cleared line during a cheek drag preserves native click behaviour', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const button = page.getByRole('button', toggle), body = page.locator('body');
+    const editor = page.locator('textarea'), image = page.locator('main img');
+    const start = await cheekCenter(page, 'left'), box = await image.boundingBox();
+    const torso = {x: box.x + box.width / 2, y: box.y + box.height * .35};
+    await editor.fill('원문');
+    for (const enabled of [false, true]) {
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', String(enabled));
+      if (enabled) await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+      for (const draggable of [true, false]) {
+        await image.evaluate((img, value) => {
+          document.body.dataset.progress = '0';
+          img.draggable = value;
+        }, draggable);
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(torso.x, torso.y, {steps: 5});
+        if (enabled) await expect(page.locator('main canvas')).toHaveCount(1);
+        await page.locator('#line').evaluate(line => {
+          const next = document.createElement('p');
+          next.textContent = '다른 장면';
+          line.after(next);
+          next.replaceChildren();
+          next.remove();
+        });
+        await expect(page.locator('main canvas')).toHaveCount(0);
+        await page.mouse.up();
+        await expect(editor).toHaveValue('원문');
+        await expect(body).toHaveAttribute('data-progress', draggable ? '0' : '1');
+        await page.mouse.click(torso.x, torso.y);
+        await expect(body).toHaveAttribute('data-progress', draggable ? '1' : '2');
+      }
+    }
+    await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }
 });
 

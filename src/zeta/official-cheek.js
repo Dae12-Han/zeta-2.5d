@@ -90,7 +90,7 @@
       active = null;
       press.handle.cancel();
       finishView(press.generation);
-      press.onCancel?.();
+      press.onCancel?.(press.dragging);
     }
 
     function down(point, target, onCancel) {
@@ -99,7 +99,7 @@
       if (!['left', 'right'].includes(zone.part) || !inside(zone, point)) return false;
       const press = {
         id: point.id, start: {...point}, token: target.token, zone, onCancel, generation: ++generation,
-        peak: 0, threshold: threshold(zone)
+        peak: 0, threshold: threshold(zone), dragging: false
       };
       const handle = begin(target, () => {
         if (active === press) cancel();
@@ -145,6 +145,7 @@
       if (!press || point.id !== press.id) return;
       const sample = measure(press, point, history);
       press.peak = sample.peak;
+      press.dragging = sample.dragging;
       if (sample.dragging && !present({
         generation: press.generation, token: press.token, zone: press.zone, ...sample
       })) cancel();

@@ -80,6 +80,19 @@ test('cross-part release and rejected starts never fall through or retain a patc
   assert.deepEqual(resets, [['hair', 1], ['cheek', 1], ['cheek', 2]]);
 });
 
+test('T06: a cancelled cheek reports whether a drag started, including coalesced moves', () => {
+  const {session, views, actions} = fixture();
+  const cancelled = [];
+  for (const history of [[], [end]]) {
+    assert.ok(session.down(start, side, dragging => cancelled.push(dragging)));
+    session.move(start, history);
+    views.at(-1).stop();
+    session.up(end, side);
+  }
+  assert.deepEqual(cancelled, [false, true]);
+  assert.deepEqual(actions, []);
+});
+
 test('T50: only a drag can end on the original portrait outside the pressed ellipse', () => {
   for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
     const far = {...start, y: 220};
