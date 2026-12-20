@@ -4525,3 +4525,76 @@ test('T50: a saved VN portrait owns only its own body with and without a reply',
     await expect(body).toHaveAttribute('data-progress', '1');
   } finally { await context.close(); }
 });
+
+test('T51: start hair and both cheek gestures just outside the saved VN ellipses', async () => {
+  const context = await open('');
+  try {
+    await legacyCalibrations(context);
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const editor = page.locator('textarea'), hand = page.locator('[data-hand]');
+    const rect = await page.locator('img[alt="인물"]').boundingBox();
+    const torso = {x: rect.x + rect.width / 2, y: rect.y + rect.height * .35};
+    const edge = async part => {
+      const box = await page.locator('[data-zone=' + part + ']').first().boundingBox();
+      if (part === 'hair') return {x: box.x + box.width / 2, y: box.y + box.height + 2};
+      return {x: part === 'left' ? box.x + box.width + 2 : box.x - 2, y: box.y + box.height / 2};
+    };
+    const gesture = async (start, end) => {
+      await page.mouse.move(start.x, start.y);
+      await expect(hand).toHaveAttribute('data-hand', 'open');
+      await page.mouse.down();
+      if (end) await page.mouse.move(end.x, end.y, {steps: 5});
+      await page.mouse.up();
+    };
+    await editor.fill('원문');
+    const hair = await edge('hair');
+    await gesture(hair);
+    await expect(editor).toHaveValue('원문');
+    await gesture(hair, torso);
+    const lines = ['원문', hairAction];
+    await expect(editor).toHaveValue(lines.join('\n'));
+    for (const part of ['left', 'right']) {
+      const start = await edge(part);
+      await gesture(start);
+      lines.push(action);
+      await expect(editor).toHaveValue(lines.join('\n'));
+      await gesture(start, torso);
+      lines.push(pullAction);
+      await expect(editor).toHaveValue(lines.join('\n'));
+    }
+    await page.mouse.move(torso.x, torso.y);
+    await expect(hand).toHaveCount(0);
+    await page.locator('form').evaluate(form => form.remove());
+    await gesture(hair, torso);
+    await gesture(await edge('left'));
+    await gesture(await edge('right'), torso);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T50/T51: a moving portrait still accepts a drag ending just outside the translated cheek', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea'), image = page.locator('main img');
+    const cheek = page.locator('[data-zone=left]');
+    const start = await cheekCenter(page, 'left');
+    const box = await cheek.boundingBox();
+    await editor.fill('원문');
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await image.evaluate(img => { img.style.transform = 'translateX(5px)'; });
+    await expect.poll(async () => (await cheek.boundingBox()).x).toBeCloseTo(box.x + 5, 1);
+    const moved = await cheek.boundingBox();
+    await page.mouse.move(moved.x + moved.width + 2, start.y, {steps: 5});
+    await expect(editor).toHaveValue('원문');
+    await page.mouse.up();
+    await expect(editor).toHaveValue('원문\n' + pullAction, {timeout: 2000});
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});

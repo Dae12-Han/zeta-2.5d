@@ -1,6 +1,6 @@
 (() => {
  'use strict';
- const {placement,project,pickUnique,pickPortrait}=globalThis.ZetaOfficialHoverPolicy;
+ const {placement,project,pickTouch}=globalThis.ZetaOfficialHoverPolicy;
 
  function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,gaze,imageRect}){
   let actors=[],point=null,marked=null,debug=false;
@@ -198,13 +198,12 @@
     // A sprite can cover a cheek even if its own face has not been detected.
     if(under)layers.push(image);
     // Until a portrait resolves, only its contained image can hide a competing hit.
-    if(under&&face===undefined){
-     const s=actorBox(actor,rect,getComputedStyle(image).objectPosition);
-     if(point.x>=s.x&&point.x<s.x+s.width&&point.y>=s.y&&point.y<s.y+s.height)uncertain=true;
-    }
     if(!face){
-     if(pressed&&under)candidates.push({actor:actor.token,zones:[],coverage:actor.coverage,
-      source:actorBox(actor,rect,getComputedStyle(image).objectPosition)});
+     if(!under)continue;
+     const source=actorBox(actor,rect,getComputedStyle(image).objectPosition);
+     if(face===undefined&&point.x>=source.x&&point.x<source.x+source.width&&
+        point.y>=source.y&&point.y<source.y+source.height)uncertain=true;
+     candidates.push({actor:actor.token,zones:[],coverage:actor.coverage,source});
      continue;
     }
     const projected=project(face,rect,getComputedStyle(image).objectPosition);
@@ -213,14 +212,14 @@
      source:projected[0]?.source??actorBox(actor,rect,getComputedStyle(image).objectPosition)});
     zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
-   const direct=!uncertain&&pickUnique(candidates,point);
-   const onPortrait=!!pressed&&!direct&&!uncertain;
-   const match=onPortrait?pickPortrait(candidates,point,pressed):direct;
+   const {match,waiting}=uncertain?{}:pickTouch(candidates,point,pressed);
    const actor=match&&actorFor(match.actor);
    const exposed=actor&&zones.includes(match.zone)&&supportsSurface(actor.image)&&
     withHitLayers(layers,changed=>touchExposed(actor.image,point,
-     changed?document.elementFromPoint(point.x,point.y):target,onPortrait?layers:null));
-   return {target,zones,blocked,hit:exposed?{token:match.actor,zone:match.zone,onPortrait}:null};
+     changed?document.elementFromPoint(point.x,point.y):target,match.onPortrait||match.near?layers:null));
+   return {target,zones,blocked,waiting,hit:exposed?{
+    token:match.actor,zone:match.zone,onPortrait:match.onPortrait,near:match.near
+   }:null};
   }
   const actorFor=token=>actors.find(actor=>actor.token===token);
   const resolution=createResolution({
@@ -267,10 +266,10 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const {target,zones,blocked,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
+   const {target,zones,blocked,waiting,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
    // Outline detection is optional. Publish all touch zones and the actor
    // picker first, then share the serial eye queue without rewriting a face.
-   if(!paused)resolution.requestOutline(dialogueCurrent,selection?.token);
+   if(!paused)resolution.requestOutline(dialogueCurrent,selection?.token??waiting);
    if(blocked)gaze.reset();
    else if(gaze.paint(requestEyes,eyesExposed))schedulePaint();
    const active=selection?.zone;

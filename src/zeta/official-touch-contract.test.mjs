@@ -275,8 +275,7 @@ test('hover and gaze pass tokens, sizes and copied numeric bounds to the policie
   context.ZetaOfficialHoverPolicy = {...policy,
     placement(...args) { placements.push(args); return policy.placement(...args); },
     project(...args) { projections.push(args); return policy.project(...args); },
-    pickUnique(...args) { picks.push(args[0]); return policy.pickUnique(...args); },
-    pickPortrait(...args) { picks.push(args); return policy.pickPortrait(...args); }
+    pickTouch(...args) { picks.push(args[0]); return policy.pickTouch(...args); }
   };
   run('hover');
   run('gaze-view');
@@ -304,10 +303,13 @@ test('hover and gaze pass tokens, sizes and copied numeric bounds to the policie
   assert.equal(picks.at(-1)[0].actor, actor.token);
   assert.equal(hit?.token, actor.token);
   actor.coverage = {...size, cols: 1, rows: 1, bits: Uint8Array.of(1)};
+  const near = targets.pick(point.x + zone.rx + 1, point.y);
+  assert.equal(near?.token, actor.token);
+  assert.equal(near.near, true);
   const release = targets.pick(point.x, point.y + 100, hit);
   assert.equal(release?.token, actor.token);
   assert.equal(release.onPortrait, true);
-  noReferences([hit, release], [actor, image, rect, actor.coverage]);
+  noReferences([hit, near, release], [actor, image, rect, actor.coverage]);
   actor.eyes = [{center: point, outline: [point]}];
   gaze.move([actor], point);
   gaze.paint(null, () => false);

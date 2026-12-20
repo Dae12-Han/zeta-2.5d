@@ -58,11 +58,11 @@
   }
 
   // Count overlaps across all actors, including multiple zones on the same actor.
-  function pickUnique(candidates, point) {
+  function pickUnique(candidates, point, near = false) {
     let match = null;
     for (const {actor, zones} of candidates) {
       for (const zone of zones) {
-        if (!inside(zone, point)) continue;
+        if (!inside(zone, point, near)) continue;
         if (match) return null;
         match = {actor, zone};
       }
@@ -79,7 +79,7 @@
     return Boolean(bits[i >> 3] & (1 << (i & 7)));
   }
 
-  // Only a release can use the body. An ambiguous zone hit is not empty space.
+  // An ambiguous zone hit is not empty space.
   function pickPortrait(candidates, point, pressed) {
     let match = null;
     for (const {actor, zones, source, coverage} of candidates) {
@@ -93,7 +93,24 @@
     return match;
   }
 
-  const api = {scaleFace, scaleEyes, placement, project, pickUnique, pickPortrait};
+  function pickTouch(candidates, point, pressed) {
+    const direct = pickUnique(candidates, point);
+    if (direct) return {match: direct};
+    const nearby = pickUnique(candidates, point, true);
+    if (!nearby && !pressed) return {};
+    // An extended start needs the same pixel proof as a distant release.
+    // A drag already in progress remains owned by its original part.
+    const owner = pressed ?? {token: nearby.actor, zone: nearby.zone};
+    const hit = pickPortrait(candidates, point, owner);
+    if (!hit) {
+      const waiting = candidates.find(({zones, coverage, source}) =>
+        zones.length && coverage === undefined && covers(coverage, source, point) === null);
+      return {waiting: waiting?.actor};
+    }
+    return {match: hit.zone === nearby?.zone ? {...hit, near: true} : {...hit, onPortrait: true}};
+  }
+
+  const api = {scaleFace, scaleEyes, placement, project, pickUnique, pickPortrait, pickTouch};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialHoverPolicy = Object.freeze(api);
 })();

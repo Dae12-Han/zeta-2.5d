@@ -96,10 +96,10 @@
     function down(point, target, onCancel) {
       if (active || !target?.token) return false;
       const zone = {...target.zone};
-      if (!['left', 'right'].includes(zone.part) || !inside(zone, point)) return false;
+      if (!['left', 'right'].includes(zone.part) || !inside(zone, point, target.near)) return false;
       const press = {
         id: point.id, start: {...point}, token: target.token, zone, onCancel, generation: ++generation,
-        peak: 0, threshold: threshold(zone), dragging: false
+        near: target.near, peak: 0, threshold: threshold(zone), dragging: false
       };
       const handle = begin(target, () => {
         if (active === press) cancel();
