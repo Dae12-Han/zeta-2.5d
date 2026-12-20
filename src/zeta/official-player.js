@@ -178,7 +178,7 @@
   if(!owner||owner.editing)return null;
   const selected=target && owner.targets?.actorFor(target.token);
   if(target && !selected)return null;
-  const editor=owner.composer.editor();
+  const {node:editor,hasVisibleEditor}=owner.composer.editorState();
   const start=capture(roomKey(),editor,selected);
   if(!start || start.key!==room)return null;
   // Even a deferred press owns its notice while the previous write settles.
@@ -188,7 +188,7 @@
    inform('글자 입력을 마친 뒤 다시 담아 주세요.');
    return null;
   }
-  if(!editor){
+  if(!editor && (hasVisibleEditor || !selected)){
    inform(editorPrompt);
    return null;
   }
@@ -199,10 +199,12 @@
   const matches=()=>sameScene(start,capture(roomKey(),editor,selected));
   const currentScene=()=>session===owner && gesture.valid() && matches();
   return {
+   preview:!editor,
    image:start.sprite.image,
    signal:owner.controller.signal,
    valid(){
     if(!currentScene())return false;
+    if(!editor)return true;
     const now=owner.composer.editor();
     if(now===editor)return true;
     if(owner.gesture===gesture)inform(now?'답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.':editorPrompt);
@@ -224,6 +226,8 @@
     if(finished)return false;
     finished=true;
     try{
+     // Only a reply present at pointerdown can receive this action.
+     if(!editor)return false;
      const result=await owner.composer.stage(action,currentScene,editor);
      return result.changed;
     }catch(error){
