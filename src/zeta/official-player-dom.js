@@ -123,117 +123,154 @@
     };
   }
 
-  // Detached nodes have no computed style. Collect readable static rules
-  // including ID and attribute overrides of a class declaration.
+  // A removed element has no computed style. Use only readable static selectors
+  // whose ancestry we can reconstruct. In particular :empty can change on removal.
   function visibilityRules(){
-    const styles=[];
-    function collect(rules){
-      for(const rule of rules){
+    const rules=[];
+    function collect(list){
+      for(const rule of list){
         if(rule instanceof CSSMediaRule && matchMedia(rule.conditionText).matches)collect(rule.cssRules);
-        // State selectors such as :empty can match only after a clear.
-        if(!(rule instanceof CSSStyleRule) || rule.selectorText.includes(':'))continue;
+        if(!(rule instanceof CSSStyleRule))continue;
         const {display,visibility,opacity}=rule.style;
-        if(display||visibility||opacity)styles.push(rule);
+        if(!display&&!visibility&&!opacity)continue;
+        // Keep attribute values intact when counting selectors or splitting lists.
+        for(const selector of rule.selectorText.match(/(?:\[[^\]]*\]|[^,\[])+/g)??[]){
+          const simple=selector.replace(/\[[^\]]*\]/g,'.attr');
+          if(/[:+~\\|&]/.test(simple))continue;
+          const ids=simple.match(/#/g)?.length??0;
+          const classes=simple.match(/\./g)?.length??0;
+          const tags=simple.match(/(?:^|[\s>])[a-zA-Z]/g)?.length??0;
+          rules.push({selector,style:rule.style,ids,classes,tags});
+        }
       }
     }
     for(const sheet of [...document.styleSheets,...document.adoptedStyleSheets]){
       if(sheet.disabled || (sheet.media.length && !matchMedia(sheet.media.mediaText).matches))continue;
-      let rules;
-      try{rules=sheet.cssRules;}catch{continue;} // Cross-origin sheet.
-      collect(rules);
+      let list;
+      try{list=sheet.cssRules;}catch{continue;} // Cross-origin sheet.
+      collect(list);
     }
-    return styles;
+    // Stable sorting keeps source order for equal specificity.
+    return rules.sort((a,b)=>a.ids-b.ids || a.classes-b.classes || a.tags-b.tags);
   }
 
-  // MutationRecord stores live nodes. A later clear can erase both the text
-  // and its parent link before the observer runs. Keep history for this batch only.
-  function detachedText(records){
-    const removed=new Map(),added=new Set(),editedText=new Set(),path=new Set();
-    let styles,inert;
-    for(const {type,target,oldValue,addedNodes,removedNodes} of records){
-      if(type==='characterData' && (oldValue?.trim() || target.data.trim()))editedText.add(target);
-      if(type!=='childList')continue;
-      for(const child of addedNodes)added.add(child);
-      if(removedNodes.length){
-        if(!removed.has(target))removed.set(target,[]);
-        for(const child of removedNodes)removed.get(target).push(child);
-      }
+  function hiddenByStyle(element,rules){
+    const styles=[];
+    for(const {selector,style} of rules){
+      try{if(element.matches(selector))styles.push(style);}catch{continue;}
     }
-    // Match descendant and child selectors on shallow, inert copies only.
-    // Never reconnect page nodes or copy the dialogue text into the page.
-    function ancestry(element){
+    styles.push(element.style);
+    function value(key){
+      let normal;
+      for(let i=styles.length-1;i>=0;i--){
+        const style=styles[i];
+        if(!style[key])continue;
+        if(style.getPropertyPriority(key)==='important')return style[key];
+        normal??=style[key];
+      }
+      return normal;
+    }
+    return value('display')==='none'||value('visibility')==='hidden'||value('opacity')==='0';
+  }
+
+  // MutationRecord contains live nodes. Undo one batch in reverse, testing
+  // insertions and text writes in the parent they had at that instant.
+  function transientDialogue(records,dialogue,replyForm,original,image){
+    const parents=new Map(),children=new Map(),text=new Map(),attributes=new Map();
+    let rules,inert;
+    const parentOf=node=>parents.has(node)?parents.get(node):node.parentElement;
+
+    function visibleAt(node){
+      // Leave the unchanged prefix to the browser, including forms and controls.
+      const path=[];
+      let changed=-1;
+      for(let element=parentOf(node);element!==dialogue;element=parentOf(element)){
+        if(!element || element===replyForm || path.includes(element))return false;
+        if(parents.has(element)||attributes.has(element))changed=path.length;
+        path.push(element);
+      }
+      const anchor=path[changed+1]??dialogue;
+      if(!dialogueArea(anchor,replyForm))return false;
+      if(changed<0)return true;
+
+      // No live page insertion, text copy or execution of page components.
       inert??=document.implementation.createHTMLDocument('');
-      const copy=inert.importNode(element,false);
-      if(element.parentElement)ancestry(element.parentElement).append(copy);
-      return copy;
-    }
-    function hidden(element,copy){
-      if(element.hidden || element.matches(ignoredText))return true;
-      const inline=element.style;
-      if(inline.display==='none'||inline.visibility==='hidden'||inline.opacity==='0')return true;
-      styles??=visibilityRules();
-      const matches=styles.filter(rule=>{
-        try{return copy.matches(rule.selectorText);}catch{return false;}
-      });
-      // Conflicting declarations cannot establish that a line was hidden.
-      return [['display','none'],['visibility','hidden'],['opacity','0']].some(([key,value])=>{
-        if(inline[key])return false;
-        const values=matches.map(rule=>rule.style[key]).filter(Boolean);
-        return values.length && values.every(v=>v===value);
-      });
-    }
-    function containsText(node,parent,inserted){
-      inserted ||= added.has(node);
-      if(node.nodeType===Node.TEXT_NODE){
-        return editedText.has(node) || (inserted && !!node.data.trim());
+      let parent;
+      const ancestors=[];
+      for(let el=anchor;el;el=el.parentElement)ancestors.push(el);
+      for(const el of ancestors.reverse()){
+        const copy=inert.importNode(el,false);
+        parent?.append(copy);
+        parent=copy;
       }
-      if(node.nodeType!==Node.ELEMENT_NODE || path.has(node))return false;
-      const copy=parent.ownerDocument.importNode(node,false);
-      parent.append(copy);
-      if(hidden(node,copy))return false;
-      path.add(node);
-      const check=child=>containsText(child,copy,inserted);
-      const found=[...node.childNodes].some(check) || !!removed.get(node)?.some(check);
-      path.delete(node);
-      return found;
+      for(let i=changed;i>=0;i--){
+        const el=path[i],copy=inert.importNode(el,false);
+        for(const [key,value] of attributes.get(el)??[]){
+          if(value===null)copy.removeAttribute(key);
+          else copy.setAttribute(key,value);
+        }
+        parent.append(copy);
+        if(copy.hidden||copy.matches(ignoredText)||hiddenByStyle(copy,rules??=visibilityRules()))return false;
+        parent=copy;
+      }
+      return true;
     }
-    return (node,parent)=>{
-      const container=node.nodeType===Node.ELEMENT_NODE?ancestry(parent):null;
-      return containsText(node,container,false);
-    };
+
+    function differs(node){
+      if(node.nodeType===Node.TEXT_NODE){
+        const nonempty=text.get(node)??!!node.data.trim();
+        return nonempty && visibleAt(node)!==original.has(node);
+      }
+      if(node.nodeType!==Node.ELEMENT_NODE || node===replyForm)return false;
+      for(const child of children.get(node)??node.childNodes){
+        if(differs(child))return true;
+      }
+      return false;
+    }
+
+    for(let i=records.length-1;i>=0;i--){
+      const {type,target,oldValue,attributeName,addedNodes,removedNodes}=records[i];
+      if(type==='characterData'){
+        if(differs(target))return true;
+        text.set(target,!!oldValue?.trim());
+      }else if(type==='attributes'){
+        // Ancestors of the portrait are watched separately, without old values.
+        if(target.contains(dialogue) || target.contains(image))continue;
+        if(!attributes.has(target))attributes.set(target,new Map());
+        attributes.get(target).set(attributeName,oldValue);
+        if(differs(target))return true;
+      }else if(type==='childList' && (target===dialogue || !target.contains(dialogue))){
+        if(!children.has(target))children.set(target,new Set(target.childNodes));
+        const list=children.get(target);
+        for(const node of addedNodes){
+          if(differs(node))return true;
+          list.delete(node);
+          parents.set(node,null);
+        }
+        for(const node of removedNodes){
+          list.add(node);
+          parents.set(node,target);
+        }
+      }
+    }
+    return false;
   }
 
   // A → B → A must invalidate the press even if the final snapshot matches.
   function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid){
     let stale=false;
     const containsLine=element=>nodes.some(node=>element.contains(node));
-    function changedText(record,hasDialogueText){
-      const {target,type,oldValue}=record;
-      if(type==='characterData'){
-        return nodes.includes(target) || (target.nodeType===Node.TEXT_NODE && oldValue?.trim() &&
-          dialogue.contains(target) && dialogueArea(target.parentElement,replyForm));
-      }
-      if(type!=='childList')return false;
-      if([...record.removedNodes].some(node=>node.contains(dialogue)||node.contains(sprite.image)||containsLine(node))){
-        return true;
-      }
-      // Start from removals so an edited, initially empty node also counts.
-      return dialogue.contains(target) && [...record.removedNodes].some(node=>!dialogue.contains(node) &&
-        dialogueArea(target,replyForm) && hasDialogueText(node,target));
-    }
     function inspect(records){
       if(stale || !records.length)return;
-      // A synchronous round trip may already be invisible in the final DOM.
-      let history;
-      const hasDialogueText=(node,parent)=>(history??=detachedText(records))(node,parent);
-      for(const record of records){
-        const {target,attributeName}=record;
+      for(const {type,target,attributeName,removedNodes} of records){
         const changesImage=target===sprite.image && ['src','srcset','alt'].includes(attributeName);
         const hidesActor=attributeName==='hidden' && target.contains(sprite.image);
-        if(changesImage || hidesActor || changedText(record,hasDialogueText) ||
+        if(changesImage || hidesActor ||
+              (type==='characterData' && nodes.includes(target)) ||
+              (type==='childList' && [...removedNodes].some(node=>
+                node.contains(dialogue)||node.contains(sprite.image)||containsLine(node))) ||
               (['hidden','aria-hidden'].includes(attributeName) && containsLine(target))){
-          invalidate();
-          return;
+          return invalidate();
         }
       }
       if(!visible(sprite.image))return invalidate();
@@ -241,7 +278,9 @@
       // Editor decorations can change during the native input transaction.
       const current=[];
       if(readDialogue(dialogue,current,replyForm)!==line || current.length!==nodes.length ||
-            current.some((node,i)=>node!==nodes[i]))invalidate();
+            current.some((node,i)=>node!==nodes[i]))return invalidate();
+      // An intermediate state needs at least two changes in the same delivery.
+      if(records.length>1 && transientDialogue(records,dialogue,replyForm,new Set(nodes),sprite.image))invalidate();
     }
     function invalidate(){
       cancel();
@@ -255,7 +294,7 @@
     const observer=new MutationObserver(inspect);
     observer.observe(dialogue,{
       subtree:true,childList:true,characterData:true,characterDataOldValue:true,
-      attributeFilter:['hidden','aria-hidden','class','style']
+      attributeOldValue:true,attributeFilter:['hidden','aria-hidden','class','style','id']
     });
     // The dialogue may have a separate wrapper outside the actor's ancestry.
     for(let parent=dialogue.parentElement;parent&&!parent.contains?.(sprite.image);parent=parent.parentElement){

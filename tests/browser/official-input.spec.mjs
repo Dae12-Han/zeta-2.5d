@@ -2260,6 +2260,121 @@ test('M2 T06: detached hints and edits to an existing empty text node use the or
   } finally { await context.close(); }
 });
 
+test('T06: dialogue history distinguishes moves into hidden storage from hidden decorations', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea'), line = page.locator('#line');
+    const image = page.locator('main img'), body = page.locator('body');
+    const canvas = page.locator('main canvas'), rect = await image.boundingBox();
+    const starts = {};
+    for (const part of ['hair', 'left', 'right']) {
+      const box = await page.locator('[data-zone=' + part + ']').boundingBox();
+      starts[part] = {
+        x: part === 'hair' ? box.x + box.width / 2 : part === 'left' ? box.x + box.width + 2 : box.x - 2,
+        y: part === 'hair' ? box.y + box.height + 2 : box.y + box.height / 2
+      };
+    }
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    // A type selector later in the sheet must not override a more specific rule.
+    await page.addStyleTag({content: `
+      .hint, .stage > .note {display:none}
+      .shown {display:block}
+      #shown {display:block}
+      .forced {display:none !important}
+      p {display:block}
+    `});
+    await line.evaluate(line => {
+      line.parentElement.classList.add('stage');
+      const park = document.createElement('div');
+      park.id = 'park';
+      park.hidden = true;
+      line.after(park);
+    });
+    for (const [part, start] of Object.entries(starts)) {
+      const cases = [
+        ['control', false], ['move-text', true], ['move-paragraph', true],
+        ['hidden-hint', false], ['move-empty', false], ['restored', false]
+      ];
+      if (part === 'hair') cases.push(
+        ['same-priority', true], ['id', true], ['important', false], ['hidden-parent', false],
+        ['edit-after-move', false], ['mixed', true], ['hidden-to-visible', true],
+        ['hide-after-insert', true], ['class-round-trip', true], ['hidden-throughout', false]
+      );
+      for (const [change, visible] of cases) {
+        await line.evaluate((line, change) => {
+          document.getElementById('park').replaceChildren();
+          document.getElementById('notice')?.remove();
+          if (['class-round-trip', 'hidden-throughout'].includes(change)) {
+            const notice = document.createElement('p');
+            notice.id = 'notice';
+            notice.className = 'hint';
+            notice.textContent = '다음 대사';
+            line.after(notice);
+          }
+          line.textContent = '원래 대사';
+          line.append(document.createTextNode(''));
+        }, change);
+        await editor.fill('원문');
+        await page.mouse.move(start.x, start.y);
+        await expect(page.locator('[data-hand]')).toHaveAttribute('data-hand', 'open');
+        await page.mouse.down();
+        await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height * .35, {steps: 5});
+        await expect(canvas).toHaveCount(1);
+        const observed = await line.evaluate((line, change) => {
+          const park = document.getElementById('park');
+          if (change === 'control' || change === 'restored') return false;
+          const notice = document.getElementById('notice');
+          if (notice) {
+            notice.className = change === 'class-round-trip' ? 'shown' : 'note';
+            const shown = notice.checkVisibility();
+            notice.className = 'hint';
+            return shown;
+          }
+          if (['move-text', 'move-empty', 'edit-after-move'].includes(change)) {
+            const text = line.lastChild;
+            if (change === 'edit-after-move') park.append(text);
+            if (change !== 'move-empty') text.data = '다음 대사';
+            const shown = line.innerText.includes('다음 대사');
+            text.data = '';
+            if (change !== 'edit-after-move') park.append(text);
+            return shown;
+          }
+          const next = document.createElement('p');
+          next.textContent = '다음 대사';
+          if (change === 'hidden-to-visible') park.append(next);
+          if (change === 'mixed') {
+            const hint = next.cloneNode(true);
+            hint.className = 'hint';
+            line.after(hint);
+            hint.remove();
+          }
+          if (change === 'hidden-parent') next.className = 'note';
+          if (change === 'hidden-hint') next.className = 'hint';
+          if (change === 'same-priority') next.className = 'hint shown';
+          if (change === 'id') { next.className = 'hint'; next.id = 'shown'; }
+          if (change === 'important') { next.className = 'forced'; next.style.display = 'block'; }
+          line.after(next);
+          const shown = next.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+          if (change === 'hide-after-insert') { next.id = 'notice'; next.className = 'hint'; }
+          else if (['move-paragraph', 'mixed', 'hidden-to-visible'].includes(change)) park.append(next);
+          else next.remove();
+          return shown;
+        }, change);
+        await page.mouse.up();
+        const label = part + ' ' + change;
+        expect(observed, label).toBe(visible);
+        await expect(canvas).toHaveCount(0);
+        await expect(image).toHaveCSS('mask-image', 'none');
+        const action = part === 'hair' ? hairAction : pullAction;
+        expect.soft(await editor.inputValue(), label).toBe(visible ? '원문' : '원문\n' + action);
+        await expect(body).toHaveAttribute('data-progress', '0');
+        await expect(body).not.toHaveAttribute('data-sent', 'yes');
+      }
+    }
+  } finally { await context.close(); }
+});
+
 test('M2 T06/T40: hair aborts on scene or image change, lost canvas, Esc, disable and resize', async () => {
   const context = await open('');
   try {
