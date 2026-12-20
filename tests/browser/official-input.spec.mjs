@@ -3021,6 +3021,20 @@ test('calibration: fractional movement updates hair clearance without resizing',
     await expect(apply).toBeDisabled();
     await hair.press('ArrowUp');
     await expect(apply).toBeEnabled();
+    // The detected forehead has no fixed subpixel phase. Anchor the hair at
+    // the image top, then leave 4 source pixels (1.328 CSS px) of clearance.
+    // Translating by .3 moves the image past the rounded patch's top edge.
+    await calibrationButton(page, '전체 보기').click();
+    const board = await calibrationDialog(page).locator('canvas').boundingBox();
+    const marker = await hair.boundingBox();
+    const x = marker.x + marker.width / 2;
+    await page.mouse.move(x, marker.y + marker.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, board.y, {steps: 4});
+    await page.mouse.up();
+    await expect(apply).toBeDisabled();
+    for (let i = 0; i < 4; i++) await hair.press('ArrowDown');
+    await expect(apply).toBeEnabled();
     const translate = dy => page.locator('main img').evaluate((img, y) => {
       img.style.transform = 'translateY(' + y + 'px)';
     }, dy);
