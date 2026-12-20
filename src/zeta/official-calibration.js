@@ -1,0 +1,111 @@
+(() => {
+  'use strict';
+
+  const parts = ['hair', 'left', 'right'];
+  const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+  const fits = (n, limit) => Number.isFinite(n) && n >= 0 && n <= limit;
+
+  function placeFace({width, height}, a, b) {
+    if (![a, b].every(p => fits(p?.x, width) && fits(p?.y, height))) return null;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    const w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
+    if (!w || !h) return null;
+    const zone = (part, cx, cy, rx, ry) => ({
+      part, x: x + cx * w, y: y + cy * h, rx: rx * w, ry: ry * h
+    });
+    return {
+      width, height, faceWidth: w, faceTop: y + h * .30,
+      zones: [zone('hair', .50, .13, .35, .11), zone('left', .23, .65, .13, .10),
+        zone('right', .77, .65, .13, .10)]
+    };
+  }
+
+  // Find the point on the first filled ellipse nearest the second centre
+  // in the second ellipse's unit-circle coordinates. Tangency is ambiguous too.
+  function overlaps(a, b) {
+    const x = Math.abs(a.x - b.x) / b.rx, y = Math.abs(a.y - b.y) / b.ry;
+    const rx = a.rx / b.rx, ry = a.ry / b.ry;
+    if (x > rx + 1 || y > ry + 1) return false;
+    if (Math.hypot(x / rx, y / ry) <= 1) return true;
+    let low = 0, high = x * rx + y * ry;
+    for (let i = 0; i < 60; i++) {
+      const t = (low + high) / 2;
+      if (Math.hypot(x * rx / (rx * rx + t), y * ry / (ry * ry + t)) > 1) low = t;
+      else high = t;
+    }
+    return Math.hypot(x * low / (rx * rx + low), y * low / (ry * ry + low)) <= 1 + 1e-10;
+  }
+
+  function issue(face) {
+    if (!face) return 'empty';
+    const {width, height, zones, faceWidth, faceTop} = face;
+    if (![width, height].every(n => Number.isSafeInteger(n) && n > 0) ||
+        !fits(faceWidth, width) || !faceWidth || !fits(faceTop, height) ||
+        !Array.isArray(zones) || zones.length !== parts.length ||
+        !parts.every((part, i) => zones[i]?.part === part)) return 'invalid';
+    for (const {x, y, rx, ry} of zones) {
+      if (![x, y, rx, ry].every(Number.isFinite) || rx <= 0 || ry <= 0 ||
+          rx > width / 2 || ry > height / 2) return 'invalid';
+    }
+    if (zones.some(({x, y, rx, ry}) =>
+      x < rx || x > width - rx || y < ry || y > height - ry)) return 'bounds';
+    if (zones.some((z, i) => zones.slice(i + 1).some(other => overlaps(z, other)))) return 'overlap';
+    return null;
+  }
+
+  // Whitelist geometry. Jaw offsets from the previous hit centre are no longer valid.
+  function snapshot({width, height, faceWidth, faceTop, zones}) {
+    return {width, height, faceWidth, faceTop,
+      zones: zones.map(({part, x, y, rx, ry}) => ({part, x, y, rx, ry}))};
+  }
+
+  function createCalibration({size, face, valid, save}) {
+    let draft = face && face.width === size.width && face.height === size.height &&
+      [null, 'overlap', 'bounds'].includes(issue(face)) ? snapshot(face) : null;
+    let closed = false, saving = false;
+
+    function canEdit() {
+      return !closed && !saving && valid();
+    }
+
+    function move(part, point) {
+      if (!canEdit() || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+      const zone = draft?.zones.find(z => z.part === part);
+      if (!zone) return;
+      zone.x = clamp(point.x, zone.rx, size.width - zone.rx);
+      zone.y = clamp(point.y, zone.ry, size.height - zone.ry);
+    }
+
+    async function apply() {
+      if (!canEdit() || issue(draft)) return null;
+      saving = true;
+      const result = snapshot(draft);
+      try {
+        await save(snapshot(result));
+      } finally {
+        saving = false;
+      }
+      if (!canEdit()) return null;
+      closed = true;
+      return result;
+    }
+
+    return {
+      get face() { return draft && snapshot(draft); },
+      get issue() { return issue(draft); },
+      get saving() { return saving; },
+      draw(a, b) {
+        if (!canEdit()) return false;
+        const next = placeFace(size, a, b);
+        if (next) draft = next;
+        return Boolean(next);
+      },
+      move, apply,
+      cancel() { closed = true; draft = null; }
+    };
+  }
+
+  const api = {placeFace, issue, snapshot, createCalibration};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else globalThis.ZetaOfficialCalibration = Object.freeze(api);
+})();
