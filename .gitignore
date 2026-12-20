@@ -14,3 +14,4 @@ narration-check/
 
 /test-results/
 /playwright-report/
+/.harness/
