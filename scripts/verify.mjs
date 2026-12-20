@@ -1,6 +1,6 @@
 import {spawnSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
-import {recordVerification} from './harness.mjs';
+import {beginVerification, recordVerification} from './harness.mjs';
 
 const args = process.argv.slice(2);
 const full = args[0] === '--full';
@@ -17,6 +17,7 @@ if (full) {
   checks.push('test:unit');
 }
 
+const context = beginVerification();
 const steps = [];
 const started = performance.now();
 const elapsed = start => Math.round(performance.now() - start) + ' ms';
@@ -43,4 +44,4 @@ console.log(`[검증] ${mode} ${process.exitCode ? '실패' : '통과'} · ${ela
 recordVerification({
   mode: full ? 'verify:full' : 'verify', passed: !process.exitCode,
   durationMs: Math.round(performance.now() - started), steps, skipped: checks.slice(steps.length),
-});
+}, context);

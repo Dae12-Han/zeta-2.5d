@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {execFileSync, spawnSync} from 'node:child_process';
+import {mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -10,13 +10,14 @@ import {harness, recordVerification} from './harness.mjs';
 const script = fileURLToPath(new URL('./verify.mjs', import.meta.url));
 
 // Exercise the real runner and its exit code without recursively invoking npm test.
-function verify(t, args, fail = '', extra = {}) {
+function verify(t, args, fail = '', extra = {}, onFirstStep = '') {
   const dir = mkdtempSync(join(tmpdir(), 'verify test '));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const npm = join(dir, 'npm.cjs');
   writeFileSync(npm, `
     const [command, task] = process.argv.slice(2);
     if (command !== 'run') process.exit(2);
+    if (task === 'check:repo') { ${onFirstStep} }
     console.log('ran ' + task);
     if (task === process.env.FAIL_TASK) {
       console.error('fixture failure');
@@ -24,7 +25,7 @@ function verify(t, args, fail = '', extra = {}) {
     }
   `);
   const result = spawnSync(process.execPath, [script, ...args], {
-    env: {...process.env, ZETA_HARNESS_DIR: join(dir, 'records'), ZETA_TASK: '', CI: '', ZETA_HARNESS: 'off',
+    cwd: dir, env: {...process.env, ZETA_HARNESS_DIR: join(dir, 'records'), ZETA_TASK: '', CI: '', ZETA_HARNESS: 'off',
       npm_execpath: npm, FAIL_TASK: fail, ...extra}, encoding: 'utf8',
   });
   assert.ifError(result.error);
@@ -74,7 +75,7 @@ function fixture(t) {
     rmSync(dir, {recursive: true, force: true});
   });
   const summary = (...args) => harness('summary', '--details', ...args);
-  return {env, summary};
+  return {env, dir, summary};
 }
 
 test('attempts preserve failed steps, skips and durations without logging child output', t => {
@@ -158,4 +159,81 @@ test('storage errors do not change success or failure of verification', t => {
     assert.equal(result.status, code);
     assert.match(result.stderr, /기록/);
   }
+});
+
+test('local evidence stays out of Git when a checkout lacks the root ignore rule', t => {
+  const {dir} = fixture(t);
+  const previous = process.cwd();
+  process.chdir(dir);
+  try {
+    delete process.env.ZETA_HARNESS_DIR;
+    const git = (...args) => execFileSync('git', args, {encoding: 'utf8'});
+    git('init', '-q');
+    writeFileSync('.gitignore', '/.harness/\n');
+    const id = harness('start', 'review');
+    harness('finish', id, '--defect', 'AGENTS.md|probe|two changes');
+    assert.equal(harness('summary').agentReported.defect, 1);
+    rmSync('.gitignore');
+    assert.equal(git('add', '-n', '-A'), '');
+  } finally {
+    process.chdir(previous);
+  }
+});
+
+test('a running check keeps its original PR and guidance when the task closes mid-run', t => {
+  const {env, summary} = fixture(t);
+  env.ZETA_TASK = harness('start', 'review', '--pr', '80');
+  const cli = fileURLToPath(new URL('./harness.mjs', import.meta.url));
+  const result = verify(t, [], '', env, `
+    require('node:child_process').execFileSync(process.execPath, [
+      ${JSON.stringify(cli)}, 'finish', process.env.ZETA_TASK
+    ]);
+    require('node:fs').writeFileSync('AGENTS.md', 'changed during validation');
+  `);
+  assert.equal(result.status, 0, result.stderr);
+  const report = summary('--pr', '80');
+  assert.equal(report.done, 1);
+  assert.equal(report.verification.verify.attempts, 1);
+  assert.equal(report.runs[0].id, env.ZETA_TASK);
+  assert.ok(report.runs[0].endRevision.guidance);
+  assert.notEqual(report.runs[0].guidance, report.runs[0].endRevision.guidance);
+  assert.equal(summary().unlinkedRuns, 0);
+});
+
+test('corrupt records cannot hide valid tasks or poison PR summaries', t => {
+  const {env, summary} = fixture(t);
+  const id = harness('start', 'review', '--pr', '19');
+  harness('finish', id, '--tokens', '80');
+  const directory = env.ZETA_HARNESS_DIR;
+  assert.equal(readdirSync(directory).length, 2);
+  writeFileSync(join(directory, id + '.verify.json'), '{"version":');
+  const other = harness('start', 'fix', '--pr', '20');
+  writeFileSync(join(directory, other + '.finish.json'), JSON.stringify({
+    type: 'finish', id: other, version: 1, pr: 20, status: 'done', tokens: '12',
+  }));
+  writeFileSync(join(directory, '.unfinished.tmp'), '{');
+  const warn = t.mock.method(console, 'warn', () => {});
+  const report = summary('--pr', '19');
+  assert.equal(report.done, 1);
+  assert.equal(report.agentReported.tokens, 80);
+  assert.equal(report.skippedFiles, 2);
+  assert.ok(warn.mock.callCount());
+  assert.equal(summary().open, 1);
+  assert.equal(summary().agentReported.tokens, 80);
+});
+
+test('deduplication uses trimmed fields and preserves different observations and outcomes', t => {
+  const {env, summary} = fixture(t);
+  const id = harness('start', 'review');
+  harness('finish', id, '--defect', 'AGENTS.md|T1|two writes',
+    '--defect', ' AGENTS.md | T1 | two writes ', '--defect', 'AGENTS.md|T1|lost input',
+    '--missed', 'AGENTS.md|T1|two writes');
+  const {end} = summary().records[0];
+  assert.equal(end.observations.length, 3);
+  // A previous version stored duplicates with the same normalized fields.
+  end.observations.push(end.observations[0]);
+  writeFileSync(join(env.ZETA_HARNESS_DIR, id + '.finish.json'), JSON.stringify(end));
+  const stats = summary().agentReported;
+  assert.equal(stats.defect, 2);
+  assert.equal(stats.missed, 1);
 });
