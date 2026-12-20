@@ -234,9 +234,16 @@ test('FR-09: failed storage keeps edited preview and permits an explicit retry',
     await expect(canvas).toBeVisible();
     const {x, y} = await canvas.boundingBox();
     await drag(page, {x: x + 120, y: y + 130}, {x: x + 10, y: y + 12});
-    await button(page, '오른쪽 볼').press('ArrowDown');
+    const right = button(page, '오른쪽 볼');
+    await right.press('ArrowDown');
     await button(page, '전체 보기').click();
-    const before = await button(page, '오른쪽 볼').boundingBox();
+    // Scrolling the dialog to reach Apply moves the canvas and marker together.
+    const cheekBox = () => right.evaluate(marker => {
+      const origin = marker.getRootNode().querySelector('canvas').getBoundingClientRect();
+      const {x, y, width, height} = marker.getBoundingClientRect();
+      return {x: x - origin.x, y: y - origin.y, width, height};
+    });
+    const before = await cheekBox();
     await button(page, '적용').click();
     await expect(page.getByRole('status')).toContainText('저장하지 못했어요');
     // Wait through layout and delivery of the observed resize, not just the DOM write.
@@ -244,7 +251,7 @@ test('FR-09: failed storage keeps edited preview and permits an explicit retry',
       image.width = 180;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
-    expect(await button(page, '오른쪽 볼').boundingBox()).toEqual(before);
+    expect(await cheekBox()).toEqual(before);
     await expect(page.locator('body')).toHaveAttribute('data-attempts', '1');
     await expect(button(page, '적용')).toBeEnabled();
     await expect(page.getByRole('status')).toContainText('다시 적용', {timeout: 500});
@@ -253,7 +260,7 @@ test('FR-09: failed storage keeps edited preview and permits an explicit retry',
     await expect(page.locator('body')).toHaveAttribute('data-attempts', '2');
     await button(page, '위치 보정').click();
     await button(page, '전체 보기').click();
-    expect(await button(page, '오른쪽 볼').boundingBox()).toEqual(before);
+    expect(await cheekBox()).toEqual(before);
   } finally {
     await context.close();
   }
