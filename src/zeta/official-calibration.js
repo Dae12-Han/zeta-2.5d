@@ -48,8 +48,10 @@
           rx > width / 2 || ry > height / 2) return 'invalid';
     }
     if (zones.some(({x, y, rx, ry}) =>
-      x < rx || x > width - rx || y < ry || y > height - ry)) return 'bounds';
+      x <= rx || x >= width - rx || y <= ry || y >= height - ry)) return 'bounds';
     if (zones.some((z, i) => zones.slice(i + 1).some(other => overlaps(z, other)))) return 'overlap';
+    // Touch patches need clearance on every side, including above the face.
+    if (zones[0].y + zones[0].ry >= faceTop) return 'hair';
     return null;
   }
 
@@ -59,9 +61,9 @@
       zones: zones.map(({part, x, y, rx, ry}) => ({part, x, y, rx, ry}))};
   }
 
-  function createCalibration({size, face, valid, save}) {
+  function createCalibration({size, face, valid, save, placementIssue = () => null}) {
     let draft = face && face.width === size.width && face.height === size.height &&
-      [null, 'overlap', 'bounds'].includes(issue(face)) ? snapshot(face) : null;
+      issue(face) !== 'invalid' ? snapshot(face) : null;
     let closed = false, saving = false;
 
     function canEdit() {
@@ -76,8 +78,12 @@
       zone.y = clamp(point.y, zone.ry, size.height - zone.ry);
     }
 
+    function currentIssue() {
+      return issue(draft) || placementIssue(draft);
+    }
+
     async function apply() {
-      if (!canEdit() || issue(draft)) return null;
+      if (!canEdit() || currentIssue()) return null;
       saving = true;
       const result = snapshot(draft);
       try {
@@ -92,7 +98,7 @@
 
     return {
       get face() { return draft && snapshot(draft); },
-      get issue() { return issue(draft); },
+      get issue() { return currentIssue(); },
       get saving() { return saving; },
       draw(a, b) {
         if (!canEdit()) return false;

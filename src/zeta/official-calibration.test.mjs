@@ -49,8 +49,10 @@ test('T18/35: only the chosen cheek moves, tangency and overlap block saving', a
   session.move('left', {x: 105, y: 165});
   assert.equal(session.issue, null);
   session.move('left', {x: -1, y: 500});
+  assert.deepEqual(session.face.zones[1], {part: 'left', x: 26, y: 380, rx: 26, ry: 20});
+  assert.equal(await session.apply(), null);
+  session.move('left', {x: 30, y: 370});
   const result = await session.apply();
-  assert.deepEqual(result.zones[1], {part: 'left', x: 26, y: 380, rx: 26, ry: 20});
   assert.equal(result.zones.some(z => math.inside(z, {x: 46, y: 130})), false);
   assert.equal(math.inside(result.zones[1], {x: 26, y: 380}), true);
   assert.deepEqual(result.zones[0], input.zones[0]);
@@ -62,6 +64,7 @@ test('T18/35: only the chosen cheek moves, tangency and overlap block saving', a
 test('FR-09: dissimilar ellipses can overlap away from their centres', () => {
   const face = manual();
   face.zones[2].y = 230;
+  face.faceTop = 70;
   Object.assign(face.zones[0], {x: 100, y: 60, rx: 80, ry: 5});
   Object.assign(face.zones[1], {x: 170, y: 100, rx: 4, ry: 45});
   assert.equal(calibration.issue(face), 'overlap');
@@ -135,6 +138,7 @@ test('T33/34/36: per-image storage, stale dimensions, malformed records and fail
   assert.equal(saved.zones[1].shape, undefined);
   for (const change of [f => f.zones.pop(), f => f.zones.reverse(),
     f => f.zones[0].rx = Infinity, f => f.zones[0].x = 0, f => f.faceTop = -1,
+    f => f.zones[0].y = 38, f => f.zones[1].y = 380,
     f => f.zones[1].x = 154, f => f.faceWidth = 0]) {
     const broken = manual();
     change(broken);
@@ -142,4 +146,36 @@ test('T33/34/36: per-image storage, stale dimensions, malformed records and fail
     assert.equal(await local.read(url, size), null);
     assert.throws(() => local.write(url, broken), /Invalid/);
   }
+});
+
+test('T18/35: face boundary and each image edge block writes until corrected', async () => {
+  for (const [part, x, y, problem] of [
+    ['hair', 100, 38, 'hair'], ['hair', 100, 40, 'hair'],
+    ['left', 26, 130, 'bounds'], ['left', 274, 130, 'bounds'],
+    ['left', 230, 20, 'bounds'], ['right', 154, 380, 'bounds']
+  ]) {
+    const saved = [];
+    const session = edit({face: manual(), save: value => saved.push(value)});
+    session.move(part, {x, y});
+    assert.equal(session.issue, problem);
+    assert.equal(await session.apply(), null);
+    assert.deepEqual(saved, []);
+    session.move(part, manual().zones.find(z => z.part === part));
+    assert.deepEqual(await session.apply(), manual());
+    assert.deepEqual(saved, [manual()]);
+  }
+});
+
+test('T35: recheck projected patch clearance at apply time without losing the preview', async () => {
+  let problem = null;
+  const saved = [];
+  const session = edit({face: manual(), placementIssue: () => problem, save: v => saved.push(v)});
+  assert.equal(session.issue, null);
+  problem = 'cheek';
+  assert.equal(await session.apply(), null);
+  assert.deepEqual(saved, []);
+  assert.deepEqual(session.face, manual());
+  problem = null;
+  assert.deepEqual(await session.apply(), manual());
+  assert.deepEqual(saved, [manual()]);
 });

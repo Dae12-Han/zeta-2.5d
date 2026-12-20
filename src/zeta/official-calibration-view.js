@@ -87,7 +87,7 @@
       button.dataset.part = part;
       button.addEventListener('keydown', event => {
         const delta = arrows[event.key];
-        if (!delta || drag || session.saving) return;
+        if (!event.isTrusted || !delta || drag || session.saving || drawing) return;
         event.preventDefault();
         const zone = session.face.zones.find(z => z.part === part);
         move(zone, delta[0], delta[1]);
@@ -128,12 +128,15 @@
       apply.disabled = drawing || Boolean(issue) || session.saving || Boolean(drag);
       status.textContent = message || (session.saving ? '저장 중…' :
         drawing ? '' : issue === 'overlap' ? '겹친 부위를 떨어뜨려 주세요.' :
-        issue ? '부위를 이미지 안으로 옮겨 주세요.' : '');
+        issue === 'hair' ? '머리를 얼굴 위로 옮기고 이미지 가장자리에서 띄워 주세요.' :
+        issue === 'cheek' ? '볼을 이미지 가장자리에서 안쪽으로 옮겨 주세요.' :
+        issue ? '부위를 이미지 가장자리에서 띄워 주세요.' : '');
     }
 
     function close(result = null) {
       if (closed) return;
       closed = true;
+      resize.disconnect();
       signal.removeEventListener('abort', abort);
       if (!result) session.cancel();
       dialog.close();
@@ -141,6 +144,10 @@
       if (opener.isConnected) opener.focus({preventScroll: true});
       onClose(result);
     }
+    const resize = new ResizeObserver(() => {
+      if (!closed && !session.saving && !drawing) render();
+    });
+    resize.observe(image);
     const abort = () => close();
     signal.addEventListener('abort', abort, {once: true});
     dialog.addEventListener('cancel', event => {
@@ -160,7 +167,9 @@
       drawing = true;
       render();
     };
-    apply.onclick = async () => {
+    apply.onclick = async event => {
+      if (!event.isTrusted || drawing || drag || session.saving) return;
+      if (session.issue) return render();
       const pending = session.apply();
       render();
       try {
@@ -179,7 +188,7 @@
       };
     }
     board.onpointerdown = event => {
-      if (drag || session.saving || !event.isPrimary || event.button !== 0) return;
+      if (!event.isTrusted || drag || session.saving || !event.isPrimary || event.button !== 0) return;
       const part = event.target.dataset.part;
       if (!drawing && !part) return;
       const start = point(event);
@@ -190,7 +199,7 @@
       render();
     };
     board.onpointermove = event => {
-      if (event.pointerId !== drag?.id) return;
+      if (!event.isTrusted || event.pointerId !== drag?.id) return;
       const {start, zone} = drag;
       const end = point(event);
       if (zone) {
@@ -203,7 +212,7 @@
       }
     };
     board.onpointerup = event => {
-      if (event.pointerId !== drag?.id) return;
+      if (!event.isTrusted || event.pointerId !== drag?.id) return;
       const {start, zone} = drag;
       const end = point(event);
       drag = null;
@@ -225,8 +234,8 @@
       box.hidden = true;
       render();
     };
-    render();
     showImage(session.face);
+    render();
     document.body.append(host);
     dialog.showModal();
   }

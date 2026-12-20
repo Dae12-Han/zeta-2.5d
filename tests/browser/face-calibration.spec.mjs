@@ -138,6 +138,14 @@ test('T18/33–36/43: isolated calibration editor, storage and restart', async (
     await expect(button(page, '위치 보정')).toBeFocused();
     await page.goto(room + 'other');
     await button(page, '위치 보정').click();
+    const markers = page.locator('dialog [data-part]');
+    const positions = () => markers.evaluateAll(nodes => nodes.map(node =>
+      [node.style.left, node.style.top, node.style.width, node.style.height]));
+    await expect(markers).toHaveCount(3);
+    const initial = await positions();
+    await button(page, '전체 보기').click();
+    await button(page, '얼굴 확대').click();
+    expect(await positions()).toEqual(initial);
     await button(page, '전체 보기').click();
     expect(await position(left)).toBe(applied);
     await left.press('ArrowLeft');
