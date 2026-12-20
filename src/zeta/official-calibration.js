@@ -47,6 +47,7 @@
       if (![x, y, rx, ry].every(Number.isFinite) || rx <= 0 || ry <= 0 ||
           rx > width / 2 || ry > height / 2) return 'invalid';
     }
+    if (zones[0].ry * 2 >= faceTop) return 'redraw';
     if (zones.some(({x, y, rx, ry}) =>
       x <= rx || x >= width - rx || y <= ry || y >= height - ry)) return 'bounds';
     if (zones.some((z, i) => zones.slice(i + 1).some(other => overlaps(z, other)))) return 'overlap';

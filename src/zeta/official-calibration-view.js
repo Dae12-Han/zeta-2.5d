@@ -113,9 +113,11 @@
       });
     }
 
+    let lastIssue, frame, saveFailed = false;
     function render(message = '') {
       const face = session.face;
       const issue = session.issue;
+      lastIssue = issue;
       hint.textContent = drawing ? '머리카락 위쪽부터 턱 끝까지 드래그해 주세요.' :
         '부위를 끌거나 선택한 뒤 방향키로 옮기세요.';
       for (const marker of Object.values(markers)) marker.hidden = drawing;
@@ -128,15 +130,18 @@
       apply.disabled = drawing || Boolean(issue) || session.saving || Boolean(drag);
       status.textContent = message || (session.saving ? '저장 중…' :
         drawing ? '' : issue === 'overlap' ? '겹친 부위를 떨어뜨려 주세요.' :
+        issue === 'redraw' ? '머리를 놓을 공간이 부족해요. 다시 지정으로 얼굴 영역을 그려 주세요.' :
+        issue === 'size' ? '표시 영역이 너무 커요. 다시 지정으로 더 작게 그려 주세요.' :
         issue === 'hair' ? '머리를 얼굴 위로 옮기고 이미지 가장자리에서 띄워 주세요.' :
         issue === 'cheek' ? '볼을 이미지 가장자리에서 안쪽으로 옮겨 주세요.' :
-        issue ? '부위를 이미지 가장자리에서 띄워 주세요.' : '');
+        issue ? '부위를 이미지 가장자리에서 띄워 주세요.' :
+        saveFailed ? '저장하지 못했어요. 다시 적용해 주세요.' : '');
     }
 
     function close(result = null) {
       if (closed) return;
       closed = true;
-      resize.disconnect();
+      cancelAnimationFrame(frame);
       signal.removeEventListener('abort', abort);
       if (!result) session.cancel();
       dialog.close();
@@ -144,10 +149,13 @@
       if (opener.isConnected) opener.focus({preventScroll: true});
       onClose(result);
     }
-    const resize = new ResizeObserver(() => {
-      if (!closed && !session.saving && !drawing) render();
-    });
-    resize.observe(image);
+    // Subpixel translations and display density can change patch rounding
+    // without a resize. Repaint only when the validation result changes.
+    function checkPlacement() {
+      if (closed) return;
+      if (!drawing && !session.saving && lastIssue !== session.issue) render();
+      frame = requestAnimationFrame(checkPlacement);
+    }
     const abort = () => close();
     signal.addEventListener('abort', abort, {once: true});
     dialog.addEventListener('cancel', event => {
@@ -170,13 +178,15 @@
     apply.onclick = async event => {
       if (!event.isTrusted || drawing || drag || session.saving) return;
       if (session.issue) return render();
+      saveFailed = false;
       const pending = session.apply();
       render();
       try {
         const result = await pending;
         close(result);
       } catch {
-        if (!closed) render('저장하지 못했어요. 다시 적용해 주세요.');
+        saveFailed = true;
+        if (!closed) render();
       }
     };
 
@@ -238,6 +248,7 @@
     render();
     document.body.append(host);
     dialog.showModal();
+    frame = requestAnimationFrame(checkPlacement);
   }
 
   globalThis.ZetaOfficialCalibrationView = Object.freeze({openCalibration});

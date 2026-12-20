@@ -1,10 +1,11 @@
 import {chromium, expect, test} from '@playwright/test';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {zonesForFace} from '../../src/character/official-zones.mjs';
 
 // Use a test-only extension with the build's ID, host match and storage permission.
 // No gesture handlers, reply editor adapter or detector run in this fixture.
-async function fixture(info) {
+async function fixture(info, detected = null) {
   const folder = info.outputPath('calibration');
   await mkdir(folder, {recursive: true});
   const {manifest_version, name, version, key, permissions, content_scripts} =
@@ -27,11 +28,12 @@ async function fixture(info) {
       const {signal} = controller;
       const size = {width: image.naturalWidth, height: image.naturalHeight};
       const valid = () => !signal.aborted && image.currentSrc === url;
-      const face = await store.read(url, size);
+      const face = await store.read(url, size) ?? ${JSON.stringify(detected)};
       if (!valid()) return;
       const session = ZetaOfficialCalibration.createCalibration({
         size, face, valid,
         save(value) {
+          document.body.dataset.attempts = String(Number(document.body.dataset.attempts || 0) + 1);
           if (rejectSave) {
             rejectSave = false;
             throw Error('quota');
@@ -200,13 +202,48 @@ test('FR-09: failed storage keeps edited preview and permits an explicit retry',
     const {x, y} = await canvas.boundingBox();
     await drag(page, {x: x + 120, y: y + 130}, {x: x + 10, y: y + 12});
     await button(page, '오른쪽 볼').press('ArrowDown');
+    await button(page, '전체 보기').click();
     const before = await button(page, '오른쪽 볼').boundingBox();
     await button(page, '적용').click();
     await expect(page.getByRole('status')).toContainText('저장하지 못했어요');
+    // Wait through layout and delivery of the observed resize, not just the DOM write.
+    await page.locator('img').evaluate(async image => {
+      image.width = 180;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     expect(await button(page, '오른쪽 볼').boundingBox()).toEqual(before);
+    await expect(page.locator('body')).toHaveAttribute('data-attempts', '1');
+    await expect(button(page, '적용')).toBeEnabled();
+    await expect(page.getByRole('status')).toContainText('다시 적용', {timeout: 500});
     await button(page, '적용').click();
     await expect(page.locator('body')).toHaveAttribute('data-result', 'applied');
+    await expect(page.locator('body')).toHaveAttribute('data-attempts', '2');
+    await button(page, '위치 보정').click();
+    await button(page, '전체 보기').click();
+    expect(await button(page, '오른쪽 볼').boundingBox()).toEqual(before);
   } finally {
     await context.close();
   }
+});
+
+test('FR-09: cropped hair requires redraw even when only a cheek moves', async ({}, info) => {
+  const face = zonesForFace({bounds: {x: 380, y: 20, width: 380, height: 420},
+    anchors: [[490, 160], [650, 160], [580, 320]]}, 1152, 2048);
+  const context = await (await fixture(info, face))();
+  try {
+    const page = context.pages()[0];
+    await page.goto(room + 'a');
+    await button(page, '위치 보정').click();
+    await button(page, '왼쪽 볼').press('ArrowRight');
+    await expect(button(page, '적용')).toBeDisabled();
+    await expect(page.locator('body')).not.toHaveAttribute('data-attempts', '1');
+    await expect(page.getByRole('status')).toContainText('다시 지정', {timeout: 500});
+    await button(page, '다시 지정').click();
+    const {x, y} = await page.locator('canvas').boundingBox();
+    await drag(page, {x: x + 70, y: y + 20}, {x: x + 180, y: y + 160});
+    await expect(page.getByRole('status')).toBeEmpty();
+    await button(page, '적용').click();
+    await expect(page.locator('body')).toHaveAttribute('data-result', 'applied');
+    await expect(page.locator('body')).toHaveAttribute('data-attempts', '1');
+  } finally { await context.close(); }
 });
