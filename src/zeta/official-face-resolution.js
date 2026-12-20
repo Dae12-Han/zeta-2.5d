@@ -26,15 +26,15 @@
     }
 
     // Store only automatic results, in bitmap pixels. Edits stay in the scene.
-    function remember(item, face, eyes, bands) {
+    function remember(item, face, eyes, bands, coverage) {
       if (!item.bitmapSize) return;
       cache.delete(item.url);
       if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
-      cache.set(item.url, {...item.bitmapSize, face, eyes, bands});
+      cache.set(item.url, {...item.bitmapSize, face, eyes, bands, coverage});
     }
 
-    function publish({token, bitmapSize, face, eyes, bands, stage}) {
-      onResult(token, {bitmapSize, face, eyes, bands, stage});
+    function publish({token, bitmapSize, face, eyes, bands, coverage, stage}) {
+      onResult(token, {bitmapSize, face, eyes, bands, coverage, stage});
     }
 
     function ready(owner) {
@@ -74,7 +74,7 @@
       if (!saved && !entry?.face) {
         const outline = needsOutline(item.token);
         const job = start({url: item.url, outline});
-        const {face, bands, stage} = await job.promise;
+        const {face, bands, coverage, stage} = await job.promise;
         if (active !== job) return false;
         active = null;
         if (!current(owner, item)) return false;
@@ -83,12 +83,14 @@
         const valid = matches(item.bitmapSize, face);
         const {eyes = null, ...touch} = valid ? face : {};
         const bounds = valid ? bands : null;
-        remember(item, touch.zones ? touch : null, eyes, outline ? bounds ?? null : undefined);
+        remember(item, touch.zones ? touch : null, eyes, outline ? bounds ?? null : undefined,
+          matches(item.bitmapSize, coverage) ? coverage : null);
         entry = cached(item);
       }
       item.face = scaleFace(saved ?? entry?.face ?? null, item);
       item.eyes = scaleEyes(entry?.eyes, entry, item);
       item.bands = entry?.bands;
+      item.coverage = entry?.coverage;
       publish(item);
       return true;
     }
@@ -134,7 +136,7 @@
       // Undefined is untried. Null records a failed attempt even on subsequent moves.
       if (item.eyes !== undefined && (!outline || item.bands !== undefined)) return null;
       const job = start({url: item.url, eyesOnly: true, outline});
-      const promise = job.promise.then(({face, bands}) => {
+      const promise = job.promise.then(({face, bands, coverage}) => {
         if (active !== job) return;
         // Checking a scene watch may synchronously retire this request.
         const accepted = current(owner, item) && valid();
@@ -144,20 +146,27 @@
         const matched = matches(item.bitmapSize, face);
         const eyes = matched ? face.eyes ?? null : null;
         const nextBands = outline ? (matched ? bands ?? null : null) : item.bands;
-        remember(item, cached(item)?.face ?? null, eyes, nextBands);
+        // The frame reads opacity before landmark detection, even on a saved face.
+        const pixels = matches(item.bitmapSize, coverage) ? coverage : item.coverage ?? null;
+        remember(item, cached(item)?.face ?? null, eyes, nextBands, pixels);
         for (const other of copies(owner, item)) {
           other.eyes = scaleEyes(eyes, item.bitmapSize, other);
           other.bands = nextBands;
+          other.coverage = pixels;
           publish(other);
         }
       });
       return {promise, cancel: () => cancel(job)};
     }
 
-    function requestOutline(valid) {
+    function requestOutline(valid, selected) {
       if (!scene?.ready || active) return null;
-      const item = scene.items.find(entry => entry.face && entry.bands === undefined && needsOutline(entry.token));
-      return item ? requestEyes(item.token, {outline: true, valid}) : null;
+      // A calibrated portrait may have skipped detection entirely. Fetch its
+      // pixel mask on hover, sharing the eye queue with optional gaze bands.
+      const item = scene.items.find(entry => entry.face && entry.bitmapSize && (
+        (entry.bands === undefined && needsOutline(entry.token)) ||
+        (entry.coverage === undefined && entry.token === selected)));
+      return item ? requestEyes(item.token, {outline: needsOutline(item.token), valid}) : null;
     }
 
     function cancelEyes() {

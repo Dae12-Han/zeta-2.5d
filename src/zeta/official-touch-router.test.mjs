@@ -79,3 +79,24 @@ test('cross-part release and rejected starts never fall through or retain a patc
   assert.deepEqual(actions, ['M10']);
   assert.deepEqual(resets, [['hair', 1], ['cheek', 1], ['cheek', 2]]);
 });
+
+test('T50: only a drag can end on the original portrait outside the pressed ellipse', () => {
+  for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
+    const far = {...start, y: 220};
+    const body = {...target, onPortrait: true};
+    const {session, actions} = fixture();
+    assert.equal(session.down(far, target), false);
+    for (const other of [null, target, {...body, token: Symbol()},
+      {...body, zone: {...target.zone, rx: 34}}, {...body, zone: {...target.zone, part: 'nose'}}]) {
+      session.down(start, target);
+      session.up(far, other);
+    }
+    session.down({...start, x: 184}, target);
+    session.up({...start, x: 186}, body);
+    assert.deepEqual(actions, []);
+    session.down(start, target);
+    session.up(far, body);
+    session.up(far, body);
+    assert.deepEqual(actions, [target === top ? 'M2' : 'M10']);
+  }
+});

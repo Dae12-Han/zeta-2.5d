@@ -120,3 +120,26 @@ test('FR-18: density-correct cached eyes once per copy, reject incompatible prop
   assert.equal(hover.scaleEyes(undefined, bitmap, size), undefined);
   assert.equal(eyes[0].radius, 8);
 });
+
+test('T50: release requires unambiguous coverage, including holes and letterboxing', () => {
+  const source = {x: 100, y: 80, width: 100, height: 60};
+  const coverage = {cols: 5, rows: 3, bits: Uint8Array.of(0, 0b01000101)};
+  const actor = Symbol();
+  const hair = {x: 120, y: 90, rx: 10, ry: 5, part: 'hair'};
+  const left = {...hair, x: 110, y: 130, part: 'left'};
+  const who = {actor, coverage, zones: [hair, left], source};
+  const pick = (x, y, list = [who]) =>
+    hover.pickPortrait(list, {x, y}, {token: actor, zone: hair});
+  assert.equal(pick(170, 110).zone, hair);
+  assert.equal(pick(199.99, 139.99).actor, actor);
+  assert.equal(pick(200, 139), null);
+  assert.equal(pick(110, 130), null);
+  assert.equal(pick(150, 130), null);
+  assert.equal(pick(90, 130), null);
+  for (const other of [coverage, null]) {
+    assert.equal(pick(170, 110, [who, {...who, actor: Symbol(), coverage: other}]), null);
+  }
+  assert.equal(pick(170, 110, [{...who, zones: [hair, {...left, x: 170, y: 110}]}]), null);
+  who.coverage = null;
+  assert.equal(pick(170, 110), null);
+});

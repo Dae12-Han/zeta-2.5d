@@ -4,7 +4,7 @@
   const finite = Number.isFinite;
   const position = ({x, y}) => ({x, y});
 
-  const {inside, threshold, measureStroke, triangulate} =
+  const {inside, threshold, acceptsRelease, measureStroke, triangulate} =
     typeof module === 'object' && module.exports ? require('./official-touch-math.js') : globalThis.ZetaOfficialTouchMath;
 
   // The adapter checks element bounds and compositing. Reject unsafe image patches here.
@@ -28,9 +28,8 @@
   }
 
   function resolveStroke(press, point, target, sample) {
-    if (!finite(point.x) || !finite(point.y) || target?.token !== press.token ||
-        !hairPatch(target.zone) || !sameScale(press.zone, target.zone) ||
-        !inside(press.zone, point) || !inside(target.zone, point)) return 'cancelled';
+    if (!acceptsRelease(press, point, target, sample.dragging) ||
+        !hairPatch(target.zone) || !sameScale(press.zone, target.zone)) return 'cancelled';
     return sample.dragging ? 'M2' : null;
   }
 

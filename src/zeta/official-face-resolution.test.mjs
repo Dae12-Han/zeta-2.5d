@@ -173,6 +173,42 @@ for (const phase of ['measureBitmap', 'readCalibration', 'detect']) {
   });
 }
 
+test('T50: saved copies share coverage even without landmarks, without retrying or replacing edits', async () => {
+  const a = item(), b = item();
+  const f = fixture({readCalibration: () => face(30)});
+  await f.replace([a, b]);
+  assert.equal(f.requestOutline(), null);
+  const job = f.requestOutline(undefined, b.token);
+  assert.deepEqual(f.calls, [{url: 'a', outline: false, eyesOnly: true}]);
+  f.apply(a.token, face(42));
+  const coverage = {...size, cols: 1, rows: 1, bits: Uint8Array.of(1)};
+  f.jobs[0].resolve({face: null, coverage});
+  await job.promise;
+  for (const actor of [a, b]) {
+    const result = f.results.get(actor.token);
+    assert.equal(position(result), 42);
+    assert.equal(result.coverage, coverage);
+    assert.equal(f.requestOutline(undefined, actor.token), null);
+  }
+  const c = item();
+  await f.replace([c]);
+  assert.equal(f.results.get(c.token).coverage, coverage);
+  assert.equal(position(f.results.get(c.token)), 30);
+  assert.equal(f.calls.length, 1);
+});
+
+test('T50: automatic coverage must match the bitmap and a failed attempt is final', async () => {
+  const a = item();
+  const f = fixture();
+  const batch = f.replace([a]);
+  await setImmediate();
+  f.jobs[0].resolve({face: face(10), coverage: {...size, width: 101}});
+  await batch;
+  assert.equal(f.results.get(a.token).coverage, null);
+  assert.equal(f.requestOutline(undefined, a.token), null);
+  assert.equal(f.calls.length, 1);
+});
+
 test('late eyes update matching copies without replacing edits or starting a second request', async () => {
   const a = item(), b = item();
   const f = fixture({readCalibration: () => face(10), needsOutline: () => true});

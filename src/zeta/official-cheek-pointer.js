@@ -31,9 +31,9 @@
     return true; // The first primary click expires the expectation even on mismatch.
   }
 
-  // Native image drags and previews cancelled by a new line can still
-  // produce a click after the gesture and its view have been disposed.
-  function guardReleaseClick(win, {id, element}, zone) {
+  // A preview can be cancelled before release anywhere on the stage.
+  // Guard only the click paired with this press, even after view disposal.
+  function guardReleaseClick(win, {id, element}) {
     const lifetime = new AbortController();
     const options = {capture: true, signal: lifetime.signal};
     const stop = () => lifetime.abort();
@@ -41,7 +41,6 @@
     function trackRelease(event) {
       if (!mouse(event) || event.pointerId !== id || (event.buttons & 1)) return;
       if (event.button !== 0) return stop();
-      if (zone && !globalThis.ZetaOfficialTouchMath.inside(zone, sample(event))) return stop();
       expected = expectedClick({id, element}, event);
     }
     // Observe release before the mounted handler can consume a handled stroke.
@@ -84,8 +83,8 @@
       if (!accepted) return;
       // A deferred IME press needs capture and preventDefault even on hair.
       const hair = accepted !== 'deferred' && target?.zone?.part === 'hair';
-      pointer = {element: event.target, id: point.id, chord: false, hair};
-      if (accepted === 'preview') guardReleaseClick(win, pointer, target.zone);
+      pointer = {element: event.target, id: point.id, chord: false, hair, target};
+      if (accepted === 'preview') guardReleaseClick(win, pointer);
       if (hair) {
         // Track on the document without retargeting native outside clicks.
         pointer.image = imageFor?.(target.token) ?? event.target;
@@ -138,7 +137,7 @@
       if (held.chord) return;
       if (event.type === 'pointerup') {
         if (!held.hair) consume(event);
-        const result = session.up(point, pick(x, y));
+        const result = session.up(point, pick(x, y, held.target));
         if (held.hair) {
           if (result === 'handled') consume(event);
           else click = null;

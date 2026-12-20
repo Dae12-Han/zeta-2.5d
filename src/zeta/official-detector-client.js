@@ -27,7 +27,7 @@
         try { connection.port.postMessage(null); }
         catch { disconnect(); }
       }
-      job.resolve({face: data?.face ?? null, bands: data?.bands, stage: data?.stage});
+      job.resolve({face: data?.face ?? null, bands: data?.bands, coverage: data?.coverage, stage: data?.stage});
     }
 
     function failConnection() {
@@ -80,7 +80,7 @@
     }
 
     function detect({url, eyesOnly, outline}) {
-      if (disposed) return {promise: Promise.resolve({face: null, bands: undefined, stage: undefined}), cancel() {}};
+      if (disposed) return {promise: Promise.resolve({face: null, bands: undefined, coverage: undefined, stage: undefined}), cancel() {}};
       // The frame runs a single inference. A stale handle must never cancel its successor.
       settle(active);
       const message = {id: ++nextId, url, outline};

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "2.5D for Zeta",
   "short_name": "2.5D",
-  "version": "0.18.2",
+  "version": "0.19.1",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjpFpqWaoz+ZKGceB0dBonew7cFJLzrgkBfuhRjQxTOi0gl88JKS56oIgtkYzjzzcZRSY1e4df25DMfbcQGOPTkmxVCc5K8Ot1zFFzYQwwJDivCgl1lWvuZC+LiXLBcA6xaMWVT1L01DcJfjBoxvjQOAIXkschbDl41tgadViHIe+axRJvlUy/2Kj3y6R4lmVxkmBOXfglu0G2qyJxByGc3bv9GNxzp4/gSeFrxcURpEZB3JSEfwx2p/f61GLZNYQ2+OznxLr1g/ggiCCP4qNEHcPbFhIVzGN1OY91ZOZzoaGFgOo0dZzyt/o88RFXPPlfYncsaRRd008n22cFVmsfwIDAQAB",
   "minimum_chrome_version": "116",
   "description": "최애와의 거리, 0.5차원. 제타 공식 비주얼노벨에서 캐릭터의 머리를 쓰다듬거나 볼을 찌르고 당겨 답장 초안에 행동 지문을 추가하세요.",

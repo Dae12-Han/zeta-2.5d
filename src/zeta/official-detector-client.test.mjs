@@ -74,7 +74,7 @@ test('lazy handshake, one send per ready port and only the matching geometry rea
   assert.deepEqual(port1.sent, [{id, ...request}]);
   f.reply({id: id + 1, face: 'wrong'});
   assert.equal(f.timers.size, 1);
-  const result = {face: {zones: []}, bands: [[0, 1]], stage: '분석'};
+  const result = {face: {zones: []}, bands: [[0, 1]], coverage: {bits: Uint8Array.of(1)}, stage: '분석'};
   f.reply({id, ...result});
   assert.deepEqual(structuredClone(await first.promise), result);
   assert.equal(f.timers.size, 0);

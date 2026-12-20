@@ -1,6 +1,6 @@
 (() => {
  'use strict';
- const {placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
+ const {placement,project,pickUnique,pickPortrait}=globalThis.ZetaOfficialHoverPolicy;
 
  function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,gaze,imageRect}){
   let actors=[],point=null,marked=null,debug=false;
@@ -124,7 +124,7 @@
    if(waiting)return {actor:waiting,waiting:true};
    return candidate&&{actor:candidate,waiting:false};
   }
-  function touchExposed(image,point,target){
+  function touchExposed(image,point,target,testedLayers){
    if(target===image)return true;
    if(!stageLayer(target,image))return false;
    for(const el of document.elementsFromPoint(point.x,point.y)){
@@ -132,6 +132,11 @@
     if(el===target)continue;
     const other=actors.find(a=>a.image===el);
     if(!other)return false;
+    // pickPortrait has tested these pixels, including gaps inside a band.
+    if(testedLayers){
+     if(!testedLayers.includes(el)||!supportsSurface(el))return false;
+     continue;
+    }
     const box=actorBox(other,imageRect(el),getComputedStyle(el).objectPosition);
     if(!clearMargin(other,box,{left:point.x,top:point.y,width:0,height:0}))return false;
    }
@@ -179,7 +184,7 @@
     return false;
    }));
   }
-  function locate(point){
+  function locate(point,pressed){
    const target=point && document.elementFromPoint(point.x,point.y);
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
@@ -197,17 +202,25 @@
      const s=actorBox(actor,rect,getComputedStyle(image).objectPosition);
      if(point.x>=s.x&&point.x<s.x+s.width&&point.y>=s.y&&point.y<s.y+s.height)uncertain=true;
     }
-    if(!face)continue;
+    if(!face){
+     if(pressed&&under)candidates.push({actor:actor.token,zones:[],coverage:actor.coverage,
+      source:actorBox(actor,rect,getComputedStyle(image).objectPosition)});
+     continue;
+    }
     const projected=project(face,rect,getComputedStyle(image).objectPosition);
     // A clipped patch still participates in ambiguity, even behind the front sprite.
-    if(under)candidates.push({actor:actor.token,zones:projected});
+    if(under)candidates.push({actor:actor.token,zones:projected,coverage:actor.coverage,
+     source:projected[0]?.source??actorBox(actor,rect,getComputedStyle(image).objectPosition)});
     zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
-   const match=!uncertain&&pickUnique(candidates,point);
+   const direct=!uncertain&&pickUnique(candidates,point);
+   const onPortrait=!!pressed&&!direct&&!uncertain;
+   const match=onPortrait?pickPortrait(candidates,point,pressed):direct;
    const actor=match&&actorFor(match.actor);
    const exposed=actor&&zones.includes(match.zone)&&supportsSurface(actor.image)&&
-    withHitLayers(layers,changed=>touchExposed(actor.image,point,changed?document.elementFromPoint(point.x,point.y):target));
-   return {target,zones,blocked,hit:exposed?{token:match.actor,zone:match.zone}:null};
+    withHitLayers(layers,changed=>touchExposed(actor.image,point,
+     changed?document.elementFromPoint(point.x,point.y):target,onPortrait?layers:null));
+   return {target,zones,blocked,hit:exposed?{token:match.actor,zone:match.zone,onPortrait}:null};
   }
   const actorFor=token=>actors.find(actor=>actor.token===token);
   const resolution=createResolution({
@@ -232,9 +245,9 @@
    }
   });
   registerPick?.({
-   pick(x,y){
+   pick(x,y,pressed){
     if(paused||signal.aborted||document.hidden||!sameScene(resolve()))return null;
-    return locate({x,y}).hit;
+    return locate({x,y},pressed).hit;
    },
    actorFor,
    pause(value){
@@ -257,7 +270,7 @@
    const {target,zones,blocked,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
    // Outline detection is optional. Publish all touch zones and the actor
    // picker first, then share the serial eye queue without rewriting a face.
-   if(!paused)resolution.requestOutline(dialogueCurrent);
+   if(!paused)resolution.requestOutline(dialogueCurrent,selection?.token);
    if(blocked)gaze.reset();
    else if(gaze.paint(requestEyes,eyesExposed))schedulePaint();
    const active=selection?.zone;
@@ -298,7 +311,7 @@
    if(!paintFrame)paintFrame=requestAnimationFrame(paint);
   }
   function needsOutline(actor){
-   return actors.length>1&&getComputedStyle(actor.image).mixBlendMode==='plus-lighter';
+   return getComputedStyle(actor.image).mixBlendMode==='plus-lighter';
   }
   function sameScene(next){
    return actors.length===next.length&&actors.every(({image,url,name,width,height},i)=>

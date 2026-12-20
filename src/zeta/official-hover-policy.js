@@ -70,7 +70,30 @@
     return match;
   }
 
-  const api = {scaleFace, scaleEyes, placement, project, pickUnique};
+  function covers(coverage, source, point) {
+    const u = (point.x - source.x) / source.width, v = (point.y - source.y) / source.height;
+    if (!(u >= 0 && u < 1 && v >= 0 && v < 1)) return false;
+    if (!coverage) return null;
+    const {bits, cols, rows} = coverage;
+    const i = Math.floor(v * rows) * cols + Math.floor(u * cols);
+    return Boolean(bits[i >> 3] & (1 << (i & 7)));
+  }
+
+  // Only a release can use the body. An ambiguous zone hit is not empty space.
+  function pickPortrait(candidates, point, pressed) {
+    let match = null;
+    for (const {actor, zones, source, coverage} of candidates) {
+      if (zones.some(zone => inside(zone, point))) return null;
+      const covered = covers(coverage, source, point);
+      if (covered === false) continue;
+      if (!covered || actor !== pressed.token) return null;
+      const zone = zones.find(z => z.part === pressed.zone.part);
+      if (zone) match = {actor, zone};
+    }
+    return match;
+  }
+
+  const api = {scaleFace, scaleEyes, placement, project, pickUnique, pickPortrait};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialHoverPolicy = Object.freeze(api);
 })();
