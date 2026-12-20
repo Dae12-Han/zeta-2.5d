@@ -84,6 +84,59 @@
     sheets.pop();
    }
   }
+  // The VN's transparent stage captures native clicks over passive sprites.
+  // Match only its empty, full-stage sibling, never a control or a modal.
+  function stageLayer(target,image){
+   if(!target?.matches('div:empty:not([role],[tabindex],[aria-label],[contenteditable])'))return false;
+   const stage=target.parentElement;
+   if(!stage?.contains(image)||!stage.contains(actors[0].dialogue)||target.contains(image))return false;
+   const css=getComputedStyle(target);
+   if(css.position!=='absolute'||css.zIndex!=='0'||css.backgroundColor!=='rgba(0, 0, 0, 0)'||
+      css.backgroundImage!=='none'||getComputedStyle(image).mixBlendMode!=='plus-lighter')return false;
+   const box=stage.getBoundingClientRect(),layer=target.getBoundingClientRect();
+   return ['x','y','width','height'].every(key=>Math.abs(box[key]-layer[key])<1);
+  }
+  function clearMargin(actor,box,area){
+   if(!actor?.bands||!supportsSurface(actor.image))return false;
+   const {bands}=actor;
+   const rows=bands.length/box.height;
+   const first=Math.max(0,Math.floor((area.top-box.y-1)*rows));
+   const last=Math.min(bands.length-1,Math.floor((area.top+area.height-box.y+1)*rows));
+   for(let i=first;i<=last;i++){
+    const [l,r]=bands[i];
+    if(l<r && area.left+area.width+1>=box.x+l*box.width && area.left-1<=box.x+r*box.width)return false;
+   }
+   return true;
+  }
+  // Replies can replace the entire dialogue, including the speaker name.
+  // Only an unambiguous portrait under the pointer may substitute for it.
+  function pointedActor(point){
+   let candidate=null;
+   for(const actor of actors){
+    const {image}=actor;
+    const rect=image.getBoundingClientRect();
+    const style=getComputedStyle(image);
+    const box=placement(actor,rect,style.objectPosition).source;
+    if(point.x<box.x||point.x>=box.x+box.width||point.y<box.y||point.y>=box.y+box.height)continue;
+    if(clearMargin(actor,box,{left:point.x,top:point.y,width:0,height:0}))continue;
+    if(candidate||!actor.bands||style.mixBlendMode!=='plus-lighter')return null;
+    candidate=actor;
+   }
+   return candidate;
+  }
+  function touchExposed(image,point,target){
+   if(target===image)return true;
+   if(!stageLayer(target,image))return false;
+   for(const el of document.elementsFromPoint(point.x,point.y)){
+    if(el===image)return true;
+    if(el===target)continue;
+    const other=actors.find(a=>a.image===el);
+    if(!other)return false;
+    const box=placement(other,el.getBoundingClientRect(),getComputedStyle(el).objectPosition).source;
+    if(!clearMargin(other,box,{left:point.x,top:point.y,width:0,height:0}))return false;
+   }
+   return false;
+  }
   // An absolute canvas can paint above an in-flow portrait that covers
   // the speaker. Ancestor clips and player controls can hide just one eye.
   function eyesExposed(image,patch,points){
@@ -98,6 +151,7 @@
     const box=style.backgroundImage==='none'&&style.backgroundColor==='rgba(0, 0, 0, 0)'
      ? placement(other,rect,style.objectPosition).source
      : {x:rect.left,y:rect.top,width:rect.width,height:rect.height};
+    if(clearMargin(other,box,patch))continue;
     boxes.set(other.image,box);
     const left=Math.max(patch.left,box.x,rect.left,0);
     const top=Math.max(patch.top,box.y,rect.top,0);
@@ -110,9 +164,13 @@
    // Enable passive portraits once for all probes. Only skip known empty
    // object-fit margins, never an unknown foreground element.
    return withHitLayers(layers,()=>points.concat(overlaps).every(({x,y})=>{
-    if(!boxes.size)return document.elementFromPoint(x,y)===image;
+    const top=document.elementFromPoint(x,y);
+    if(top===image)return true;
+    const stage=stageLayer(top,image);
+    if(!boxes.size&&!stage)return false;
     for(const element of document.elementsFromPoint(x,y)){
      if(element===image)return true;
+     if(stage&&element===top)continue;
      const box=boxes.get(element);
      if(!box||(x>=box.x&&x<box.x+box.width&&y>=box.y&&y<box.y+box.height))return false;
     }
@@ -145,7 +203,7 @@
    }
    const match=!uncertain&&pickUnique(candidates,point);
    const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
-    withHitLayers(layers,changed=>changed?document.elementFromPoint(point.x,point.y):target)===match.actor.image;
+    withHitLayers(layers,changed=>touchExposed(match.actor.image,point,changed?document.elementFromPoint(point.x,point.y):target));
    return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
   }
   registerPick?.({
@@ -217,10 +275,13 @@
    if(!paintFrame)paintFrame=requestAnimationFrame(paint);
   }
   // One inference at a time. An undefined result is queued, null means detection failed.
+  function needsOutline(actor){
+   return actors.length>1&&getComputedStyle(actor.image).mixBlendMode==='plus-lighter';
+  }
   function submit(){
    if(!ready)return;
-   if(pending && detecting)port.postMessage({id,url:pending.url});
-   else if(eyeJob)port.postMessage({id:eyeJob.id,url:eyeJob.actor.url,eyesOnly:true});
+   if(pending && detecting)port.postMessage({id,url:pending.url,outline:needsOutline(pending),eyesOnly:!!pending.saved});
+   else if(eyeJob)port.postMessage({id:eyeJob.id,url:eyeJob.actor.url,eyesOnly:true,outline:needsOutline(eyeJob.actor)});
   }
   function sameScene(next){
    return actors.length===next.length&&actors.every(({image,url,name,width,height},i)=>
@@ -235,11 +296,11 @@
   }
   // Only raw automatic results are cached. A null eye result prevents repeat
   // inference on every move, while undefined means no attempt has been made.
-  function remember(actor,face,eyes){
+  function remember(actor,face,eyes,bands){
    if(!actor.bitmapSize)return;
    cache.delete(actor.url);
    if(cache.size>=12)cache.delete(cache.keys().next().value);
-   cache.set(actor.url,{...actor.bitmapSize,face,eyes});
+   cache.set(actor.url,{...actor.bitmapSize,face,eyes,bands});
   }
   function applyToCopies(source,face){
    const original=scaleFace(face,source.bitmapSize);
@@ -249,7 +310,7 @@
     }
    }
   }
-  function finish(face,automatic=false){
+  function finish(face,automatic=false,bands){
    detecting=false;
    clearTimeout(timer);
    if(signal.aborted||!pending)return;
@@ -258,12 +319,20 @@
     if(face)pending.bitmapSize??={width:face.width,height:face.height};
     const {eyes=null,...touch}=matches(pending,face)?face:{};
     face=touch.zones?touch:null;
-    remember(pending,face,eyes);
+    // Missing means a single-sprite scene never requested bounds. Null
+    // records a failed attempt so a re-entry cannot keep retrying it.
+    const validBands=matches(pending,touch)?bands:null;
+    const outline=needsOutline(pending)?validBands??null:undefined;
+    remember(pending,face,eyes,outline);
+    face=pending.saved??face;
    }
    // Each image must establish its own bitmap size before sharing coordinates.
    pending.face=scaleFace(face,pending);
    const cached=cache.get(pending.url);
-   if(matches(pending,cached))pending.eyes=scaleEyes(cached.eyes,cached,pending);
+   if(matches(pending,cached)){
+    pending.eyes=scaleEyes(cached.eyes,cached,pending);
+    pending.bands=cached.bands;
+   }
    pending=null;
    advance();
    schedulePaint();
@@ -296,17 +365,18 @@
    clearTimeout(job.timer);
    if(abort&&ready)port.postMessage(null);
   }
-  function finishEyes(job,result){
+  function finishEyes(job,result,bands){
    const {actor}=job;
    const valid=!signal.aborted&&!document.hidden&&job===eyeJob&&job.id===id&&
     actors.includes(actor)&&job.watch.valid()&&sameDialogue(resolve());
    cancelEyes(job,false);
    if(!valid)return;
    const eyes=matches(actor,result)?result.eyes??null:null;
-   remember(actor,null,eyes);
+   remember(actor,null,eyes,matches(actor,result)?bands:null);
    for(const other of actors){
     if(other.url===actor.url&&matches(other,actor.bitmapSize)){
      other.eyes=scaleEyes(eyes,actor.bitmapSize,other);
+     other.bands=cache.get(actor.url)?.bands;
     }
    }
    // The view holds the current pointer and its own scene watch. Completion
@@ -341,9 +411,15 @@
    if(signal.aborted||id!==request||pending?.token!==actor.token)return;
    if(document.hidden||!sameScene(resolve()))return refresh();
    if(failed)notify('보정값을 읽지 못해 자동 인식을 사용해요.');
-   if(saved)return finish(saved);
    const cached=cache.get(actor.url);
-   if(cached?.face&&matches(actor,cached))return finish(cached.face);
+   const reusable=matches(actor,cached)&&(!needsOutline(actor)||cached.bands!==undefined);
+   if(saved){
+    if(!needsOutline(actor)||reusable)return finish(saved);
+    // Keep saved touch coordinates available during the outline request.
+    actor.saved=saved;
+    actor.face=scaleFace(saved,actor);
+    schedulePaint();
+   }else if(reusable&&cached.face)return finish(cached.face);
    detecting=true;
    if(!frame.isConnected)root.append(frame);
    submit();
@@ -355,10 +431,10 @@
   }
   port.onmessage=({data})=>{
    if(data.ready){ready=true;submit();return;}
-   if(eyeJob&&data.id===eyeJob.id)return finishEyes(eyeJob,data.face);
+   if(eyeJob&&data.id===eyeJob.id)return finishEyes(eyeJob,data.face,data.bands);
    if(data.id===id&&pending&&detecting){
     pending.stage=data.stage;
-    finish(data.face,true);
+    finish(data.face,true,data.bands);
    }
   };
   frame.addEventListener('load',()=>{
@@ -424,7 +500,7 @@
     point={x:event.clientX,y:event.clientY,down:Boolean(event.buttons&1)};
     // Release the shared surface synchronously before the direct touch listener.
     if(event.buttons||type==='pointerdown'||type==='pointerup')gaze.reset();
-    else if(type==='pointermove')gaze.move(actors,point);
+    else if(type==='pointermove')gaze.move(actors,point,pointedActor);
     schedulePaint();
    },options);
   }

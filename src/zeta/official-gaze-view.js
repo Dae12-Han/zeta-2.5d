@@ -77,18 +77,19 @@
       old?.surface?.dispose();
     }
 
-    function move(actors, point) {
+    function move(actors, point, pointedActor) {
+      if (current?.scene.pointed && pointedActor(point) !== current.actor) reset();
       if (current) {
         current.point = point;
         return;
       }
       if (!actors.some(actor => actor.face && actor.eyes !== null)) return;
-      const scene = captureScene();
+      const scene = captureScene(() => pointedActor(point));
       if (!scene) return;
       const actor = actors.find(a => a.image === scene.sprite.image && a.url === scene.sprite.url &&
         a.name === scene.sprite.name && a.dialogue === scene.dialogue);
       if (!actor?.face || actor.eyes === null) return;
-      current = {actor, scene, point, watch: watchGesture(scene, reset), aim: {x: 0, y: 0}};
+      current = {actor, scene, point, pointedActor, watch: watchGesture(scene, reset), aim: {x: 0, y: 0}};
     }
 
     function paint(requestEyes, exposed) {
@@ -100,6 +101,8 @@
             !image.complete || (image.currentSrc || image.src) !== url ||
             image.naturalWidth !== face.width ||
             image.naturalHeight !== face.height || document.hidden) return reset();
+        // A layout change can move the portrait off a stationary pointer.
+        if (state.scene.pointed && state.pointedActor(point) !== state.actor) return reset();
         if (eyes === null) return reset();
         if (eyes === undefined) {
           requestEyes(state.actor, state.scene);

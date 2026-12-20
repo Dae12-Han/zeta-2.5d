@@ -3784,14 +3784,26 @@ test('calibration: partial detection announces manual placement before opening t
   } finally { await context.close(); }
 });
 
-test('official VN lighting: calibration, T44 gaze and pull preserve the sprite effect', async () => {
+const shadowFilter = px => 'drop-shadow(rgba(0, 0, 0, 0.15) 0px ' + px + 'px ' + px + 'px)';
+
+async function officialShadow(image, px) {
+  await image.evaluate((img, filter) => {
+    const stack = document.createElement('div');
+    stack.style.cssText = 'isolation:isolate;filter:brightness(0.6);pointer-events:none';
+    img.before(stack);
+    stack.append(img);
+    Object.assign(img.style, {filter, mixBlendMode: 'plus-lighter', pointerEvents: 'none'});
+  }, shadowFilter(px));
+}
+
+test('official VN shadow: calibration, T44 gaze and pull preserve the sprite effect', async () => {
   const context = await open('');
   try {
     const {page, image, a} = await reactionScene(context);
     const editor = page.locator('textarea');
     const body = page.locator('body');
     const gaze = page.locator('[data-zeta-gaze]');
-    await image.evaluate(img => { img.style.filter = 'brightness(0.65)'; });
+    await officialShadow(image, 4);
     await calibrationButton(page, '위치 보정').click();
     const apply = calibrationButton(page, '적용');
     await expect(apply).toBeEnabled({timeout: 2000});
@@ -3803,7 +3815,8 @@ test('official VN lighting: calibration, T44 gaze and pull preserve the sprite e
     const before = await capture();
     await page.mouse.move(900, 214);
     await expect(gaze).toBeVisible();
-    await expect(gaze).toHaveCSS('filter', 'brightness(0.65)');
+    await expect(gaze.locator('..')).toHaveCSS('filter', shadowFilter(4));
+    await expect(gaze.locator('..')).toHaveCSS('mix-blend-mode', 'plus-lighter');
     await page.waitForTimeout(310);
     const diff = await changes(page, before, await capture(), clip, eyes, 'x');
     expect(diff.offsets.map(Math.sign)).toEqual([1, 1]);
@@ -3811,22 +3824,22 @@ test('official VN lighting: calibration, T44 gaze and pull preserve the sprite e
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
     await page.mouse.move(a.x + 12, a.y);
-    const cheek = page.locator('main canvas:not([data-zeta-gaze])');
+    const cheek = page.locator('main img + div');
     await expect(cheek).toBeVisible();
-    await expect(cheek).toHaveCSS('filter', 'brightness(0.65)');
+    await expect(cheek).toHaveCSS('filter', shadowFilter(4));
     await page.mouse.up();
     await expect(editor).toHaveValue(pullAction);
     await expect(cheek).toHaveCount(0);
     await page.mouse.move(-10, -10);
     await expect(image).toHaveCSS('mask-image', 'none');
-    await expect(image).toHaveCSS('filter', 'brightness(0.65)');
+    await expect(image).toHaveCSS('filter', shadowFilter(4));
     expect(await changes(page, before, await capture(), clip, clip)).toEqual({inside: 0, outside: 0});
     await expect(body).not.toHaveAttribute('data-sent', 'yes');
     await expect(body).toHaveAttribute('data-progress', '0');
   } finally { await context.close(); }
 });
 
-test('official VN lighting: reject unsafe filters and retire stale hair or gaze patches', async () => {
+test('official VN shadow: reject unsafe filters and retire stale hair or gaze patches', async () => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
@@ -3836,7 +3849,7 @@ test('official VN lighting: reject unsafe filters and retire stale hair or gaze 
     const editor = page.locator('textarea');
     const hair = await cheekCenter(page, 'hair');
     await editor.fill('원문');
-    await filter('brightness(1)');
+    await officialShadow(image, 25);
     await page.mouse.move(715, 250);
     await expect(page.locator('[data-zeta-gaze]')).toBeVisible();
     await filter('brightness(0.65) blur(1px)');
@@ -3844,8 +3857,8 @@ test('official VN lighting: reject unsafe filters and retire stale hair or gaze 
     await calibrationButton(page, '위치 보정').click();
     const apply = calibrationButton(page, '적용');
     await expect(apply).toBeDisabled();
-    for (const value of ['brightness(0)', 'blur(1px)', 'drop-shadow(0px 1px 2px black)']) {
-      await filter('brightness(0.65)');
+    for (const value of ['none', shadowFilter(26), 'blur(1px)', 'drop-shadow(0px 1px 2px black)']) {
+      await filter(shadowFilter(4));
       await expect(apply).toBeEnabled();
       await filter(value);
       await expect(apply).toBeDisabled();
@@ -3855,12 +3868,12 @@ test('official VN lighting: reject unsafe filters and retire stale hair or gaze 
     await page.mouse.down();
     expect(await page.evaluate(() => window.lastPress.defaultPrevented)).toBe(false);
     await page.mouse.up();
-    await filter('brightness(0.65)');
+    await filter(shadowFilter(4));
     await page.mouse.move(hair.x, hair.y);
     await page.mouse.down();
     await page.mouse.move(hair.x + 8, hair.y);
-    await expect(canvas).toHaveCSS('filter', 'brightness(0.65)');
-    await filter('brightness(1)');
+    await expect(page.locator('main img + div')).toHaveCSS('filter', shadowFilter(4));
+    await filter(shadowFilter(25));
     await expect(canvas).toHaveCount(0);
     await page.mouse.up();
     await expect(image).toHaveCSS('mask-image', 'none');
@@ -3868,5 +3881,98 @@ test('official VN lighting: reject unsafe filters and retire stale hair or gaze 
     await touch(page, hair, 'hair');
     await expect(editor).toHaveValue('원문\n' + hairAction);
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('official VN shadow: transparent stage, empty reply, two overlapping sprites and saved calibration', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await page.setViewportSize({width: 956, height: 704});
+    await page.goto(room);
+    await page.evaluate(filter => {
+      const stage = document.querySelector('main');
+      const img = stage.querySelector('img');
+      const second = img.cloneNode();
+      second.alt = '둘째';
+      second.src = 'https://assets-labs.zeta-ai.io/assets/other.webp';
+      stage.style.cssText = 'position:relative;width:440px;height:704px;background:black;margin:auto;overflow:hidden';
+      document.body.style.margin = '0';
+      for (const [i, sprite] of [img, second].entries()) {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'position:absolute;top:0;left:' + (i ? 132 : -48) +
+          'px;isolation:isolate;filter:brightness(0.6);pointer-events:none';
+        Object.assign(sprite.style, {width:'356px',height:'634px',objectPosition:'50% 100%',
+          mixBlendMode:'plus-lighter',filter,pointerEvents:'none'});
+        wrap.append(sprite);
+        stage.append(wrap);
+      }
+      const catcher = document.createElement('div');
+      catcher.id = 'stage-input';
+      catcher.style.cssText = 'position:absolute;inset:0;z-index:0';
+      stage.append(catcher);
+      document.body.dataset.progress = '0';
+      catcher.onclick = () => document.body.dataset.progress++;
+      const dialogue = document.querySelector('section');
+      dialogue.style.cssText = 'position:absolute;bottom:0;z-index:2';
+      dialogue.querySelectorAll('p').forEach(p => p.remove());
+    }, shadowFilter(4));
+    const editor = page.locator('textarea'), toggleButton = page.getByRole('button', toggle);
+    const first = page.locator('img[alt="인물"]'), second = page.locator('img[alt="둘째"]');
+    const gaze = page.locator('[data-zeta-gaze]');
+    await toggleButton.click({modifiers: ['Shift']});
+    // Re-enter with a cached single portrait, then add the overlapping
+    // second portrait. A face-only cache hit must not skip the outline.
+    await second.evaluate(img => { window.extra = img; img.remove(); });
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    await toggleButton.click();
+    await toggleButton.click();
+    await toggleButton.click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    await page.evaluate(() => document.querySelector('#stage-input').previousElementSibling.append(window.extra));
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    await page.locator('[data-zone=right]').first().hover({force: true});
+    await expect(first).toHaveCSS('mask-image', /gradient/);
+    await calibrationButton(page, '위치 보정').click();
+    await calibrationButton(page, '1. 인물').click();
+    await calibrationButton(page, '적용').click();
+    await expect(calibrationDialog(page)).toHaveCount(0);
+    await toggleButton.click();
+    await toggleButton.click();
+    await toggleButton.click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const point = async (part, actor) => {
+      const rect = await page.locator('[data-zone=' + part + ']').nth(actor).boundingBox();
+      return {x:rect.x + rect.width / 2, y:rect.y + rect.height / 2};
+    };
+    const cheek = await point('right', 0), other = await point('left', 1);
+    expect(cheek.x).toBeGreaterThan((await second.boundingBox()).x);
+    for (const [where, sprite] of [[cheek, first], [other, second]]) {
+      await page.mouse.move(where.x, where.y);
+      await expect(page.locator('[data-hand]')).toHaveCount(1);
+      await expect(gaze).toHaveCount(1);
+      await expect(sprite).toHaveCSS('mask-image', /gradient/);
+    }
+    await page.mouse.move(40, 230);
+    await expect(gaze).toHaveCount(0);
+    await expect(editor).toHaveValue('');
+    await touch(page, cheek, 'right');
+    await expect(editor).toHaveValue(action);
+    await page.mouse.move(other.x, other.y);
+    await page.mouse.down();
+    await page.mouse.move(other.x + 4, other.y, {steps: 4});
+    await page.waitForTimeout(180);
+    await page.mouse.up();
+    await expect(editor).toHaveValue(action + '\n' + pullAction);
+    const head = await point('hair', 0);
+    await touch(page, head, 'hair');
+    await expect(editor).toHaveValue(action + '\n' + pullAction + '\n' + hairAction);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await page.locator('#stage-input').evaluate(el => el.setAttribute('role', 'button'));
+    await page.mouse.move(cheek.x, cheek.y);
+    await expect(page.locator('[data-hand]')).toHaveCount(0);
+    await expect(gaze).toHaveCount(0);
+    await expect(first).toHaveCSS('mask-image', 'none');
   } finally { await context.close(); }
 });
