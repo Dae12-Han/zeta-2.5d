@@ -3092,6 +3092,56 @@ test('FR-18: an in-flow foreground portrait must not acquire the speaker’s eye
   } finally { await context.close(); }
 });
 
+test('FR-18: a clipped portrait or a player control covering one eye suppresses gaze', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const image = page.locator('img[alt="인물"]');
+    const gaze = page.locator('[data-zeta-gaze]');
+    const clip = {x: 340, y: 60, width: 95, height: 80};
+    for (const [portrait, width] of [[false, 370], [true, 370], [true, 361]]) {
+      await image.evaluate((img, {portrait, width}) => {
+        img.style.display = 'block';
+        const cover = document.createElement('div');
+        cover.id = 'cover';
+        cover.style.cssText = 'display:block;margin-top:-680px;height:600px;overflow:hidden;background:black';
+        cover.style.width = width + 'px';
+        if (portrait) {
+          const front = img.cloneNode();
+          front.alt = '앞 인물';
+          front.height = 600;
+          front.style.background = 'black';
+          cover.append(front);
+        } else {
+          const control = document.createElement('button');
+          control.style.cssText = 'display:inline-block;width:100%;height:100%;background:black';
+          cover.append(control);
+        }
+        img.after(cover);
+      }, {portrait, width});
+      await expect(page.locator('[data-zone=left]')).toHaveCount(portrait ? 2 : 1);
+      await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+      await expect(page.locator('[data-zone]')).toHaveCount(0);
+      expect(await image.evaluate(img => [367, 370, 383, 393].map(x => document.elementFromPoint(x, 90) === img)))
+        .toEqual([false, width === 361, true, true]);
+      const neutral = await page.screenshot({clip});
+      await page.mouse.move(850, 150);
+      await page.waitForTimeout(300);
+      expect.soft(await changes(page, neutral, await page.screenshot({clip}), clip, clip),
+        portrait ? 'clipped portrait' : 'player button').toEqual({inside: 0, outside: 0});
+      expect.soft(await gaze.count()).toBe(0);
+      await page.locator('#cover').evaluate(el => el.remove());
+      await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+      await expect(page.locator('[data-zone=left]')).toHaveCount(1);
+      await page.mouse.move(710, 150);
+      await expect(gaze).toBeVisible();
+    }
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+  } finally { await context.close(); }
+});
+
 test('FR-18: fractional srcset rounding retains gaze on a saved portrait', async () => {
   const context = await open('');
   try {

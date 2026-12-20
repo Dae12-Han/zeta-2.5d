@@ -65,9 +65,9 @@
   }
   const hitTestSheet=new CSSStyleSheet();
   let lastSelector='';
-  function frontImage(point,layers,target){
+  function withHitLayers(layers,read){
    const passive=layers.filter(image=>getComputedStyle(image).pointerEvents==='none');
-   if(!passive.length)return target;
+   if(!passive.length)return read(false);
    // Even a lone image can be clipped inside its bounding rectangle.
    const selector=passive.map(imageSelector).join(',');
    if(selector!==lastSelector){
@@ -79,14 +79,15 @@
    try{
     // An inline !important rule can prevent the browser from testing a layer.
     if(passive.some(image=>getComputedStyle(image).pointerEvents==='none'))return null;
-    return document.elementFromPoint(point.x,point.y);
+    return read(true);
    }finally{
     sheets.pop();
    }
   }
   // An absolute canvas can paint above an in-flow portrait that covers
-  // the speaker. Test the stacking order where the eye patch overlaps.
-  function eyesExposed(image,patch){
+  // the speaker. Ancestor clips and player controls can hide just one eye.
+  function eyesExposed(image,patch,points){
+   const layers=[image],boxes=new Map(),overlaps=[];
    for(const other of actors){
     if(other.image===image)continue;
     const rect=other.image.getBoundingClientRect();
@@ -97,15 +98,26 @@
     const box=style.backgroundImage==='none'&&style.backgroundColor==='rgba(0, 0, 0, 0)'
      ? placement(other,rect,style.objectPosition).source
      : {x:rect.left,y:rect.top,width:rect.width,height:rect.height};
+    boxes.set(other.image,box);
     const left=Math.max(patch.left,box.x,rect.left,0);
     const top=Math.max(patch.top,box.y,rect.top,0);
     const right=Math.min(patch.left+patch.width,box.x+box.width,rect.right,innerWidth);
     const bottom=Math.min(patch.top+patch.height,box.y+box.height,rect.bottom,innerHeight);
     if(left>=right||top>=bottom)continue;
-    const x=(left+right)/2,y=(top+bottom)/2;
-    if(frontImage({x,y},[image,other.image],document.elementFromPoint(x,y))!==image)return false;
+    layers.push(other.image);
+    overlaps.push({x:(left+right)/2,y:(top+bottom)/2});
    }
-   return true;
+   // Enable passive portraits once for all probes. Only skip known empty
+   // object-fit margins, never an unknown foreground element.
+   return withHitLayers(layers,()=>points.concat(overlaps).every(({x,y})=>{
+    if(!boxes.size)return document.elementFromPoint(x,y)===image;
+    for(const element of document.elementsFromPoint(x,y)){
+     if(element===image)return true;
+     const box=boxes.get(element);
+     if(!box||(x>=box.x&&x<box.x+box.width&&y>=box.y&&y<box.y+box.height))return false;
+    }
+    return false;
+   }));
   }
   function locate(point){
    const target=point && document.elementFromPoint(point.x,point.y);
@@ -133,7 +145,7 @@
    }
    const match=!uncertain&&pickUnique(candidates,point);
    const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
-    frontImage(point,layers,target)===match.actor.image;
+    withHitLayers(layers,changed=>changed?document.elementFromPoint(point.x,point.y):target)===match.actor.image;
    return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
   }
   registerPick?.({

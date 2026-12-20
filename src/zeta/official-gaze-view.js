@@ -14,6 +14,25 @@
     return {left, top, width, height};
   }
 
+  // A clipped foreground layer can cover the edge of an eye but miss its
+  // centre. Bound the number of hit tests independently of the bitmap size.
+  function eyeProbes(eyes, source, scale) {
+    const probes = [];
+    for (const {center, outline} of eyes) {
+      let left = center, right = center, top = center, bottom = center;
+      for (const p of outline) {
+        if (p.x < left.x) left = p;
+        if (p.x > right.x) right = p;
+        if (p.y < top.y) top = p;
+        if (p.y > bottom.y) bottom = p;
+      }
+      for (const p of [center, left, right, top, bottom]) {
+        probes.push({x: source.x + scale * p.x, y: source.y + scale * p.y});
+      }
+    }
+    return probes;
+  }
+
   function open(image, face, patch, source, scale) {
     const surface = openSurface({image, zone: {source, faceWidth: face.faceWidth * scale},
       patch, overlay: true});
@@ -93,7 +112,7 @@
         const {source, scale} = placement(face, rect, getComputedStyle(image).objectPosition);
         if (!(scale > 0) || !Number.isFinite(source.x + source.y)) return reset();
         const patch = eyePatch(eyes, source, scale);
-        if (!exposed(image, patch)) return reset();
+        if (!exposed(image, patch, eyeProbes(eyes, source, scale))) return reset();
         const target = direction(eyes, {
           x: (point.x - source.x) / scale, y: (point.y - source.y) / scale
         });
