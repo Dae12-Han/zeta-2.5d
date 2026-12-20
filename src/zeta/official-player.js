@@ -19,7 +19,7 @@
  }
  const {createOfficialComposer} = globalThis.ZetaOfficialInput;
 
- const {capture, resolveActors, visible, watchGesture} = globalThis.ZetaOfficialPlayerDOM;
+ const {brighten, capture, resolveActors, visible, watchGesture} = globalThis.ZetaOfficialPlayerDOM;
  const {sameScene} = globalThis.ZetaOfficialScene;
 
  // The verified editor belongs to the room. A toggle only ends the gesture session.
@@ -39,6 +39,7 @@
   session?.editing?.abort();
   toggle.setActors([]);
   session?.gesture?.cancel();
+  session?.brightness?.dispose();
   session?.controller.abort();
   session=null;
   inform('');
@@ -159,7 +160,11 @@
     }),
     watchGesture,readCalibration:calibrationStore.read,
     onActors(actors){
-     if(!actors.length)session.editing?.abort();
+     if(!actors.length){
+      session.editing?.abort();
+      session.brightness?.dispose();
+      session.brightness=null;
+     }
      toggle.setActors(actors);
     },
     zoneIssue,supportsSurface,
@@ -193,11 +198,25 @@
    return null;
   }
   inform('');
-  const gesture=watchGesture(start,onInvalid);
+  const watch=watchGesture(start,onInvalid);
+  // Keep the previous scene watcher alive until release, so a cancelled
+  // drag can restore its selection only if it still belongs to this reply.
+  let pending=!!(selected&&editor);
+  const previous=owner.brightness;
+  if(pending)previous?.hide();
+  const highlight=pending?brighten(start,editor):null;
+  function cancel(){
+   watch.cancel();
+   if(!pending)return;
+   pending=false;
+   highlight?.dispose();
+   if(owner.brightness===previous)previous?.resume();
+  }
+  const gesture={cancel};
   owner.gesture=gesture;
   let finished=false;
   const matches=()=>sameScene(start,capture(roomKey(),editor,selected));
-  const currentScene=()=>session===owner && gesture.valid() && matches();
+  const currentScene=()=>session===owner && watch.valid() && matches();
   return {
    preview:!editor,
    image:start.sprite.image,
@@ -209,6 +228,12 @@
     if(now===editor)return true;
     if(owner.gesture===gesture)inform(now?'답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.':editorPrompt);
     return false;
+   },
+   select(){
+    if(!pending)return;
+    pending=false;
+    previous?.dispose();
+    owner.brightness=highlight;
    },
    cancel:gesture.cancel,
    // The view can outlive a duplicate or an 80ms composer check.

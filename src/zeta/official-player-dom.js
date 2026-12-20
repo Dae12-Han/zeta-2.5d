@@ -90,7 +90,7 @@
   }
 
   // A → B → A must invalidate the press even if the final snapshot matches.
-  function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid){
+  function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid,stillCurrent){
     let stale=false;
     const containsLine=element=>nodes.some(node=>element.contains(node));
     function inspect(records){
@@ -108,7 +108,7 @@
           return;
         }
       }
-      if(!visible(sprite.image))return invalidate();
+      if(!visible(sprite.image)||(stillCurrent&&!stillCurrent()))return invalidate();
       // Use the same visible text filter as capture() for additions and styling.
       // Editor decorations can change during the native input transaction.
       const current=[];
@@ -144,5 +144,34 @@
     };
   }
 
-  globalThis.ZetaOfficialPlayerDOM = Object.freeze({visible, resolveActors, capture, watchGesture});
+  function brighten(start,editor){
+    const {image}=start.sprite;
+    // The player can nest the image and its touch patches inside a separate
+    // brightness container. Stop before any shared stage or dialogue.
+    let stack=image.parentElement;
+    const dedicated=()=>stack.contains(image)&&!stack.contains(start.dialogue)&&
+      !stack.querySelector('button,input,textarea,[role="button"]')&&
+      [...stack.querySelectorAll('img')].every(other=>other===image||!visible(other));
+    while(stack&&stack!==document.body){
+      if(!dedicated())return;
+      const filter=getComputedStyle(stack).filter;
+      if(/^brightness\(0\.\d+\)$/.test(filter))break;
+      if(filter!=='none')return;
+      stack=stack.parentElement;
+    }
+    if(!stack||stack===document.body)return;
+    // Cancel reveals the player's latest style, including changes during the reply.
+    const effect=stack.animate([{filter:'brightness(1)'},{filter:'brightness(1)'}],{duration:1,fill:'forwards'});
+    const watch=watchGesture(start,()=>effect.cancel(),()=>dedicated()&&visible(editor)&&start.dialogue.isConnected);
+    return {
+      hide(){effect.cancel();},
+      resume(){if(watch.valid())effect.play();},
+      dispose(){
+        watch.cancel();
+        effect.cancel();
+      }
+    };
+  }
+
+  globalThis.ZetaOfficialPlayerDOM = Object.freeze({brighten,visible, resolveActors, capture, watchGesture});
 })();

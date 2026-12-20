@@ -185,6 +185,7 @@
       // End ownership before either consumer can re-enter. Recovery has its own watcher.
       press.state = 'released';
       try {
+        press.handle.select?.();
         if (action) press.handle.commit(action);
         else press.handle.cancel();
       } catch {

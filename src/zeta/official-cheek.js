@@ -161,6 +161,7 @@
       // End input ownership before calling either consumer, including on re-entry.
       const shown = present({generation: press.generation, token: press.token, zone: press.zone, ...sample, action});
       if (!shown) finishView(press.generation);
+      press.handle.select?.();
       return press.handle.commit(action);
     }
 
