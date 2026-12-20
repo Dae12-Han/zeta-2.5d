@@ -4513,6 +4513,45 @@ async function shadowStage(page) {
   }, shadowFilter(4));
 }
 
+test('reply brightness expires when dialogue wrappers switch around a shared editor', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.locator('main').evaluate(main => {
+      const form = main.querySelector('form');
+      form.style.cssText = 'position:absolute;bottom:60px;z-index:3';
+      main.append(form);
+      const first = document.createElement('div');
+      first.append(main.querySelector('section'));
+      const second = first.cloneNode(true);
+      second.hidden = true;
+      main.append(first, second);
+    });
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const stacks = page.locator('main img').locator('..');
+    const tap = async index => {
+      const box = await page.locator('[data-zone=hair]').nth(index).boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(stacks.nth(index)).toHaveCSS('filter', 'brightness(1)');
+      await expect(page.locator('main canvas')).toHaveCount(0);
+    };
+    await tap(0);
+    await page.locator('section').evaluateAll(([first, second]) => {
+      first.parentElement.hidden = true;
+      second.parentElement.hidden = false;
+    });
+    await expect(stacks.first()).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await tap(1);
+    await expect(stacks.first()).toHaveCSS('filter', 'brightness(0.6)');
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 for (const change of ['external editor', 'compound filter']) test('reply brightness releases on ' + change, async () => {
   const context = await open('', extension, 2);
   try {

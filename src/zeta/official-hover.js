@@ -2,7 +2,7 @@
  'use strict';
  const {placement,project,pickTouch}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,gaze,imageRect}){
+ function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,gaze,imageRect}){
   let actors=[],point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,paused=false;
   const markers=[];
@@ -373,7 +373,8 @@
     resolution.replace(actors.map(({token,url,width,height})=>({token,url,width,height})));
    }else if(actors[0]?.dialogue!==next[0]?.dialogue){
     // A player can swap dialogue containers without replacing the cast or
-    // shared editor. Retire only speaker-specific work, keeping touch zones.
+    // shared editor. Retire the previous reply's selection, keeping touch zones.
+    onDialogueChange();
     resolution.cancelEyes();
     gaze.reset();
     actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});

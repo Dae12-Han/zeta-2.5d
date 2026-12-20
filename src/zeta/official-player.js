@@ -167,6 +167,7 @@
     currentEditor:composer.editor,imageRect
    }),
    imageRect,
+   onDialogueChange:owner.actions.clearSelection,
    onActors(actors){
     if(session!==owner)return;
     if(!actors.length){
