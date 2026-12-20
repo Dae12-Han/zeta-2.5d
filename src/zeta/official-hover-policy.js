@@ -8,9 +8,9 @@
     return value.endsWith('%') ? space * parseFloat(value) / 100 : parseFloat(value);
   }
 
-  // The detector reads bitmap pixels. With srcset, drawImage and the editor
+  // The detector and storage use bitmap pixels. With srcset, drawImage and the editor
   // use density-corrected natural dimensions. Jaw offsets are already relative.
-  function fitDetection(face, {width, height}) {
+  function scaleFace(face, {width, height}) {
     if (!face || (width === face.width && height === face.height)) return face;
     const sx = width / face.width, sy = height / face.height;
     return {...face, width, height, faceWidth: face.faceWidth * sx, faceTop: face.faceTop * sy,
@@ -50,7 +50,7 @@
     return match;
   }
 
-  const api = {fitDetection, project, pickUnique};
+  const api = {scaleFace, project, pickUnique};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialHoverPolicy = Object.freeze(api);
 })();

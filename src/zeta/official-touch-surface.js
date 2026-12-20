@@ -134,8 +134,10 @@
     const width = patch?.width ?? Math.ceil(zone.x - rect.left + zone.rx) + 1 - x;
     const height = patch?.height ?? Math.ceil(zone.y - rect.top + zone.ry) + 1 - y;
     const extent = Math.max(width, height);
-    if (!(extent > 0) || x < 0 || y < 0 || x + width > rect.width || y + height > rect.height ||
-        extent * Math.max(2, pixelRatio) > 1024) return null;
+    if (extent * Math.max(2, pixelRatio) > 1024) return {issue: 'size'};
+    if (!(extent > 0) || x < 0 || y < 0 || x + width > rect.width || y + height > rect.height) {
+      return {issue: 'bounds'};
+    }
     return {x, y, width, height, extent};
   }
 
@@ -146,7 +148,7 @@
     if (!translations(image, style) || style.getPropertyValue(maskImage) !== 'none' || !(zone.faceWidth > 0)) return null;
     const rect = image.getBoundingClientRect();
     const bounds = surfaceBounds(zone, rect, patch);
-    if (!bounds) return null;
+    if (bounds.issue) return null;
     const {x, y, width, height, extent} = bounds;
     // Supersample shared edges at high DPI within the existing texture budget.
     const density = Math.min(2 * Math.max(1, devicePixelRatio), 1024 / extent);

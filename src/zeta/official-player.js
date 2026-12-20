@@ -68,13 +68,14 @@
    isEditorScroll:target=>target===binding.node
   });
  }
- function acceptZone(zone,rect){
+ function zoneIssue(zone,rect){
   const {surfaceBounds}=globalThis.ZetaOfficialTouchSurface;
-  if(zone.part==='hair'){
-   const patch=globalThis.ZetaOfficialHair.hairPatch(zone,rect);
-   return patch&&surfaceBounds(zone,rect,patch);
-  }
-  return surfaceBounds(globalThis.ZetaOfficialCheek.reactionZone(zone),rect);
+  const hair=zone.part==='hair';
+  const patch=hair?globalThis.ZetaOfficialHair.hairPatch(zone,rect):undefined;
+  if(hair&&!patch)return 'hair';
+  const target=hair?zone:globalThis.ZetaOfficialCheek.reactionZone(zone);
+  const {issue}=surfaceBounds(target,rect,patch);
+  return issue==='bounds'?(hair?'hair':'cheek'):issue;
  }
  function calibrate(actor,opener){
   const owner=session;
@@ -83,6 +84,10 @@
   const start=current();
   if(!start||start.key!==room||start.sprite.name!==actor.name)return;
   const {image,width,height,url}=actor;
+  if(!actor.bitmapSize){
+   inform('이미지 원본 크기를 확인하지 못했어요. 다시 열어 주세요.');
+   return;
+  }
   const controller=new AbortController();
   const {signal}=controller;
   const abort=()=>controller.abort();
@@ -99,12 +104,12 @@
    image.complete&&image.naturalWidth===width&&image.naturalHeight===height&&
    watch.valid()&&sameScene(start,current());
   const editor=globalThis.ZetaOfficialCalibration.createCalibration({
-   size:{width,height},face:actor.face,valid,save:face=>calibrationStore.write(url,face),
+   size:{width,height},face:actor.face,valid,
+   save:face=>calibrationStore.write(url,globalThis.ZetaOfficialHoverPolicy.scaleFace(face,actor.bitmapSize)),
    placementIssue(face){
     const rect=image.getBoundingClientRect();
     const zones=globalThis.ZetaOfficialHoverPolicy.project(face,rect,getComputedStyle(image).objectPosition);
-    const blocked=zones.find(zone=>!acceptZone(zone,rect));
-    return blocked?(blocked.part==='hair'?'hair':'cheek'):null;
+    return zones.map(zone=>zoneIssue(zone,rect)).find(Boolean)??null;
    }
   });
   function onClose(result){
@@ -147,7 +152,7 @@
      if(!actors.length)session.editing?.abort();
      toggle.setActors(actors);
     },
-    acceptZone,
+    zoneIssue,
     registerPick(targets){session.targets=targets;},
     resolve:()=>roomKey()===room ? resolveActors() : []
    });

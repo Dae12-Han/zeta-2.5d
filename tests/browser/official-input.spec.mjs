@@ -2856,8 +2856,9 @@ for (const part of ['hair', 'left']) test('calibration patch clearance and recov
 test('calibration srcset 2x: detected markers, edit, restore and hit the same spot', async () => {
   const context = await open('');
   try {
+    let density = 2;
     await context.route(room, route => route.fulfill({contentType: 'text/html',
-      body: html.replace('src="https://assets-labs.zeta-ai.io/assets/actor.webp"',
+      body: density === 1 ? html : html.replace('src="https://assets-labs.zeta-ai.io/assets/actor.webp"',
         'srcset="https://assets-labs.zeta-ai.io/assets/actor.webp 2x"')}));
     const page = await prepareCheeks(context);
     await expect(page.locator('main img')).toHaveJSProperty('naturalWidth', 576);
@@ -2869,13 +2870,32 @@ test('calibration srcset 2x: detected markers, edit, restore and hit the same sp
     await expect(page.locator('[data-zone=left]')).toBeVisible();
     const saved = await cheekCenter(page, 'left');
     expect(saved.y).toBeGreaterThan(before.y + 10);
-    await prepareCheeks(context);
-    expect(await cheekCenter(page, 'left')).toEqual(saved);
-    await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
+    for (density of [1, 2]) {
+      await prepareCheeks(context);
+      await expect(page.locator('main img')).toHaveJSProperty('naturalWidth', 1152 / density);
+      expect(await cheekCenter(page, 'left')).toEqual(saved);
+      await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
+    }
     await touch(page, saved, 'left');
     await expect(page.locator('textarea')).toHaveValue(action);
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+
+    // Same URL and natural dimensions as the 2x sprite, but a different bitmap.
+    const blank = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 576;
+      canvas.height = 1024;
+      return canvas.toDataURL().split(',')[1];
+    });
+    density = 1;
+    await context.route('**/actor.webp', route => route.fulfill({
+      contentType: 'image/png', body: Buffer.from(blank, 'base64')
+    }));
+    await page.goto(room);
+    await expect(page.locator('main img')).toHaveJSProperty('naturalWidth', 576);
+    await expect(calibrationButton(page, '영역 지정')).toBeVisible();
+    await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(1);
   } finally { await context.close(); }
 });
 
@@ -2897,5 +2917,118 @@ test('calibration during draft confirmation does not report a scene change', asy
     await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toBeEmpty({timeout: 500});
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('calibration: a restored actor stays selectable while a second detection waits', async () => {
+  const context = await open('');
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  try {
+    const page = await prepareCheeks(context);
+    await calibrationButton(page, '위치 보정').click();
+    await adjustCheek(page);
+    await calibrationButton(page, '적용').click();
+    await expect(page.locator('[data-zone=left]')).toBeVisible();
+    const saved = await cheekCenter(page, 'left');
+    await prepareCheeks(context);
+    await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
+    let waiting = false;
+    await context.route('**/other.webp', async route => {
+      if (route.request().resourceType() === 'fetch') {
+        waiting = true;
+        await gate;
+      }
+      await route.fulfill({path: path.resolve('assets/characters/base.webp'), contentType: 'image/webp'});
+    });
+    await page.locator('main img').evaluate(img => {
+      const other = img.cloneNode();
+      other.alt = '인물 B';
+      other.src = 'https://assets-labs.zeta-ai.io/assets/other.webp';
+      other.style.cssText = 'position:fixed;left:430px;top:0;object-fit:contain';
+      img.after(other);
+    });
+    await expect.poll(() => waiting).toBe(true);
+    expect(await cheekCenter(page, 'left')).toEqual(saved);
+    await page.mouse.move(saved.x, saved.y);
+    await expect(page.locator('[data-hand]')).toBeVisible();
+    await touch(page, saved, 'left');
+    await expect(page.locator('textarea')).toHaveValue(action, {timeout: 2000});
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    release();
+    await expect(page.locator('[data-zone=left]')).toHaveCount(2);
+    await expect(page.locator('textarea')).toHaveValue(action);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { release(); await context.close(); }
+});
+
+test('calibration: a clipped second cheek still makes an overlap ambiguous', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    await page.locator('main img').evaluate(img => {
+      const back = img.cloneNode();
+      back.alt = '인물 B';
+      // Both cheek centres coincide. The rear cheek lacks top padding for its patch.
+      back.style.cssText = 'position:fixed;left:8px;top:102px;object-fit:contain;object-position:50% -94px';
+      img.style.cssText = 'position:relative;z-index:1;object-fit:contain';
+      img.before(back);
+    });
+    await expect(page.getByText(/인식 완료 · 2명/)).toBeVisible();
+    await page.mouse.move(x, y);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator('[data-hand]')).toHaveCount(0);
+    await page.mouse.click(x, y);
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '1');
+    await page.mouse.down();
+    await page.mouse.move(x + 12, y, {steps: 4});
+    await page.mouse.up();
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('calibration: fractional movement updates hair clearance without resizing', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    await calibrationButton(page, '위치 보정').click();
+    const hair = calibrationButton(page, '머리');
+    const apply = calibrationButton(page, '적용');
+    for (let i = 0; i < 60 && await apply.isEnabled(); i++) await hair.press('ArrowDown');
+    await expect(apply).toBeDisabled();
+    await hair.press('ArrowUp');
+    await expect(apply).toBeEnabled();
+    const translate = dy => page.locator('main img').evaluate((img, y) => {
+      img.style.transform = 'translateY(' + y + 'px)';
+    }, dy);
+    await translate(.3);
+    await expect(apply).toBeDisabled();
+    await translate(0);
+    await expect(apply).toBeEnabled();
+    await page.keyboard.press('Escape');
+  } finally { await context.close(); }
+});
+
+test('calibration: oversized DPR 4 patch directs the user to draw a smaller region', async () => {
+  const context = await open('', extension, 4);
+  try {
+    const page = await prepareCheeks(context);
+    await calibrationButton(page, '위치 보정').click();
+    const draw = async inset => {
+      await calibrationButton(page, '다시 지정').click();
+      const rect = await calibrationDialog(page).locator('canvas').boundingBox();
+      await page.mouse.move(rect.x + inset, rect.y + 25);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + rect.width - inset, rect.y + 190, {steps: 5});
+      await page.mouse.up();
+    };
+    await draw(1);
+    await expect(calibrationButton(page, '적용')).toBeDisabled();
+    await expect(calibrationDialog(page).locator('output')).toContainText('더 작게');
+    await draw(40);
+    await expect(calibrationButton(page, '적용')).toBeEnabled();
+    await page.keyboard.press('Escape');
   } finally { await context.close(); }
 });

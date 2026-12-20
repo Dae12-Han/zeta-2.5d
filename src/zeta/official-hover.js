@@ -1,8 +1,8 @@
 (() => {
  'use strict';
- const {fitDetection,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
+ const {scaleFace,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,acceptZone,readCalibration,onActors}){
+ function start({root,signal,resolve,notify,registerPick,zoneIssue,readCalibration,onActors}){
   const cache=new Map();
   const frame=document.createElement('iframe');
   frame.hidden=true;
@@ -96,18 +96,18 @@
     // A sprite can cover a cheek even if its own face has not been detected.
     if(under)layers.push(image);
     if(!face)continue;
-    const projected=project(face,rect,getComputedStyle(image).objectPosition)
-     .filter(zone=>acceptZone(zone,rect));
-    zones.push(...projected);
+    const projected=project(face,rect,getComputedStyle(image).objectPosition);
+    // A clipped patch still participates in ambiguity, even behind the front sprite.
     if(under)candidates.push({actor,zones:projected});
+    zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
    const match=pickUnique(candidates,point);
-   const exposed=match&&frontImage(point,layers,target)===match.actor.image;
+   const exposed=match&&zones.includes(match.zone)&&frontImage(point,layers,target)===match.actor.image;
    return {target,zones,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
   }
   registerPick?.({
    pick(x,y){
-    if(paused||signal.aborted||document.hidden||pending||!sameScene(resolve()))return null;
+    if(paused||signal.aborted||document.hidden||!sameScene(resolve()))return null;
     return locate({x,y}).hit;
    },
    actorFor(token){return actors.find(actor=>actor.token===token);},
@@ -182,7 +182,10 @@
   }
   function assign(source,face){
    for(const actor of actors){
-    if(actor.url===source.url&&actor.width===source.width&&actor.height===source.height)actor.face=face;
+    if(actor.url===source.url&&actor.width===source.width&&actor.height===source.height){
+     actor.bitmapSize=source.bitmapSize;
+     actor.face=face;
+    }
    }
   }
   function finish(face){
@@ -198,6 +201,13 @@
    advance();
    schedulePaint();
   }
+  async function bitmapSize({image,width,height}){
+   if(!image.srcset&&!image.closest('picture'))return {width,height};
+   // Reuse the decoded resource without a fetch or reading its pixels.
+   const bitmap=await createImageBitmap(image);
+   try{return {width:bitmap.width,height:bitmap.height};}
+   finally{bitmap.close();}
+  }
   async function advance(){
    pending=actors.find(actor=>actor.face===undefined);
    if(!pending){
@@ -212,14 +222,18 @@
    // Read applied coordinates first. Only automatic detections are cached.
    let saved,failed=false;
    try{
-    saved=await readCalibration(actor.url,{width:actor.width,height:actor.height});
+    actor.bitmapSize=await bitmapSize(actor);
+    if(signal.aborted||id!==request)return;
+    saved=await readCalibration(actor.url,actor.bitmapSize);
    }catch{failed=true;}
    if(signal.aborted||id!==request||pending?.token!==actor.token)return;
    if(document.hidden||!sameScene(resolve()))return refresh();
    if(failed)notify('보정값을 읽지 못해 자동 인식을 사용해요.');
-   if(saved)return finish(saved);
+   if(saved)return finish(scaleFace(saved,actor));
    const cached=cache.get(actor.url);
-   if(cached&&cached.width===actor.width&&cached.height===actor.height)return finish(cached);
+   if(cached&&cached.width===actor.bitmapSize?.width&&cached.height===actor.bitmapSize?.height){
+    return finish(scaleFace(cached,actor));
+   }
    detecting=true;
    if(!frame.isConnected)root.append(frame);
    submit();
@@ -233,12 +247,12 @@
    if(data.ready){ready=true;submit();return;}
    if(data.id===id&&pending&&detecting){
     pending.stage=data.stage;
-    const face=fitDetection(data.face,pending);
-    if(face){
+    if(data.face){
+     pending.bitmapSize??={width:data.face.width,height:data.face.height};
      if(cache.size>=12)cache.delete(cache.keys().next().value);
-     cache.set(pending.url,face);
+     cache.set(pending.url,data.face);
     }
-    finish(face);
+    finish(scaleFace(data.face,pending));
    }
   };
   frame.addEventListener('load',()=>{
