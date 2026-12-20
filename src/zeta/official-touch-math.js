@@ -12,6 +12,15 @@
     return Math.min(6, Math.min(rx, ry) / 2);
   }
 
+  function acceptsRelease(press, point, target, dragging) {
+    if (!finite(point.x) || !finite(point.y) || target?.token !== press.token ||
+        target.zone.part !== press.zone.part) return false;
+    if (target.onPortrait) {
+      return dragging && press.zone.rx === target.zone.rx && press.zone.ry === target.zone.ry;
+    }
+    return inside(press.zone, point) && inside(target.zone, point);
+  }
+
   // Travel is retained for the entire press. The pending extreme expires when its stroke is shown.
   function measureStroke(press, point, history = []) {
     const {start} = press;
@@ -56,7 +65,7 @@
     return triangles;
   }
 
-  const api = {inside, threshold, measureStroke, triangulate};
+  const api = {inside, threshold, acceptsRelease, measureStroke, triangulate};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialTouchMath = Object.freeze(api);
 })();

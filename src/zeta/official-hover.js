@@ -1,6 +1,6 @@
 (() => {
  'use strict';
- const {scaleFace,scaleEyes,placement,project,pickUnique}=globalThis.ZetaOfficialHoverPolicy;
+ const {scaleFace,scaleEyes,placement,project,pickUnique,pickPortrait}=globalThis.ZetaOfficialHoverPolicy;
 
  function start({root,signal,resolve,notify,registerPick,zoneIssue,supportsSurface,readCalibration,onActors,gaze,watchGesture}){
   const cache=new Map();
@@ -186,7 +186,7 @@
     return false;
    }));
   }
-  function locate(point){
+  function locate(point,pressed){
    const target=point && document.elementFromPoint(point.x,point.y);
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
@@ -204,21 +204,26 @@
      const {source:s}=placement(actor,rect,getComputedStyle(image).objectPosition);
      if(point.x>=s.x&&point.x<s.x+s.width&&point.y>=s.y&&point.y<s.y+s.height)uncertain=true;
     }
-    if(!face)continue;
+    if(!face){
+     if(pressed&&under)candidates.push({actor,zones:[],source:placement(actor,rect,getComputedStyle(image).objectPosition).source});
+     continue;
+    }
     const projected=project(face,rect,getComputedStyle(image).objectPosition);
     // A clipped patch still participates in ambiguity, even behind the front sprite.
-    if(under)candidates.push({actor,zones:projected});
+    if(under)candidates.push({actor,zones:projected,source:projected[0].source});
     zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
-   const match=!uncertain&&pickUnique(candidates,point);
+   const direct=!uncertain&&pickUnique(candidates,point);
+   const onPortrait=!!pressed&&!direct&&!uncertain;
+   const match=onPortrait?pickPortrait(candidates,point,pressed):direct;
    const exposed=match&&zones.includes(match.zone)&&supportsSurface(match.actor.image)&&
     withHitLayers(layers,changed=>touchExposed(match.actor.image,point,changed?document.elementFromPoint(point.x,point.y):target));
-   return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone}:null};
+   return {target,zones,blocked,hit:exposed?{token:match.actor.token,zone:match.zone,onPortrait}:null};
   }
   registerPick?.({
-   pick(x,y){
+   pick(x,y,pressed){
     if(paused||signal.aborted||document.hidden||!sameScene(resolve()))return null;
-    return locate({x,y}).hit;
+    return locate({x,y},pressed).hit;
    },
    actorFor(token){return actors.find(actor=>actor.token===token);},
    pause(value){
@@ -247,7 +252,9 @@
    // Outline detection is optional. Publish all touch zones and the actor
    // picker first, then share the serial eye queue without rewriting a face.
    if(!pending&&!eyeJob&&!paused){
-    const next=actors.find(a=>a.face&&a.bitmapSize&&a.bands===undefined&&needsOutline(a));
+    const next=actors.find(a=>a.face&&a.bitmapSize&&(
+     (a.bands===undefined&&needsOutline(a))||
+     (a.coverage===undefined&&selection?.token===a.token)));
     if(next)requestEyes(next);
    }
    if(blocked)gaze.reset();
@@ -291,7 +298,7 @@
   }
   // One inference at a time. An undefined result is queued, null means detection failed.
   function needsOutline(actor){
-   return actors.length>1&&getComputedStyle(actor.image).mixBlendMode==='plus-lighter';
+   return getComputedStyle(actor.image).mixBlendMode==='plus-lighter';
   }
   function submit(){
    if(!ready)return;
@@ -311,11 +318,11 @@
   }
   // Only raw automatic results are cached. A null eye result prevents repeat
   // inference on every move, while undefined means no attempt has been made.
-  function remember(actor,face,eyes,bands){
+  function remember(actor,face,eyes,bands,coverage){
    if(!actor.bitmapSize)return;
    cache.delete(actor.url);
    if(cache.size>=12)cache.delete(cache.keys().next().value);
-   cache.set(actor.url,{...actor.bitmapSize,face,eyes,bands});
+   cache.set(actor.url,{...actor.bitmapSize,face,eyes,bands,coverage});
   }
   function applyToCopies(source,face){
    const original=scaleFace(face,source.bitmapSize);
@@ -325,7 +332,7 @@
     }
    }
   }
-  function finish(face,automatic=false,bands){
+  function finish(face,automatic=false,bands,coverage){
    detecting=false;
    clearTimeout(timer);
    if(signal.aborted||!pending)return;
@@ -334,11 +341,10 @@
     if(face)pending.bitmapSize??={width:face.width,height:face.height};
     const {eyes=null,...touch}=matches(pending,face)?face:{};
     face=touch.zones?touch:null;
-    // Missing means a single-sprite scene never requested bounds. Null
-    // records a failed attempt so a re-entry cannot keep retrying it.
+    // Null records a failed attempt so re-entry cannot keep retrying it.
     const validBands=matches(pending,touch)?bands:null;
     const outline=needsOutline(pending)?validBands??null:undefined;
-    remember(pending,face,eyes,outline);
+    remember(pending,face,eyes,outline,matches(pending,coverage)?coverage:null);
    }
    // Each image must establish its own bitmap size before sharing coordinates.
    pending.face=scaleFace(face,pending);
@@ -346,6 +352,7 @@
    if(matches(pending,cached)){
     pending.eyes=scaleEyes(cached.eyes,cached,pending);
     pending.bands=cached.bands;
+    pending.coverage=cached.coverage;
    }
    pending=null;
    advance();
@@ -379,7 +386,7 @@
    clearTimeout(job.timer);
    if(abort&&ready)port.postMessage(null);
   }
-  function finishEyes(job,result,bands){
+  function finishEyes(job,result,bands,coverage){
    const {actor}=job;
    const valid=!signal.aborted&&!document.hidden&&job===eyeJob&&job.id===id&&
     actors.includes(actor)&&(!job.watch||job.watch.valid())&&sameDialogue(resolve());
@@ -390,11 +397,13 @@
    const eyes=matches(actor,result)?result.eyes??null:null;
    const validBands=matches(actor,result)?bands:null;
    const outline=job.outline?validBands??null:undefined;
-   remember(actor,prior?.face??null,eyes,outline);
+   const pixels=matches(actor,coverage)?coverage:prior?.coverage??null;
+   remember(actor,prior?.face??null,eyes,outline,pixels);
    for(const other of actors){
     if(other.url===actor.url&&matches(other,actor.bitmapSize)){
      other.eyes=scaleEyes(eyes,actor.bitmapSize,other);
      other.bands=outline;
+     other.coverage=pixels;
     }
    }
    // The view holds the current pointer and its own scene watch. Completion
@@ -443,10 +452,10 @@
   }
   port.onmessage=({data})=>{
    if(data.ready){ready=true;submit();return;}
-   if(eyeJob&&data.id===eyeJob.id)return finishEyes(eyeJob,data.face,data.bands);
+   if(eyeJob&&data.id===eyeJob.id)return finishEyes(eyeJob,data.face,data.bands,data.coverage);
    if(data.id===id&&pending&&detecting){
     pending.stage=data.stage;
-    finish(data.face,true,data.bands);
+    finish(data.face,true,data.bands,data.coverage);
    }
   };
   frame.addEventListener('load',()=>{
