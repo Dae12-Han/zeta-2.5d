@@ -1,5 +1,6 @@
 import {spawnSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
+import {beginVerification, recordVerification} from './harness.mjs';
 
 const args = process.argv.slice(2);
 const full = args[0] === '--full';
@@ -16,6 +17,8 @@ if (full) {
   checks.push('test:unit');
 }
 
+const context = beginVerification();
+const steps = [];
 const started = performance.now();
 const elapsed = start => Math.round(performance.now() - start) + ' ms';
 const mode = full ? '전체' : '기본';
@@ -24,6 +27,8 @@ console.log(`[검증] ${mode} · ${checks.join(' → ')}`);
 for (const [index, check] of checks.entries()) {
   const time = performance.now();
   const result = spawnSync(process.execPath, [npm, 'run', check], {stdio: 'inherit'});
+  steps.push({check, durationMs: Math.round(performance.now() - time), exit: result.status,
+    signal: result.signal, error: result.error?.code});
   if (result.error || result.status !== 0) {
     const cause = result.error?.message ?? result.signal ?? `exit ${result.status}`;
     console.error(`[FAIL] npm run ${check} (${cause}, ${elapsed(time)})`);
@@ -35,3 +40,8 @@ for (const [index, check] of checks.entries()) {
   console.log(`[PASS] ${check} (${elapsed(time)})`);
 }
 console.log(`[검증] ${mode} ${process.exitCode ? '실패' : '통과'} · ${elapsed(started)}`);
+
+recordVerification({
+  mode: full ? 'verify:full' : 'verify', passed: !process.exitCode,
+  durationMs: Math.round(performance.now() - started), steps, skipped: checks.slice(steps.length),
+}, context);
