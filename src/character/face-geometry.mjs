@@ -14,7 +14,7 @@ export function describeFace(points){
 }
 
 // A tall transparent sprite can have a large empty margin above its head.
-export function portraitEyeCrop({width,height,cols,rows,bits}){
+export function portraitFaceCrop({width,height,cols,rows,bits}){
   if(width>=height)return null;
   const threshold=Math.ceil(cols/12);
   // Normalize the top edge so different sprite resolutions give the same crop.

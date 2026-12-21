@@ -295,7 +295,7 @@
     // A player can swap dialogue containers without replacing the cast or
     // shared editor. Retire the previous reply's selection, keeping touch zones.
     onDialogueChange();
-    resolution.cancelEyes();
+    resolution.cancelOutline();
     actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
    }
    onRefresh?.();

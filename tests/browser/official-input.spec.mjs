@@ -4489,7 +4489,10 @@ test('official VN shadow: pending outline must not block saved actors or overwri
   const gate = new Promise(resolve => { release = resolve; });
   try {
     await legacyCalibrations(context);
-    let calls = 0;
+    let calls = 0, nextPortrait = 0;
+    context.on('request', request => {
+      if (request.resourceType() === 'fetch' && request.url().endsWith('/other.webp')) nextPortrait++;
+    });
     await context.route('**/assets/actor.webp', async route => {
       if (route.request().resourceType() === 'fetch') {
         calls++;
@@ -4516,6 +4519,11 @@ test('official VN shadow: pending outline must not block saved actors or overwri
     expect(moved).toBeGreaterThan(top);
     await left.hover({force: true});
     release();
+    // The queued second silhouette starts only after the first has settled.
+    await expect.poll(() => nextPortrait).toBe(1);
+    const detector = page.frames().find(frame => frame.url().endsWith('/src/character/detect.html'));
+    expect(await detector.evaluate(() => performance.getEntriesByType('resource')
+      .some(entry => new URL(entry.name).pathname.endsWith('/face_landmarker.task')))).toBe(false);
     await expect(page.locator('[data-hand]')).toHaveCount(1);
     expect((await left.boundingBox()).y).toBe(moved);
     expect(calls).toBe(1);

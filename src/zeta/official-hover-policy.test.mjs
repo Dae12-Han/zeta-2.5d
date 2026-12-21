@@ -105,22 +105,6 @@ test('srcset: convert bitmap coordinates once and preserve normalized jaw offset
   assert.equal(hover.scaleFace(null, raw), null);
 });
 
-test('FR-18: density-correct cached eyes once per copy, reject incompatible proportions', () => {
-  const size = {width: 576, height: 1024};
-  const bitmap = {width: 1152, height: 2048};
-  const eyes = [{center: {x: 520, y: 250}, radius: 8, outline: [{x: 510, y: 246}]}];
-  assert.deepEqual(hover.scaleEyes(eyes, bitmap, size),
-    [{center: {x: 260, y: 125}, radius: 4, outline: [{x: 255, y: 123}]}]);
-  const fractional = hover.scaleEyes(eyes, bitmap, {width: 460, height: 819});
-  assert.deepEqual(fractional[0].center, {x: 520 * (460 / 1152), y: 250 * (819 / 2048)});
-  assert.equal(hover.scaleEyes(eyes, bitmap, {width: 460, height: 820}), null);
-  assert.equal(hover.scaleEyes(eyes, bitmap, bitmap), eyes);
-  assert.equal(hover.scaleEyes(eyes, bitmap, {...size, width: 600}), null);
-  assert.equal(hover.scaleEyes(null, bitmap, size), null);
-  assert.equal(hover.scaleEyes(undefined, bitmap, size), undefined);
-  assert.equal(eyes[0].radius, 8);
-});
-
 test('T50: release requires unambiguous coverage, including holes and letterboxing', () => {
   const source = {x: 100, y: 80, width: 100, height: 60};
   const coverage = {cols: 5, rows: 3, bits: Uint8Array.of(0, 0b01000101)};

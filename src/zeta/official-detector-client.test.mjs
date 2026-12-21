@@ -78,14 +78,14 @@ test('lazy handshake, one send per ready port and only the matching geometry rea
   f.reply({id, ...result});
   assert.deepEqual(structuredClone(await first.promise), result);
   assert.equal(f.timers.size, 0);
-  const eyes = f.detect({...request, eyesOnly: true, outline: true});
+  const outline = f.detect({...request, coverageOnly: true, outline: true});
   const next = port1.sent[1].id;
   assert.notEqual(next, id);
-  assert.deepEqual(port1.sent[1], {id: next, url: request.url, eyesOnly: true, outline: true});
+  assert.deepEqual(port1.sent[1], {id: next, url: request.url, coverageOnly: true, outline: true});
   first.cancel();
   f.reply({id, face: 'duplicate'});
   f.reply({id: next, face: null, stage: '응답 403'});
-  assert.equal((await eyes.promise).stage, '응답 403');
+  assert.equal((await outline.promise).stage, '응답 403');
   assert.equal(port1.sent.length, 2);
   assert.equal(f.frames.length, 1);
   f.dispose();
@@ -130,7 +130,7 @@ test('a sent timeout cancels once, including time spent waiting, and cannot fini
   f.tick(1);
   assert.equal((await old.promise).face, null);
   assert.equal(sent[1], null);
-  const current = f.detect({...request, eyesOnly: true});
+  const current = f.detect({...request, coverageOnly: true});
   f.reply({id: sent[0].id, face: 'late'});
   old.cancel();
   assert.equal(f.timers.size, 1);

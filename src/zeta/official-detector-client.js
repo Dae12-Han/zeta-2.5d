@@ -79,12 +79,12 @@
       root.append(frame);
     }
 
-    function detect({url, eyesOnly, outline}) {
+    function detect({url, coverageOnly, outline}) {
       if (disposed) return {promise: Promise.resolve({face: null, bands: undefined, coverage: undefined, stage: undefined}), cancel() {}};
       // The frame runs a single inference. A stale handle must never cancel its successor.
       settle(active);
       const message = {id: ++nextId, url, outline};
-      if (eyesOnly) message.eyesOnly = true;
+      if (coverageOnly) message.coverageOnly = true;
       const job = {message, sent: false};
       active = job;
       const promise = new Promise(resolve => { job.resolve = resolve; });
