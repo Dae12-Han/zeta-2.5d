@@ -4412,6 +4412,55 @@ test('official VN shadow: the replacement fades into the original without a dark
   }
 });
 
+test('official VN shadow: a gaze patch leaves stationary high-contrast pixels intact at 2x', async () => {
+  const browser = await chromium.launch({channel: 'chromium'});
+  try {
+    const page = await browser.newPage({viewport: {width: 160, height: 160}, deviceScaleFactor: 2});
+    const clip = {x: 0, y: 0, width: 160, height: 160};
+    await page.setContent('<body style="margin:0;background:white"><div style="position:relative;isolation:isolate">' +
+      '<img style="position:absolute;left:10.25px;top:10.25px;width:128px;height:128px;' +
+      'object-fit:contain;mix-blend-mode:plus-lighter;filter:' + shadowFilter(4) + '"></div>');
+    await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface.js')});
+    await page.evaluate(async () => {
+      const bitmap = document.createElement('canvas');
+      bitmap.width = bitmap.height = 256;
+      const ink = bitmap.getContext('2d');
+      ink.fillStyle = '#844783';
+      ink.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 246; i += 6) {
+        ink.fillStyle = '#4f264d';
+        ink.fillRect(0, i, 256, 2);
+        ink.fillStyle = '#de78cf';
+        ink.fillRect(i, 0, 2, 256);
+      }
+      const image = document.querySelector('img');
+      image.src = bitmap.toDataURL();
+      await image.decode();
+    });
+    const before = await page.screenshot();
+    const patchBounds = await page.evaluate(() => {
+      const image = document.querySelector('img');
+      const source = image.getBoundingClientRect();
+      const patch = {left: source.left + 36, top: source.top + 35, width: 56, height: 36};
+      const surface = globalThis.ZetaOfficialTouchSurface.openSurface({
+        image, zone: {source, faceWidth: 80}, patch, overlay: true, edgeFeather: 2
+      });
+      // With the iris displacement at rest, every replacement pixel should
+      // match the original even though the patch and shadow are composited.
+      if (!surface?.publish()) throw new Error('Unable to publish the gaze patch');
+      window.surface = surface;
+      return document.querySelector('img + div').getBoundingClientRect().toJSON();
+    });
+    await expect(page.locator('img + div canvas')).toHaveCount(2);
+    const patchDiff = await changes(page, before, await page.screenshot(), clip, patchBounds);
+    expect(patchDiff.inside).toBe(0);
+    await page.evaluate(() => window.surface.dispose());
+    expect(await changes(page, before, await page.screenshot(), clip, clip)).toEqual({inside: 0, outside: 0});
+  } finally {
+    await browser.close();
+  }
+});
+
 test('official VN shadow: calibration, T44 gaze and pull preserve the sprite effect', async () => {
   const context = await open('');
   try {

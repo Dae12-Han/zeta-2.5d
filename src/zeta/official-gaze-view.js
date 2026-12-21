@@ -3,14 +3,16 @@
   const {direction, shift} = globalThis.ZetaOfficialGaze;
   const {placement} = globalThis.ZetaOfficialHoverPolicy;
   const {openSurface, inUse} = globalThis.ZetaOfficialTouchSurface;
+  const EYE_PATCH_PADDING = 2;
 
   function eyePatch(eyes, source, scale) {
     const points = eyes.flatMap(eye => eye.outline);
     const xs = points.map(p => source.x + scale * p.x);
     const ys = points.map(p => source.y + scale * p.y);
-    const left = Math.floor(Math.min(...xs)) - 2, top = Math.floor(Math.min(...ys)) - 2;
-    const width = Math.ceil(Math.max(...xs)) + 2 - left;
-    const height = Math.ceil(Math.max(...ys)) + 2 - top;
+    const left = Math.floor(Math.min(...xs)) - EYE_PATCH_PADDING;
+    const top = Math.floor(Math.min(...ys)) - EYE_PATCH_PADDING;
+    const width = Math.ceil(Math.max(...xs)) + EYE_PATCH_PADDING - left;
+    const height = Math.ceil(Math.max(...ys)) + EYE_PATCH_PADDING - top;
     return {left, top, width, height};
   }
 
@@ -35,7 +37,7 @@
 
   function open(image, face, patch, source, scale) {
     const surface = openSurface({image, zone: {source, faceWidth: face.faceWidth * scale},
-      patch, overlay: true});
+      patch, overlay: true, edgeFeather: EYE_PATCH_PADDING});
     if (surface) surface.ctx.canvas.dataset.zetaGaze = '';
     return surface;
   }

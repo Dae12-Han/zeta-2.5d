@@ -165,11 +165,15 @@
     };
   }
 
-  function supportsSurface(image, style = getComputedStyle(image)) {
+  function surfaceShift(image, style) {
     // A gesture may be re-grabbed while our own mask is still recovering.
     const effect = owners.get(image);
-    return Boolean(translations(image, style) &&
-      (style.getPropertyValue(maskImage) === 'none' || (effect && ownsMask(effect))));
+    if (style.getPropertyValue(maskImage) !== 'none' && !(effect && ownsMask(effect))) return null;
+    return translations(image, style);
+  }
+
+  function supportsSurface(image, style = getComputedStyle(image)) {
+    return Boolean(surfaceShift(image, style));
   }
 
   // A shadow needs alpha from neighbouring pixels. Copy the surrounding
@@ -197,17 +201,23 @@
     return {layer, ring, ctx, padding, bitmapWidth: ring.width, bitmapHeight: ring.height};
   }
 
-  function openSurface({image, zone, patch, overlay = false}) {
+  function openSurface({image, zone, patch, overlay = false, edgeFeather = 6}) {
     if (!image || owners.has(image)) return null;
     const {source} = zone;
     const style = getComputedStyle(image);
-    if (!supportsSurface(image, style) || !(zone.faceWidth > 0)) return null;
+    const shift = surfaceShift(image, style);
+    if (!shift || !(zone.faceWidth > 0)) return null;
     const rect = image.getBoundingClientRect();
     const bounds = surfaceBounds(zone, rect, patch);
     if (bounds.issue) return null;
     const {x, y, width, height, extent} = bounds;
-    // Supersample shared edges at high DPI within the existing texture budget.
-    const density = Math.min(2 * Math.max(1, devicePixelRatio), 1024 / extent);
+    const padding = shadowPadding(style);
+    // A gaze patch in an additive stack also copies stationary portrait pixels.
+    // Keep a device-aligned copy at screen density to avoid resampling it
+    // twice. Fractional translations still need interpolation on composition.
+    const aligned = shift.tx === snap(shift.tx) && shift.ty === snap(shift.ty);
+    const supersample = overlay && padding && aligned ? 1 : 2;
+    const density = Math.min(supersample * Math.max(1, devicePixelRatio), 1024 / extent);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(width * density);
     canvas.height = Math.round(height * density);
@@ -224,12 +234,11 @@
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'all:initial;display:block;position:absolute;left:0;top:0;pointer-events:none';
     Object.assign(canvas.style, {width: width + 'px', height: height + 'px'});
-    const padding = shadowPadding(style);
     const shadow = padding ? shadowLayer(image, source, {width, height, left, top}, canvas, padding) : null;
     if (padding && !shadow) return null;
     const layer = shadow?.layer ?? canvas;
     Object.assign(layer.style, {zIndex: style.zIndex, filter: style.filter, mixBlendMode: style.mixBlendMode});
-    const feather = shadow && !overlay ? Math.min(6, width / 4, height / 4) : 0;
+    const feather = shadow ? Math.min(edgeFeather, width / 4, height / 4) : 0;
     if (feather) {
       // In an additive sprite stack the two masks can share the edge pixels.
       // Their alpha weights must sum to one, including at the corners.
