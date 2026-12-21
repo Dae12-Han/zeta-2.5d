@@ -81,7 +81,7 @@ test('each copy is measured, shared only at matching bitmap size and scaled to i
   const pending = f.replace([a, b, c]);
   await setImmediate();
   assert.equal(f.jobs.length, 1);
-  assert.equal(f.requestEyes(a.token, {}), null);
+  assert.equal(f.requestOutline(undefined, a.token), null);
   f.jobs[0].resolve({face: face(20)});
   await setImmediate();
   assert.deepEqual(measured, [a.token, b.token, c.token]);
@@ -179,7 +179,7 @@ test('T50: saved copies share coverage even without landmarks, without retrying 
   await f.replace([a, b]);
   assert.equal(f.requestOutline(), null);
   const job = f.requestOutline(undefined, b.token);
-  assert.deepEqual(f.calls, [{url: 'a', outline: false, eyesOnly: true}]);
+  assert.deepEqual(f.calls, [{url: 'a', outline: false, coverageOnly: true}]);
   f.apply(a.token, face(42));
   const coverage = {...size, cols: 1, rows: 1, bits: Uint8Array.of(1)};
   f.jobs[0].resolve({face: null, coverage});
@@ -209,50 +209,49 @@ test('T50: automatic coverage must match the bitmap and a failed attempt is fina
   assert.equal(f.calls.length, 1);
 });
 
-test('late eyes update matching copies without replacing edits or starting a second request', async () => {
+test('saved copies share valid silhouette data without requiring a detected face', async () => {
   const a = item(), b = item();
   const f = fixture({readCalibration: () => face(10), needsOutline: () => true});
   await f.replace([a, b]);
   assert.equal(f.calls.length, 0);
   const job = f.requestOutline();
-  assert.equal(f.requestEyes(b.token, {}), null);
-  assert.deepEqual(f.calls, [{url: 'a', outline: true, eyesOnly: true}]);
+  assert.deepEqual(f.calls, [{url: 'a', outline: true, coverageOnly: true}]);
+  assert.equal(f.requestOutline(undefined, b.token), null);
   f.apply(a.token, face(42));
-  const eyes = [{center: {x: 10, y: 20}, radius: 2, outline: []}];
-  f.jobs[0].resolve({face: {...size, eyes}, bands: [[0, 1]]});
+  const coverage = {...size, cols: 1, rows: 1, bits: Uint8Array.of(1)};
+  f.jobs[0].resolve({face: null, coverage, bands: [[0, 1]]});
   await job.promise;
   for (const actor of [a, b]) {
     const result = f.results.get(actor.token);
     assert.equal(position(result), 42);
-    assert.deepEqual(result.eyes, eyes);
+    assert.equal(result.coverage, coverage);
     assert.deepEqual(result.bands, [[0, 1]]);
   }
   assert.equal(f.requestOutline(), null);
-  assert.equal(f.requestEyes(a.token, {}), null);
 });
 
-test('invalid, cancelled and failed eye jobs preserve the face and only failures suppress retries', async () => {
+test('invalid, cancelled and failed coverage jobs preserve the face and only failures suppress retries', async () => {
   const a = item();
-  const f = fixture({readCalibration: () => face(30)});
+  const f = fixture({readCalibration: () => face(30), needsOutline: () => true});
   await f.replace([a]);
-  const first = f.requestEyes(a.token, {valid: () => false});
-  f.jobs[0].resolve({face: {...size, eyes: []}});
+  const first = f.requestOutline(() => false,a.token);
+  f.jobs[0].resolve({coverage: size});
   await first.promise;
-  assert.equal(f.results.get(a.token).eyes, undefined);
-  const next = f.requestEyes(a.token, {});
-  f.cancelEyes();
+  assert.equal(f.results.get(a.token).coverage, undefined);
+  const next = f.requestOutline(undefined, a.token);
+  f.cancelOutline();
   next.cancel();
   assert.equal(f.jobs[1].cancelled, 1);
-  const last = f.requestEyes(a.token, {outline: true});
+  const last = f.requestOutline(undefined,a.token);
   f.jobs[1].reject(new Error('retired'));
   await next.promise;
-  assert.equal(f.results.get(a.token).eyes, undefined);
+  assert.equal(f.results.get(a.token).coverage, undefined);
   f.jobs[2].resolve({face: null});
   await last.promise;
-  assert.equal(f.results.get(a.token).eyes, null);
+  assert.equal(f.results.get(a.token).coverage, null);
   assert.equal(f.results.get(a.token).bands, null);
   assert.equal(position(f.results.get(a.token)), 30);
-  assert.equal(f.requestEyes(a.token, {outline: true}), null);
+  assert.equal(f.requestOutline(undefined,a.token), null);
 });
 
 test('an outdated scene or a disposed session cannot publish a result or restart work', async () => {
@@ -283,9 +282,9 @@ test('a watch can cancel synchronously while its records are checked', async () 
   const a = item();
   const f = fixture({readCalibration: () => face(40)});
   await f.replace([a]);
-  const job = f.requestEyes(a.token, {valid() { job.cancel(); return true; }});
-  f.jobs[0].resolve({face: {...size, eyes: []}});
+  const job = f.requestOutline(() => { job.cancel(); return true; },a.token);
+  f.jobs[0].resolve({coverage: size});
   await job.promise;
-  assert.equal(f.results.get(a.token).eyes, undefined);
+  assert.equal(f.results.get(a.token).coverage, undefined);
   assert.equal(position(f.results.get(a.token)), 40);
 });

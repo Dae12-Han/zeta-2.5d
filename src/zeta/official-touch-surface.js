@@ -201,7 +201,7 @@
     return {layer, ring, ctx, padding, bitmapWidth: ring.width, bitmapHeight: ring.height};
   }
 
-  function openSurface({image, zone, patch, overlay = false, edgeFeather = 6}) {
+  function openSurface({image, zone, patch}) {
     if (!image || owners.has(image)) return null;
     const {source} = zone;
     const style = getComputedStyle(image);
@@ -217,26 +217,14 @@
     const crop = texture.getContext('2d'), ctx = canvas.getContext('2d');
     if (!ctx || !crop) return null;
     const left = rect.left + x, top = rect.top + y;
-    let density;
+    const density = Math.min(2 * Math.max(1, devicePixelRatio), 1024 / extent);
+    texture.width = canvas.width = Math.round(width * density);
+    texture.height = canvas.height = Math.round(height * density);
+    // Sample in destination coordinates, which can differ from a srcset bitmap.
+    const sx = texture.width / width, sy = texture.height / height;
+    crop.drawImage(image, (source.x - left) * sx, (source.y - top) * sy,
+      source.width * sx, source.height * sy);
 
-    function sampleTexture({tx, ty}) {
-      // A gaze patch in an additive stack also copies stationary pixels.
-      // Move between screen density and supersampling as its alignment changes.
-      const aligned = tx === snap(tx) && ty === snap(ty);
-      const supersample = overlay && padding && aligned ? 1 : 2;
-      const next = Math.min(supersample * Math.max(1, devicePixelRatio), 1024 / extent);
-      if (next === density) return;
-      density = next;
-      texture.width = canvas.width = Math.round(width * density);
-      texture.height = canvas.height = Math.round(height * density);
-      // Crop in destination space so a srcset bitmap can have more pixels
-      // than the natural dimensions used to place the sprite.
-      const sx = texture.width / width, sy = texture.height / height;
-      crop.drawImage(image, (source.x - left) * sx, (source.y - top) * sy,
-        source.width * sx, source.height * sy);
-    }
-
-    sampleTexture(shift);
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'all:initial;display:block;position:absolute;left:0;top:0;pointer-events:none';
     Object.assign(canvas.style, {width: width + 'px', height: height + 'px'});
@@ -244,7 +232,7 @@
     if (padding && !shadow) return null;
     const layer = shadow?.layer ?? canvas;
     Object.assign(layer.style, {zIndex: style.zIndex, filter: style.filter, mixBlendMode: style.mixBlendMode});
-    const feather = shadow ? Math.min(edgeFeather, width / 4, height / 4) : 0;
+    const feather = shadow ? Math.min(6, width / 4, height / 4) : 0;
     if (feather) {
       // In an additive sprite stack the two masks can share the edge pixels.
       // Their alpha weights must sum to one, including at the corners.
@@ -252,7 +240,7 @@
       layer.style.setProperty(maskImage, fade('right') + ',' + fade('bottom'));
       layer.style.setProperty(maskComposite, legacyMask ? 'source-in' : 'intersect');
     }
-    const effect = {overlay, image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height, feather,
+    const effect = {image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height, feather,
       url: image.currentSrc || image.src,
       filter: style.filter, position: style.objectPosition, dx: 0, dy: 0, clips: [],
       original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
@@ -263,7 +251,6 @@
         const state = inspect(effect);
         // Before the first frame the canvas is intentionally detached.
         if (!state || (effect.published && !patchBounds(effect))) return null;
-        if (overlay && shadow) sampleTexture(state.shift);
         return {x: state.box.left - rect.left, y: state.box.top - rect.top};
       },
       publish: () => publish(effect),
@@ -356,11 +343,15 @@
 
   // CSS sizing and the canvas bitmap can change independently. Neither
   // invalidates the context when a page hides or resizes our replacement.
+  // Browser zoom can round the measured CSS size to a nearby layout unit.
+  // Allow that rounding while still rejecting a visible shift or resize.
+  const sameLayout = (actual, expected) => Math.abs(actual - expected) <= 1 / 16;
+
   function aligned(child, box, padding) {
     const rect = child.getBoundingClientRect();
     return getComputedStyle(child).pointerEvents === 'none' &&
-      ['left', 'top'].every(side => Math.abs(rect[side] - box[side] + padding) < .001) &&
-      ['width', 'height'].every(side => Math.abs(rect[side] - box[side] - 2 * padding) < .001);
+      ['left', 'top'].every(side => sameLayout(rect[side], box[side] - padding)) &&
+      ['width', 'height'].every(side => sameLayout(rect[side], box[side] + 2 * padding));
   }
 
   function patchBounds({canvas, layer, shadow, texture, width, height, filter}) {
@@ -374,8 +365,7 @@
     if (canvas.width !== texture.width || canvas.height !== texture.height ||
         !canvas.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) ||
         style.pointerEvents !== 'none' || style.filter !== filter) return null;
-    // A fractional translation can introduce float error in the DOMRect.
-    if (Math.abs(box.width - width) > .001 || Math.abs(box.height - height) > .001) return null;
+    if (!sameLayout(box.width, width) || !sameLayout(box.height, height)) return null;
     return box;
   }
 
@@ -406,18 +396,6 @@
     const insets = [bounds.top - top, left + snap(effect.width) - bounds.right,
       top + snap(effect.height) - bounds.bottom, bounds.left - left].map(value => Math.max(0, value));
     layer.style.clipPath = effect.shadow || insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
-    // Transparent overlays draw only within the lids. Keep the original visible.
-    if (effect.overlay && !effect.shadow) return true;
-    // Additive blending would double the underlying eyes. Replace the patch
-    // once, filling only the transparent space behind the moving irises.
-    if (effect.overlay) {
-      const {ctx, texture} = effect;
-      ctx.save();
-      ctx.resetTransform();
-      ctx.globalCompositeOperation = 'destination-over';
-      ctx.drawImage(texture, 0, 0);
-      ctx.restore();
-    }
     const {feather} = effect;
     const mask = strip('right', left - originX, effect.width, feather) + ',' +
       strip('bottom', top - originY, effect.height, feather);
@@ -441,7 +419,7 @@
     }
   }
 
-  const api = {supportsSurface, surfaceBounds, createZoneIssue, openSurface, drawTriangles, drawPixelAligned, surfaceReady, inUse: image => owners.has(image)};
+  const api = {supportsSurface, surfaceBounds, createZoneIssue, openSurface, drawTriangles, drawPixelAligned, surfaceReady};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialTouchSurface = Object.freeze(api);
 })();

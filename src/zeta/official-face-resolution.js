@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const {scaleFace, scaleEyes} = typeof module === 'object' && module.exports
+  const {scaleFace} = typeof module === 'object' && module.exports
     ? require('./official-hover-policy.js') : globalThis.ZetaOfficialHoverPolicy;
   const CACHE_LIMIT = 12;
 
@@ -26,15 +26,15 @@
     }
 
     // Store only automatic results, in bitmap pixels. Edits stay in the scene.
-    function remember(item, face, eyes, bands, coverage) {
+    function remember(item, face, bands, coverage) {
       if (!item.bitmapSize) return;
       cache.delete(item.url);
       if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
-      cache.set(item.url, {...item.bitmapSize, face, eyes, bands, coverage});
+      cache.set(item.url, {...item.bitmapSize, face, bands, coverage});
     }
 
-    function publish({token, bitmapSize, face, eyes, bands, coverage, stage}) {
-      onResult(token, {bitmapSize, face, eyes, bands, coverage, stage});
+    function publish({token, bitmapSize, face, bands, coverage, stage}) {
+      onResult(token, {bitmapSize, face, bands, coverage, stage});
     }
 
     function ready(owner) {
@@ -54,7 +54,7 @@
 
     function start(request) {
       const {promise, cancel} = detect(request);
-      active = {promise: promise.catch(() => ({face: null})), cancel, eyesOnly: request.eyesOnly};
+      active = {promise: promise.catch(() => ({face: null})), cancel, coverageOnly: request.coverageOnly};
       return active;
     }
 
@@ -81,14 +81,12 @@
         item.stage = stage;
         if (face) item.bitmapSize ??= {width: face.width, height: face.height};
         const valid = matches(item.bitmapSize, face);
-        const {eyes = null, ...touch} = valid ? face : {};
         const bounds = valid ? bands : null;
-        remember(item, touch.zones ? touch : null, eyes, outline ? bounds ?? null : undefined,
+        remember(item, valid ? face : null, outline ? bounds ?? null : undefined,
           matches(item.bitmapSize, coverage) ? coverage : null);
         entry = cached(item);
       }
       item.face = scaleFace(saved ?? entry?.face ?? null, item);
-      item.eyes = scaleEyes(entry?.eyes, entry, item);
       item.bands = entry?.bands;
       item.coverage = entry?.coverage;
       publish(item);
@@ -128,29 +126,28 @@
       if (scene === owner) ready(owner);
     }
 
-    function requestEyes(token, {outline = false, valid = () => true}) {
+    function requestOutline(valid = () => true, selected) {
       const owner = scene;
       if (!owner?.ready || active) return null;
-      const item = owner.items.find(entry => entry.token === token);
-      if (!item?.face || !item.bitmapSize || !current(owner, item)) return null;
-      // Undefined is untried. Null records a failed attempt even on subsequent moves.
-      if (item.eyes !== undefined && (!outline || item.bands !== undefined)) return null;
-      const job = start({url: item.url, eyesOnly: true, outline});
-      const promise = job.promise.then(({face, bands, coverage}) => {
+      // Saved touch coordinates need only the bitmap's transparency.
+      const item = owner.items.find(entry => entry.face && entry.bitmapSize && (
+        (entry.bands === undefined && needsOutline(entry.token)) ||
+        (entry.coverage === undefined && entry.token === selected)));
+      if (!item || !current(owner, item)) return null;
+      const outline = needsOutline(item.token);
+      const job = start({url: item.url, coverageOnly: true, outline});
+      const promise = job.promise.then(({bands, coverage}) => {
         if (active !== job) return;
-        // Checking a scene watch may synchronously retire this request.
+        // A scene check can synchronously cancel this request.
         const accepted = current(owner, item) && valid();
         if (active !== job) return;
         active = null;
         if (!accepted) return;
-        const matched = matches(item.bitmapSize, face);
-        const eyes = matched ? face.eyes ?? null : null;
+        const matched = matches(item.bitmapSize, coverage);
+        const pixels = matched ? coverage : item.coverage ?? null;
         const nextBands = outline ? (matched ? bands ?? null : null) : item.bands;
-        // The frame reads opacity before landmark detection, even on a saved face.
-        const pixels = matches(item.bitmapSize, coverage) ? coverage : item.coverage ?? null;
-        remember(item, cached(item)?.face ?? null, eyes, nextBands, pixels);
+        remember(item, cached(item)?.face ?? null, nextBands, pixels);
         for (const other of copies(owner, item)) {
-          other.eyes = scaleEyes(eyes, item.bitmapSize, other);
           other.bands = nextBands;
           other.coverage = pixels;
           publish(other);
@@ -159,18 +156,8 @@
       return {promise, cancel: () => cancel(job)};
     }
 
-    function requestOutline(valid, selected) {
-      if (!scene?.ready || active) return null;
-      // A calibrated portrait may have skipped detection entirely. Fetch its
-      // pixel mask on hover, sharing the eye queue with optional gaze bands.
-      const item = scene.items.find(entry => entry.face && entry.bitmapSize && (
-        (entry.bands === undefined && needsOutline(entry.token)) ||
-        (entry.coverage === undefined && entry.token === selected)));
-      return item ? requestEyes(item.token, {outline: needsOutline(item.token), valid}) : null;
-    }
-
-    function cancelEyes() {
-      if (active?.eyesOnly) cancel(active);
+    function cancelOutline() {
+      if (active?.coverageOnly) cancel(active);
     }
 
     function dispose() {
@@ -179,7 +166,7 @@
       cache.clear();
     }
 
-    return {replace, apply, requestEyes, requestOutline, cancelEyes, dispose};
+    return {replace, apply, requestOutline, cancelOutline, dispose};
   }
 
   const api = {createFaceResolution};

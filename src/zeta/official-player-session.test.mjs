@@ -223,7 +223,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
     ZetaOfficialHoverPolicy: {...hoverPolicy, project: () => []},
     ZetaOfficialCheek: {createCheekSession({begin}) { beginCheek = begin; }}, ZetaOfficialCheekView: {createCheekView() {}},
     ZetaOfficialHair: {createHairSession({begin}) { beginHair = begin; }}, ZetaOfficialHairView: {createHairView() {}},
-    ZetaOfficialTouchRouter: {createTouchRouter() {}}, ZetaOfficialGazeView: {createGaze() {}},
+    ZetaOfficialTouchRouter: {createTouchRouter() {}},
     ZetaOfficialCheekPointer: {mount() { pointers++; return () => {}; }}
   };
   const run = name => runInNewContext(readFileSync(new URL(name, import.meta.url), 'utf8'), context);

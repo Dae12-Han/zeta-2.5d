@@ -1,10 +1,11 @@
 import {FaceAuto} from './face-auto.mjs';
-import {detectEyes,zonesForFace} from './official-zones.mjs';
+import {portraitFaceCrop} from './face-geometry.mjs';
+import {zonesForFace} from './official-zones.mjs';
 
 const detector=new FaceAuto();
 let request;
 // Use the decoded bitmap once. Keep only binary coverage, not image colours.
-// The coarser bands are still used for conservative gaze occlusion tests.
+// Coarser bands help reject overlap with a foreground portrait.
 function silhouette(image,diagnosis,outline){
  const {width,height}=image;
  const scale=Math.min(1,Math.sqrt(4000000/(width*height)));
@@ -33,7 +34,7 @@ function silhouette(image,diagnosis,outline){
   return bands;
  }catch{return null;}
 }
-async function detect(url,signal,diagnosis,eyesOnly,outline){
+async function detect(url,signal,diagnosis,coverageOnly,outline){
  const source=new URL(url);
  if(source.origin!=='https://assets-labs.zeta-ai.io'||!source.pathname.startsWith('/assets/')||
     source.username||source.password)throw new Error('Unsupported sprite');
@@ -49,16 +50,19 @@ async function detect(url,signal,diagnosis,eyesOnly,outline){
   signal.throwIfAborted();
   if(image.width*image.height>24000000)throw new Error('Image too large');
   diagnosis.bands=silhouette(image,diagnosis,outline);
+  if(coverageOnly)return null;
   diagnosis.stage="모델 로드";
   await detector.detector();
   diagnosis.stage="얼굴 분석 "+image.width+"×"+image.height;
   signal.throwIfAborted();
-  const face=await detector.detect(image);
-  if(eyesOnly && face){
-   const {width,height}=image;
-   return {width,height,eyes:detectEyes(face.points,width,height)};
-  }
-  return face && zonesForFace(face,image.width,image.height);
+  const {width,height}=image;
+  const measure=face=>face && zonesForFace(face,width,height);
+  const result=measure(await detector.detect(image));
+  if(result)return result;
+  const crop=diagnosis.coverage && portraitFaceCrop(diagnosis.coverage);
+  if(!crop)return result;
+  signal.throwIfAborted();
+  return measure(await detector.detect(image,crop)) ?? result;
  }finally{
   image.close();
  }
@@ -76,7 +80,7 @@ function connect(event){
   const controller=request=new AbortController();
   const diagnosis={stage:"이미지 주소"};
   let face=null;
-  try{face=await detect(data.url,controller.signal,diagnosis,data.eyesOnly,data.outline);}catch{/* A failed detection has no hit areas. */}
+  try{face=await detect(data.url,controller.signal,diagnosis,data.coverageOnly,data.outline);}catch{/* A failed detection has no hit areas. */}
   if(!controller.signal.aborted)port.postMessage({id:data.id,face,...diagnosis});
  };
  port.postMessage({ready:true});

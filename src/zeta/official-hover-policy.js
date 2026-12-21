@@ -17,21 +17,6 @@
       zones: face.zones.map(z => ({...z, x: z.x * sx, y: z.y * sy, rx: z.rx * sx, ry: z.ry * sy}))};
   }
 
-  // The same bitmap can appear at multiple densities in a single scene.
-  // Keep eye landmarks separate from editable and persisted touch zones.
-  function scaleEyes(eyes, bitmap, {width, height}) {
-    if (!eyes || (bitmap.width === width && bitmap.height === height)) return eyes;
-    const sx = width / bitmap.width, sy = height / bitmap.height;
-    // Each natural dimension is truncated independently. A single scale
-    // must fit both intervals before rounding, even on a tall portrait.
-    const scale = Math.max(sx, sy);
-    if (scale >= (width + 1) / bitmap.width || scale >= (height + 1) / bitmap.height) return null;
-    const point = p => ({x: p.x * sx, y: p.y * sy});
-    return eyes.map(({center, radius, outline}) => ({
-      center: point(center), radius: radius * Math.min(sx, sy), outline: outline.map(point)
-    }));
-  }
-
   function placement(face, rect, position = '50% 50%') {
     const scale = Math.min(rect.width / face.width, rect.height / face.height);
     const width = face.width * scale;
@@ -115,7 +100,7 @@
     return {match: hit.zone === nearby?.zone ? {...hit, near: true} : {...hit, onPortrait: true}};
   }
 
-  const api = {scaleFace, scaleEyes, placement, project, pickUnique, pickPortrait, pickTouch};
+  const api = {scaleFace, placement, project, pickUnique, pickPortrait, pickTouch};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.ZetaOfficialHoverPolicy = Object.freeze(api);
 })();
