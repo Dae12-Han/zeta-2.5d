@@ -109,7 +109,7 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
    if (initialEditor && input !== initialEditor) fail('draft_changed', '답장 입력창이 바뀌었어요. 내용을 확인한 뒤 다시 담아 주세요.');
    const before = read(input);
    const text = appendAction(before, action, input.maxLength >= 0 ? input.maxLength : undefined);
-   if (text === before) return {text, changed: false};
+   if (text === before) return {changed: false};
    input.focus({preventScroll: true});
    checkBeforeWrite(isCurrent);
    if (editor() !== input || !writable(input) || read(input) !== before) {
@@ -157,7 +157,7 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
    if (editor() !== input || read(input) !== expected) {
     fail('write_rejected', '입력창이 바뀌었어요. 담긴 문장을 직접 확인해 주세요.');
    }
-   return {text, changed: true};
+   return {changed: true};
   }
  };
 }
