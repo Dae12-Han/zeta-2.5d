@@ -128,6 +128,7 @@
     const scene={dialogue,sprite,line,nodes,replyForm};
     return {
       snapshot:{key,dialogue:identity(dialogue),line,sprite:chosen},
+      actorName:sprite.image.alt,
       pointed:!!fallback,editor,
       matchesActor:actor=>actor.image===sprite.image && actor.url===sprite.url &&
         actor.name===sprite.name && actor.dialogue===dialogue,

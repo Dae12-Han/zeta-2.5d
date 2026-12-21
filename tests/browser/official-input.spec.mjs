@@ -5,9 +5,12 @@ import path from 'node:path';
 const extension=path.resolve('dist/extension');
 const room='https://labs.zeta-ai.io/ko/vn/rooms/test';
 const toggle={name:'캐릭터 터치'};
-const action='*볼을 손가락으로 콕 찌른다.*';
-const pullAction='*볼을 살짝 잡아당긴다.*';
-const hairAction='*머리를 부드럽게 쓰다듬는다.*';
+const action='*인물의 볼을 손가락으로 콕 찌른다.*';
+const pullAction='*인물의 볼을 살짝 잡아당긴다.*';
+const hairAction='*인물의 머리를 부드럽게 쓰다듬는다.*';
+const secondTap = '*둘째의 볼을 손가락으로 콕 찌른다.*';
+const secondPull = '*둘째의 볼을 살짝 잡아당긴다.*';
+const secondHair = '*둘째의 머리를 부드럽게 쓰다듬는다.*';
 const html=`<!doctype html><meta charset=utf-8>
 <main><img alt="인물" width="230" height="300" style="object-fit:contain"
  src="https://assets-labs.zeta-ai.io/assets/actor.webp">
@@ -1487,7 +1490,7 @@ test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignore
     await page.mouse.move(x + 3, y);
     await expect(page.locator('img[alt="둘째"] + canvas')).toBeVisible();
     await page.mouse.up();
-    await expect(page.locator('textarea')).toHaveValue(pullAction);
+    await expect(page.locator('textarea')).toHaveValue(secondPull);
     await expect(page.locator('main canvas')).toHaveCount(0);
     await page.locator('textarea').fill('');
     await page.mouse.move(x, y);
@@ -4227,7 +4230,7 @@ test('calibration and FR-18: simultaneous 1x and 2x copies update in both direct
       saved = next;
     }
     await touch(page, saved[1], 'left');
-    await expect(page.locator('textarea')).toHaveValue(action);
+    await expect(page.locator('textarea')).toHaveValue('*복사본의 볼을 손가락으로 콕 찌른다.*');
     await setup();
     expect(await centers()).toEqual(saved);
     await expect(page.locator('[data-zeta-official-touch] iframe')).toHaveCount(0);
@@ -4513,6 +4516,38 @@ async function shadowStage(page) {
   }, shadowFilter(4));
 }
 
+for (const prefix of ['', '이'.repeat(80)]) test('T52: consecutive strokes distinguish actor names' +
+  (prefix ? ' with a shared 80-character prefix' : ''), async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    const names = [prefix + '인물', prefix + '둘째'];
+    await page.locator('main img').evaluateAll((images, labels) => {
+      images.forEach((image, index) => { image.alt = labels[index]; });
+    }, names);
+    await page.locator('section').evaluate((section, name) => {
+      const speaker = document.createElement('p');
+      speaker.textContent = name;
+      section.prepend(speaker);
+    }, names[1]);
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    const hair = page.locator('[data-zone=hair]');
+    await expect(hair).toHaveCount(2);
+    const strokes = names.map(name => '*' + name + '의 머리를 부드럽게 쓰다듬는다.*');
+    for (const index of [0, 0, 1]) {
+      const box = await hair.nth(index).boundingBox();
+      await touch(page, {x: box.x + box.width / 2, y: box.y + box.height / 2}, 'hair');
+      const lines = index === 0 ? ['원문', strokes[0]] : ['원문', ...strokes];
+      await expect(editor).toHaveValue(lines.join('\n'), {timeout: 2000});
+      await expect(page.locator('main canvas:not([data-zeta-gaze])')).toHaveCount(0);
+    }
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('reply brightness expires when dialogue wrappers switch around a shared editor', async () => {
   const context = await open('', extension, 2);
   try {
@@ -4710,7 +4745,7 @@ test('reply brightness follows clicks and drags, restoring the last selection on
     await expect(first).toHaveCSS('filter', bright);
     await drag(hair, second, first);
     await page.mouse.up();
-    await expect(editor).toHaveValue([action, pullAction, hairAction].join('\n'));
+    await expect(editor).toHaveValue([action, pullAction, secondHair].join('\n'));
     await expect(second).toHaveCSS('filter', bright);
     await expect(first).toHaveCSS('filter', dim);
     // A transient line also retires the retained highlight after a successful drag.
@@ -4837,10 +4872,10 @@ test('official VN shadow: transparent stage, empty reply, two overlapping sprite
     await page.mouse.move(other.x + 4, other.y, {steps: 4});
     await page.waitForTimeout(180);
     await page.mouse.up();
-    await expect(editor).toHaveValue(action + '\n' + pullAction);
+    await expect(editor).toHaveValue(action + '\n' + secondPull);
     const head = await point('hair', 0);
     await touch(page, head, 'hair');
-    await expect(editor).toHaveValue(action + '\n' + pullAction + '\n' + hairAction);
+    await expect(editor).toHaveValue(action + '\n' + secondPull + '\n' + hairAction);
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
     await page.mouse.move(cheek.x, cheek.y);
@@ -4854,7 +4889,7 @@ test('official VN shadow: transparent stage, empty reply, two overlapping sprite
     await expect(first).toHaveCSS('mask-image', 'none');
     await page.mouse.click(cheek.x, cheek.y);
     await expect(page.locator('body')).toHaveAttribute('data-progress', '1');
-    await expect(editor).toHaveValue(action + '\n' + pullAction + '\n' + hairAction);
+    await expect(editor).toHaveValue(action + '\n' + secondPull + '\n' + hairAction);
   } finally { await context.close(); }
 });
 
@@ -4881,7 +4916,7 @@ test('official VN shadow: pending outline must not block saved actors or overwri
     const left = markers.first();
     const top = (await left.boundingBox()).y;
     await markers.last().click({force: true});
-    await expect(page.locator('textarea')).toHaveValue(action);
+    await expect(page.locator('textarea')).toHaveValue(secondTap);
     await calibrationButton(page, '위치 보정').click();
     await calibrationButton(page, '1. 인물').click();
     await adjustCheek(page);
@@ -4896,7 +4931,7 @@ test('official VN shadow: pending outline must not block saved actors or overwri
     await expect(gaze).toHaveCount(1);
     expect((await left.boundingBox()).y).toBe(moved);
     expect(calls).toBe(1);
-    await expect(page.locator('textarea')).toHaveValue(action);
+    await expect(page.locator('textarea')).toHaveValue(secondTap);
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
   } finally {
@@ -5000,12 +5035,12 @@ test('T07/T28: release hair strokes and outward cheek pulls on the empty VN stag
     };
     for (const args of [['right', 0, 52, 17], ['left', 1, -48, 5], ['right', 1, 98, 14]]) {
       await drag(...args);
-      await expect(editor).toHaveValue('원문\n' + pullAction, {timeout: 1500});
+      await expect(editor).toHaveValue('원문\n' + (args[1] === 0 ? pullAction : secondPull), {timeout: 1500});
     }
     await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
     for (const [index, dx, dy] of [[1, 98, 14], [0, -98, 0], [0, 0, -35]]) {
       await drag('hair', index, dx, dy);
-      await expect(editor).toHaveValue('원문\n' + hairAction, {timeout: 1500});
+      await expect(editor).toHaveValue('원문\n' + (index === 0 ? hairAction : secondHair), {timeout: 1500});
       await expect(page.locator('main img').nth(index).locator('..')).toHaveCSS('filter', 'brightness(1)');
       await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
     }

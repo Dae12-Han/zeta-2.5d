@@ -131,7 +131,7 @@
         if (finished || active !== press) return false;
         finished = true;
         try {
-          const text = target ? actionText(value) : value;
+          const text = target ? actionText(value, scene.actorName) : value;
           if (preview || (target && !text) || !valid()) return false;
           const result = await scene.stage(text, current);
           return active === press && !invalid && result.changed;
