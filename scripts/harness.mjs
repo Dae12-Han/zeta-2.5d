@@ -10,7 +10,6 @@ import {isDeepStrictEqual, parseArgs} from 'node:util';
 
 const skills = ['scope-guard', 'pr-review', 'pjt-dev-spec'];
 const findings = ['defect', 'caught', 'missed', 'inconclusive'];
-const folder = () => process.env.ZETA_HARNESS_DIR ? resolve(process.env.ZETA_HARNESS_DIR) : sharedFolder();
 const now = () => new Date().toISOString();
 const disabled = () => Boolean(process.env.CI) || process.env.ZETA_HARNESS === 'off';
 
@@ -23,7 +22,12 @@ function sharedFolder() {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
   }).replace(/\r?\n$/, '');
   ensure(common, 'Git 공용 폴더를 찾을 수 없습니다.');
-  const dir = resolve(common, 'zeta-harness');
+  return resolve(common, 'zeta-harness');
+}
+
+function folder() {
+  if (process.env.ZETA_HARNESS_DIR) return resolve(process.env.ZETA_HARNESS_DIR);
+  const dir = sharedFolder();
   ensure(!lstatSync(dir, {throwIfNoEntry: false})?.isSymbolicLink(), '공용 기록 폴더가 심볼릭 링크입니다.');
   return dir;
 }
@@ -261,7 +265,7 @@ function collectFiles(candidates, all, destination = null) {
 
 function migrate() {
   ensure(!process.env.ZETA_HARNESS_DIR, '이관할 때는 ZETA_HARNESS_DIR 설정을 해제하세요.');
-  const directory = sharedFolder();
+  const directory = folder();
   mkdirSync(directory, {recursive: true, mode: 0o700});
   const target = realpathSync(directory);
   const {files, report} = collectFiles([...legacyFolders(), target], true, target);
@@ -309,9 +313,10 @@ function matchesFile(path, event) {
 }
 
 function readEvents(all) {
-  const directory = folder();
-  const candidates = all ? [...legacyFolders(), directory] : [directory];
-  if (all && process.env.ZETA_HARNESS_DIR) candidates.push(sharedFolder());
+  const directory = all ? sharedFolder() : folder();
+  const candidates = all ? legacyFolders() : [];
+  if (all && process.env.ZETA_HARNESS_DIR) candidates.push(folder());
+  candidates.push(directory);
   const {files, ambiguousTaskIds, report} = collectFiles(new Set(candidates), all);
   const {skippedFiles, ...info} = report;
   const events = [];

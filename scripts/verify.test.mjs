@@ -393,6 +393,33 @@ test('shared records survive removal of the worktree that started and verified a
   });
 });
 
+test('worktree summary skips a linked shared folder and still reads the remaining records', t => {
+  withWorktrees(t, ({root, shared, summary, all}) => {
+    t.mock.method(console, 'warn', () => {});
+    const legacy = join(root, '.harness');
+    const common = join(root, '.git', 'zeta-harness');
+    process.env.ZETA_HARNESS_DIR = legacy;
+    harness('start', 'review', '--pr', '74');
+    process.env.ZETA_HARNESS_DIR = shared;
+    harness('start', 'design', '--pr', '89');
+    symlinkSync(shared, common, 'junction');
+
+    delete process.env.ZETA_HARNESS_DIR;
+    const automatic = all();
+    assert.deepEqual(automatic.skippedDirectories, [common]);
+    assert.equal(automatic.tasks, 1);
+    assert.equal(all('--pr', '74').tasks, 1);
+    assert.throws(() => summary(), /심볼릭 링크/);
+    assert.throws(() => harness('start', 'review'), /심볼릭 링크/);
+    assert.throws(() => harness('migrate'), /심볼릭 링크/);
+
+    process.env.ZETA_HARNESS_DIR = shared;
+    const explicit = all();
+    assert.deepEqual(explicit.skippedDirectories, [common]);
+    assert.equal(explicit.tasks, 2);
+  });
+});
+
 test('migration preserves original bytes, distinct attempts and open tasks after worktree removal', t => {
   withWorktrees(t, ({root, linked, summary, all, git}) => {
     const legacy = join(linked, '.harness');
