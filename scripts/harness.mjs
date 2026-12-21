@@ -189,6 +189,7 @@ function collectFiles(candidates, all, destination = null) {
   const skippedDirectories = [];
   const files = new Map();
   const conflicts = new Set();
+  const ambiguousTaskIds = new Set();
   let skippedFiles = 0;
   let duplicateFiles = 0;
   const configured = process.env.ZETA_HARNESS_DIR ? folder() : null;
@@ -229,6 +230,7 @@ function collectFiles(candidates, all, destination = null) {
         files.set(name, {event, data, sources: [dir]});
       } else if (!isDeepStrictEqual(previous.event, event)) {
         conflicts.add(name);
+        if (event.type === 'finish' && previous.event.pr !== event.pr) ambiguousTaskIds.add(event.id);
       } else {
         previous.sources.push(dir);
       }
@@ -239,7 +241,10 @@ function collectFiles(candidates, all, destination = null) {
     if (event.type !== 'finish') continue;
     const startName = event.id + '.start.json';
     const start = files.get(startName)?.event;
-    if (!conflicts.has(startName) && start?.pr && event.pr && start.pr !== event.pr) conflicts.add(name);
+    if (!conflicts.has(startName) && start?.pr && event.pr && start.pr !== event.pr) {
+      conflicts.add(name);
+      ambiguousTaskIds.add(event.id);
+    }
   }
   for (const name of conflicts) files.delete(name);
   for (const {sources} of files.values()) {
@@ -249,8 +254,9 @@ function collectFiles(candidates, all, destination = null) {
   if (skippedFiles) console.warn(`[기록] 읽지 못하거나 지원하지 않는 파일 ${skippedFiles}건을 제외했습니다.`);
   if (skippedDirectories.length) console.warn(`[기록] 읽지 못하거나 지원하지 않는 폴더 ${skippedDirectories.length}곳을 제외했습니다.`);
   if (conflicts.size) console.warn(`[기록] 내용이 충돌하는 기록 ${conflicts.size}건을 제외했습니다.`);
-  return {files, directories: [...directories], skippedDirectories, skippedFiles, duplicateFiles,
+  const report = {directories: [...directories], skippedDirectories, skippedFiles, duplicateFiles,
     conflicts: [...conflicts]};
+  return {files, ambiguousTaskIds, report};
 }
 
 function migrate() {
@@ -258,7 +264,7 @@ function migrate() {
   const directory = sharedFolder();
   mkdirSync(directory, {recursive: true, mode: 0o700});
   const target = realpathSync(directory);
-  const {files, ...report} = collectFiles([...legacyFolders(), target], true, target);
+  const {files, report} = collectFiles([...legacyFolders(), target], true, target);
   report.directories = report.directories.filter(dir => dir !== target);
   // A conflicting start or finish makes the whole task ambiguous across stores.
   const blocked = new Set();
@@ -306,25 +312,27 @@ function readEvents(all) {
   const directory = folder();
   const candidates = all ? [...legacyFolders(), directory] : [directory];
   if (all && process.env.ZETA_HARNESS_DIR) candidates.push(sharedFolder());
-  const {files, skippedFiles, ...info} = collectFiles(new Set(candidates), all);
+  const {files, ambiguousTaskIds, report} = collectFiles(new Set(candidates), all);
+  const {skippedFiles, ...info} = report;
   const events = [];
   for (const {event, sources} of files.values()) {
     if (event.type === 'finish') event.observations = distinctObservations(event.observations);
     if (all) event.directories = sources;
     events.push(event);
   }
-  return {events, source: all ? info : {directory}, skippedFiles};
+  return {events, ambiguousTaskIds, source: all ? info : {directory}, skippedFiles};
 }
 
 function summary(options) {
   const pr = number(options.pr, 1);
-  const {events, source, skippedFiles} = readEvents(options['all-worktrees']);
+  const {events, ambiguousTaskIds, source, skippedFiles} = readEvents(options['all-worktrees']);
   const ends = new Map(events.filter(e => e.type === 'finish').map(e => [e.id, e]));
   const tasks = events.filter(e => e.type === 'start').map(start => {
     const end = ends.get(start.id);
     return {id: start.id, pr: end?.pr ?? start.pr, start, end};
   }).filter(t => !pr || t.pr === pr);
-  const ids = new Set(tasks.map(t => t.id));
+  // Runs contain only a task ID. A remaining start cannot disambiguate conflicting PRs.
+  const ids = new Set(tasks.map(t => t.id).filter(id => !ambiguousTaskIds.has(id)));
   const runs = events.filter(e => e.type === 'verify' && (!pr || ids.has(e.id)));
   const closed = tasks.filter(t => t.end).map(t => t.end);
   const measured = closed.filter(e => e.tokens !== null);

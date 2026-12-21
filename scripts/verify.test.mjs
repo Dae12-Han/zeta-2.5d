@@ -478,29 +478,40 @@ test('migration holds the whole conflicting task while preserving unrelated work
     const start = JSON.parse(readFileSync(join(common, name), 'utf8'));
     const legacy = join(linked, '.harness');
     process.env.ZETA_HARNESS_DIR = legacy;
-    harness('start', 'design', '--pr', '33');
+    const independent = harness('start', 'design', '--pr', '33');
+    process.env.ZETA_TASK = independent;
+    recordVerification({mode: 'verify', durationMs: 8, passed: true});
     writeFileSync(join(legacy, name), JSON.stringify({...start, pr: 22}));
     process.env.ZETA_TASK = id;
-    recordVerification({mode: 'verify', durationMs: 12, passed: true});
+    recordVerification({mode: 'verify', durationMs: 12, passed: false});
     harness('finish', id, '--defect', 'AGENTS.md|T1|two writes');
     delete process.env.ZETA_HARNESS_DIR;
     const report = harness('migrate');
     assert.equal(summary('--pr', '11').open, 1);
     assert.equal(summary('--pr', '22').tasks, 0);
-    assert.equal(summary().runs.length, 0);
+    assert.deepEqual(summary().runs.map(run => run.id), [independent]);
     assert.equal(summary('--pr', '33').open, 1);
-    assert.equal(report.copied, 1);
+    assert.equal(report.copied, 2);
     assert.deepEqual(report.conflicts, [name]);
     assert.equal(harness('migrate').copied, 0);
     // A split finish must not redirect a pre-existing PR even without a duplicate filename.
     rmSync(join(legacy, name));
     assert.equal(all('--pr', '11').open, 1);
     assert.equal(all('--pr', '22').tasks, 0);
+    assert.equal(all('--pr', '11').runs.length, 0);
+    assert.equal(all('--pr', '22').runs.length, 0);
+    assert.equal(all('--pr', '33').verification.verify.passed, 1);
+    const pending = all();
+    assert.equal(pending.verification.verify.failed, 1);
+    assert.equal(pending.unlinkedRuns, 1);
     assert.equal(harness('migrate').copied, 0);
     assert.equal(summary('--pr', '11').open, 1);
     const finish = join(legacy, id + '.finish.json');
     writeFileSync(finish, JSON.stringify({...JSON.parse(readFileSync(finish, 'utf8')), pr: 11}));
+    assert.equal(all('--pr', '11').verification.verify.failed, 1);
+    assert.equal(all().unlinkedRuns, 0);
     assert.equal(harness('migrate').copied, 2);
+    assert.equal(all('--pr', '11').verification.verify.attempts, 1);
     assert.equal(summary('--pr', '11').done, 1);
     assert.equal(summary('--pr', '11').runs.length, 1);
     assert.equal(harness('migrate').copied, 0);
@@ -532,5 +543,29 @@ test('worktree runs without a usable start stay unlinked until the start is rest
     writeFileSync(source, data);
     assert.equal(summary('--pr', '11').runs.length, 1);
     assert.equal(summary().unlinkedRuns, 0);
+  });
+});
+
+test('worktree finish copies only make verification attribution ambiguous when PR numbers disagree', t => {
+  withWorktrees(t, ({linked, all, summary}) => {
+    t.mock.method(console, 'warn', () => {});
+    const id = harness('start', 'review', '--pr', '11');
+    process.env.ZETA_TASK = id;
+    recordVerification({mode: 'verify', durationMs: 5, passed: true});
+    harness('finish', id);
+    const name = id + '.finish.json';
+    const common = join(summary().directory, name);
+    const end = JSON.parse(readFileSync(common, 'utf8'));
+    const legacy = join(linked, '.harness');
+    process.env.ZETA_HARNESS_DIR = legacy;
+    harness('start', 'design');
+    copyFileSync(common, join(legacy, name));
+    delete process.env.ZETA_HARNESS_DIR;
+    for (const [pr, expected] of [[11, 1], [22, 0], [11, 1]]) {
+      writeFileSync(common, JSON.stringify({...end, pr, tokens: 12}));
+      assert.deepEqual(all().conflicts, [name]);
+      assert.equal(all('--pr', '11').runs.length, expected);
+      assert.equal(all().unlinkedRuns, 1 - expected);
+    }
   });
 });
