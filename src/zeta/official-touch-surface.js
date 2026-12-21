@@ -228,7 +228,7 @@
     if (padding && !shadow) return null;
     const layer = shadow?.layer ?? canvas;
     Object.assign(layer.style, {zIndex: style.zIndex, filter: style.filter, mixBlendMode: style.mixBlendMode});
-    const effect = {overlay, image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height, left, top,
+    const effect = {overlay, image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height,
       url: image.currentSrc || image.src,
       filter: style.filter, position: style.objectPosition, dx: 0, dy: 0, clips: [],
       original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};

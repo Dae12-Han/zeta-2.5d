@@ -42,10 +42,6 @@ function findEditor(doc, binding) {
  return {node, hasVisibleEditor: visible.length > 0};
 }
 
-function officialEditor(doc, binding = {}) {
- return findEditor(doc, binding).node;
-}
-
 function read(input) {
  if (input.tagName === 'TEXTAREA') return input.value;
  // Chromium inserts before the final caret placeholder (a <br> or a
@@ -166,7 +162,7 @@ function createOfficialComposer({doc = document, signal, binding = {}}) {
  };
 }
 
-const api = {appendAction, officialEditor, createOfficialComposer};
+const api = {appendAction, createOfficialComposer};
 if (typeof module === 'object' && module.exports) module.exports = api;
 else globalThis.ZetaOfficialInput = Object.freeze(api);
 })();

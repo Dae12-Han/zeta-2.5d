@@ -97,7 +97,7 @@
       const mesh = hairMesh(zone, field);
       if (!mesh || surface.ctx.isContextLost()) return false;
       draw(surface, patch, mesh);
-      if (current !== effect || !surface.publish(offset) || current !== effect) return false;
+      if (current !== effect || !surface.publish() || current !== effect) return false;
       effect.x = offset.x;
       effect.y = offset.y;
       effect.last = mesh.field;
@@ -131,7 +131,7 @@
             }
           }
           effect.drawn = blending || returned ? null : frame;
-        } else if (effect.last && !effect.surface.publish(offset)) {
+        } else if (effect.last && !effect.surface.publish()) {
           // Ancestor clips can change without moving the image or the hand.
           // Reuse the painted canvas and only refresh its placement and mask.
           return effect.stop();
