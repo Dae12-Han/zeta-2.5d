@@ -4349,6 +4349,59 @@ async function officialShadow(image, px) {
   }, shadowFilter(px));
 }
 
+test('official VN shadow: browser zoom permits layout rounding and still rejects a resized patch', async ({}, info) => {
+  const helper = info.outputPath('zoom-helper');
+  await mkdir(helper, {recursive: true});
+  // Only this temporary profile needs a worker to set Chrome's browser zoom.
+  await writeFile(path.join(helper, 'manifest.json'), JSON.stringify({
+    manifest_version: 3, name: 'Zoom test helper', version: '1.0',
+    permissions: ['tabs'], background: {service_worker: 'zoom.js'}
+  }));
+  await writeFile(path.join(helper, 'zoom.js'), '');
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chromium', viewport: null,
+    args: ['--disable-extensions-except=' + helper, '--load-extension=' + helper]
+  });
+  try {
+    const page = context.pages()[0];
+    const url = 'https://layout.test/';
+    await page.route(url, route => route.fulfill({contentType: 'text/html', body: '<!doctype html>'}));
+    await page.goto(url);
+    const initialDensity = await page.evaluate(() => devicePixelRatio);
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    await worker.evaluate(async url => {
+      const [tab] = await chrome.tabs.query({url});
+      await chrome.tabs.setZoom(tab.id, 1.1);
+    }, url);
+    await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBeCloseTo(initialDensity * 1.1);
+    await page.setContent('<body style="margin:0"><div style="position:relative;isolation:isolate">' +
+      '<img style="width:128px;height:128px;object-fit:contain;mix-blend-mode:plus-lighter;filter:' + shadowFilter(4) + '"></div>');
+    await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface.js')});
+    const result = await page.evaluate(async () => {
+      const bitmap = document.createElement('canvas');
+      bitmap.width = bitmap.height = 128;
+      const image = document.querySelector('img');
+      image.src = bitmap.toDataURL();
+      await image.decode();
+      const source = {x: 0, y: 0, width: 128, height: 128};
+      const patch = {left: 30, top: 32, width: 59, height: 31};
+      const surface = ZetaOfficialTouchSurface.openSurface({image, zone: {source, faceWidth: 96}, patch});
+      try {
+        const shown = surface.publish();
+        const measured = surface.ctx.canvas.getBoundingClientRect();
+        surface.ctx.canvas.style.width = '60px';
+        return {shown, resized: surface.publish(), width: measured.width, height: measured.height};
+      } finally {
+        surface.dispose();
+      }
+    });
+    expect(result.shown).toBe(true);
+    expect(result.resized).toBe(false);
+    expect(Math.abs(result.width - 59)).toBeLessThan(.0625);
+    expect(Math.abs(result.height - 31)).toBeLessThan(.0625);
+  } finally { await context.close(); }
+});
+
 test('official VN shadow: the replacement fades into the original without a dark edge', async () => {
   const browser = await chromium.launch({channel: 'chromium'});
   try {

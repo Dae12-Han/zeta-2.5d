@@ -356,11 +356,15 @@
 
   // CSS sizing and the canvas bitmap can change independently. Neither
   // invalidates the context when a page hides or resizes our replacement.
+  // Browser zoom can round the measured CSS size to a nearby layout unit.
+  // Allow that rounding while still rejecting a visible shift or resize.
+  const sameLayout = (actual, expected) => Math.abs(actual - expected) <= 1 / 16;
+
   function aligned(child, box, padding) {
     const rect = child.getBoundingClientRect();
     return getComputedStyle(child).pointerEvents === 'none' &&
-      ['left', 'top'].every(side => Math.abs(rect[side] - box[side] + padding) < .001) &&
-      ['width', 'height'].every(side => Math.abs(rect[side] - box[side] - 2 * padding) < .001);
+      ['left', 'top'].every(side => sameLayout(rect[side], box[side] - padding)) &&
+      ['width', 'height'].every(side => sameLayout(rect[side], box[side] + 2 * padding));
   }
 
   function patchBounds({canvas, layer, shadow, texture, width, height, filter}) {
@@ -374,8 +378,7 @@
     if (canvas.width !== texture.width || canvas.height !== texture.height ||
         !canvas.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) ||
         style.pointerEvents !== 'none' || style.filter !== filter) return null;
-    // A fractional translation can introduce float error in the DOMRect.
-    if (Math.abs(box.width - width) > .001 || Math.abs(box.height - height) > .001) return null;
+    if (!sameLayout(box.width, width) || !sameLayout(box.height, height)) return null;
     return box;
   }
 
