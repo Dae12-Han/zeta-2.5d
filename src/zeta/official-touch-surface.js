@@ -6,6 +6,7 @@
   // composition "source-over". Use the same property for paint and cleanup.
   const legacyMask = !globalThis.CSS?.supports('mask-mode', 'match-source');
   const maskImage = legacyMask ? '-webkit-mask-image' : 'mask-image';
+  const maskComposite = legacyMask ? '-webkit-mask-composite' : 'mask-composite';
 
   function defaultMask(style) {
     const size = legacyMask ? style.webkitMaskSize : style.maskSize;
@@ -228,7 +229,15 @@
     if (padding && !shadow) return null;
     const layer = shadow?.layer ?? canvas;
     Object.assign(layer.style, {zIndex: style.zIndex, filter: style.filter, mixBlendMode: style.mixBlendMode});
-    const effect = {overlay, image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height,
+    const feather = shadow && !overlay ? Math.min(6, width / 4, height / 4) : 0;
+    if (feather) {
+      // In an additive sprite stack the two masks can share the edge pixels.
+      // Their alpha weights must sum to one, including at the corners.
+      const fade = direction => `linear-gradient(to ${direction},transparent,black ${feather}px,black calc(100% - ${feather}px),transparent)`;
+      layer.style.setProperty(maskImage, fade('right') + ',' + fade('bottom'));
+      layer.style.setProperty(maskComposite, legacyMask ? 'source-in' : 'intersect');
+    }
+    const effect = {overlay, image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height, feather,
       url: image.currentSrc || image.src,
       filter: style.filter, position: style.objectPosition, dx: 0, dy: 0, clips: [],
       original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
@@ -253,10 +262,9 @@
 
   const snap = value => Math.round(value * devicePixelRatio) / devicePixelRatio;
 
-  function strip(direction, start, size) {
+  function strip(direction, start, size, feather) {
     const end = start + snap(size);
-    return 'linear-gradient(to ' + direction + ',black ' + start + 'px,transparent ' +
-      start + 'px ' + end + 'px,black ' + end + 'px)';
+    return `linear-gradient(to ${direction},black ${start}px,transparent ${start + feather}px ${end - feather}px,black ${end}px)`;
   }
 
   // Absolute siblings can skip overflow clips between an in-flow image and
@@ -394,7 +402,9 @@
       ctx.drawImage(texture, 0, 0);
       ctx.restore();
     }
-    const mask = strip('right', left - originX, effect.width) + ',' + strip('bottom', top - originY, effect.height);
+    const {feather} = effect;
+    const mask = strip('right', left - originX, effect.width, feather) + ',' +
+      strip('bottom', top - originY, effect.height, feather);
     if (effect.mask !== mask) {
       image.style.setProperty(maskImage, mask, 'important');
       effect.mask = mask;
