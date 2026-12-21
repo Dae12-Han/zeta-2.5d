@@ -10,11 +10,11 @@ export class FaceAuto {
     })().catch(e=>{this.model=null;throw e;});
     return this.model;
   }
-  async detect(image){
+  async detect(image,onlyWindow){
     const detector=await this.detector();
     const {width:w,height:h}=image;
-    const windows=[[0,0,w,h],[0,0,w,h*.5],[0,0,w,h*.3],[0,h*.25,w,h*.5],[0,h*.5,w,h*.5]];
-    if(h>w){
+    const windows=onlyWindow?[onlyWindow]:[[0,0,w,h],[0,0,w,h*.5],[0,0,w,h*.3],[0,h*.25,w,h*.5],[0,h*.5,w,h*.5]];
+    if(!onlyWindow&&h>w){
       const side=Math.min(w,h*.32);
       for(const cx of [.5,.32,.68]){
         const x=Math.max(0,Math.min(w-side,w*cx-side/2));

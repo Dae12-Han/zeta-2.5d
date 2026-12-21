@@ -12,3 +12,25 @@ export function describeFace(points){
   const bounds={x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)};
   return {anchors,bounds};
 }
+
+// A tall transparent sprite can have a large empty margin above its head.
+export function portraitEyeCrop({width,height,cols,rows,bits}){
+  if(width>=height)return null;
+  const threshold=Math.ceil(cols/12);
+  // Normalize the top edge so different sprite resolutions give the same crop.
+  const normalizedRows=Math.round(height/width*96);
+  for(let y=0;y<rows*.45;y++){
+    let opaque=0;
+    for(let x=0;x<cols;x++){
+      const pixel=y*cols+x;
+      if(bits[pixel>>3]&(1<<(pixel&7)))opaque++;
+    }
+    if(opaque<threshold)continue;
+    const top=Math.round(y/rows*normalizedRows)/normalizedRows;
+    if(top<.15)return null;
+    // Skip the empty margin and start below hair tips or ears.
+    const side=Math.min(width,height*.3);
+    return [(width-side)/2,height*(top+.08),side,side];
+  }
+  return null;
+}

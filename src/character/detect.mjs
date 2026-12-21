@@ -1,4 +1,5 @@
 import {FaceAuto} from './face-auto.mjs';
+import {portraitEyeCrop} from './face-geometry.mjs';
 import {detectEyes,zonesForFace} from './official-zones.mjs';
 
 const detector=new FaceAuto();
@@ -54,11 +55,15 @@ async function detect(url,signal,diagnosis,eyesOnly,outline){
   diagnosis.stage="얼굴 분석 "+image.width+"×"+image.height;
   signal.throwIfAborted();
   const face=await detector.detect(image);
-  if(eyesOnly && face){
-   const {width,height}=image;
-   return {width,height,eyes:detectEyes(face.points,width,height)};
-  }
-  return face && zonesForFace(face,image.width,image.height);
+  const {width,height}=image;
+  if(!eyesOnly)return face && zonesForFace(face,width,height);
+  const eyes=face && detectEyes(face.points,width,height);
+  if(eyes)return {width,height,eyes};
+  const crop=diagnosis.coverage && portraitEyeCrop(diagnosis.coverage);
+  if(!crop)return face && {width,height,eyes:null};
+  signal.throwIfAborted();
+  const focused=await detector.detect(image,crop);
+  return (face || focused) && {width,height,eyes:focused && detectEyes(focused.points,width,height)};
  }finally{
   image.close();
  }
