@@ -35,3 +35,18 @@ test('only supported gesture IDs select a fixed action', () => {
     assert.equal(draft.actionText(id), null);
   }
 });
+
+test('named actions stay on one line and deduplicate by the complete sentence', () => {
+  const hair = draft.actionText('M2', ' 하 루 ');
+  assert.equal(hair, '*하 루의 머리를 부드럽게 쓰다듬는다.*');
+  assert.equal(draft.actionText('M9', '봄'), '*봄의 볼을 손가락으로 콕 찌른다.*');
+  assert.equal(draft.actionText('M10', '봄'), '*봄의 볼을 살짝 잡아당긴다.*');
+  assert.equal(draft.actionText('unknown', '봄'), null);
+  for (const name of [null, '', '  ', 'A*B', 'A\nB', 'A\u2028B', 'A\u202eB']) {
+    assert.equal(draft.actionText('M9', name), tap);
+  }
+  assert.deepEqual(composeDraft(hair, hair), {text: hair});
+  const next = draft.actionText('M2', '봄');
+  assert.deepEqual(composeDraft(hair, next), {text: hair + '\n' + next});
+  assert.deepEqual(composeDraft(hair, next, hair.length + next.length), {error: 'too_long'});
+});

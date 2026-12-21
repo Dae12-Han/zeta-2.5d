@@ -220,6 +220,7 @@
   const start=capture(roomKey(),editor,selected);
   if(!start||start.snapshot.key!==owner.room)return null;
   return {
+   actorName:start.snapshot.sprite.name,
    hasEditor:!!editor,hasVisibleEditor,
    composing:composer.isComposing(),
    focused:!!editor&&editor===document.activeElement,
