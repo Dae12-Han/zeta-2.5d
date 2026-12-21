@@ -4650,6 +4650,7 @@ test('reply brightness follows the active editor while the old editor stays visi
     await expect(other).toHaveCSS('filter', 'brightness(1)');
     await original.evaluate(editor => { editor.placeholder = '행동이나 대사를 입력하세요'; });
     await expect(other).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toContainText('입력창을 하나만');
     await page.mouse.up();
     await expect(stack).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
     await expect(original).toHaveValue('기존 초안');

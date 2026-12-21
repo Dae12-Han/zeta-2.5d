@@ -111,17 +111,20 @@
         return active === press && !invalid && watch.valid() && scene.sameScene();
       }
 
-      function valid() {
-        if (!current()) {
-          release();
-          return false;
-        }
-        if (preview) return true;
+      function editorCurrent() {
         const editor = scene.editorState();
         if (editor === 'same') return true;
         release();
         notify(editor);
         return false;
+      }
+
+      function valid() {
+        if (!current()) {
+          release();
+          return false;
+        }
+        return preview || editorCurrent();
       }
 
       async function commit(value) {
@@ -143,7 +146,7 @@
       const press = {
         preview, valid, cancel: release, commit, select,
         refreshEditor() {
-          if (pending && scene.editorState() !== 'same') invalidate();
+          if (pending && !editorCurrent()) onInvalid?.();
         },
         watchView: (generation, callback) => active === press ? watchView(scene, generation, callback) : null
       };
