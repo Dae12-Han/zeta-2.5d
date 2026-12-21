@@ -6,6 +6,7 @@
   // composition "source-over". Use the same property for paint and cleanup.
   const legacyMask = !globalThis.CSS?.supports('mask-mode', 'match-source');
   const maskImage = legacyMask ? '-webkit-mask-image' : 'mask-image';
+  const maskComposite = legacyMask ? '-webkit-mask-composite' : 'mask-composite';
 
   function defaultMask(style) {
     const size = legacyMask ? style.webkitMaskSize : style.maskSize;
@@ -164,11 +165,15 @@
     };
   }
 
-  function supportsSurface(image, style = getComputedStyle(image)) {
+  function surfaceShift(image, style) {
     // A gesture may be re-grabbed while our own mask is still recovering.
     const effect = owners.get(image);
-    return Boolean(translations(image, style) &&
-      (style.getPropertyValue(maskImage) === 'none' || (effect && ownsMask(effect))));
+    if (style.getPropertyValue(maskImage) !== 'none' && !(effect && ownsMask(effect))) return null;
+    return translations(image, style);
+  }
+
+  function supportsSurface(image, style = getComputedStyle(image)) {
+    return Boolean(surfaceShift(image, style));
   }
 
   // A shadow needs alpha from neighbouring pixels. Copy the surrounding
@@ -196,39 +201,58 @@
     return {layer, ring, ctx, padding, bitmapWidth: ring.width, bitmapHeight: ring.height};
   }
 
-  function openSurface({image, zone, patch, overlay = false}) {
+  function openSurface({image, zone, patch, overlay = false, edgeFeather = 6}) {
     if (!image || owners.has(image)) return null;
     const {source} = zone;
     const style = getComputedStyle(image);
-    if (!supportsSurface(image, style) || !(zone.faceWidth > 0)) return null;
+    const shift = surfaceShift(image, style);
+    if (!shift || !(zone.faceWidth > 0)) return null;
     const rect = image.getBoundingClientRect();
     const bounds = surfaceBounds(zone, rect, patch);
     if (bounds.issue) return null;
     const {x, y, width, height, extent} = bounds;
-    // Supersample shared edges at high DPI within the existing texture budget.
-    const density = Math.min(2 * Math.max(1, devicePixelRatio), 1024 / extent);
+    const padding = shadowPadding(style);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(width * density);
-    canvas.height = Math.round(height * density);
-    // Crop the already loaded sprite once. No pixel readback or second image request.
     const texture = canvas.cloneNode();
     const crop = texture.getContext('2d'), ctx = canvas.getContext('2d');
     if (!ctx || !crop) return null;
     const left = rect.left + x, top = rect.top + y;
-    // Crop in destination space. With a 2x srcset the decoded bitmap can be
-    // twice the natural dimensions used by the editor and the displayed box.
-    const sx = texture.width / width, sy = texture.height / height;
-    crop.drawImage(image, (source.x - left) * sx, (source.y - top) * sy,
-      source.width * sx, source.height * sy);
+    let density;
+
+    function sampleTexture({tx, ty}) {
+      // A gaze patch in an additive stack also copies stationary pixels.
+      // Move between screen density and supersampling as its alignment changes.
+      const aligned = tx === snap(tx) && ty === snap(ty);
+      const supersample = overlay && padding && aligned ? 1 : 2;
+      const next = Math.min(supersample * Math.max(1, devicePixelRatio), 1024 / extent);
+      if (next === density) return;
+      density = next;
+      texture.width = canvas.width = Math.round(width * density);
+      texture.height = canvas.height = Math.round(height * density);
+      // Crop in destination space so a srcset bitmap can have more pixels
+      // than the natural dimensions used to place the sprite.
+      const sx = texture.width / width, sy = texture.height / height;
+      crop.drawImage(image, (source.x - left) * sx, (source.y - top) * sy,
+        source.width * sx, source.height * sy);
+    }
+
+    sampleTexture(shift);
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'all:initial;display:block;position:absolute;left:0;top:0;pointer-events:none';
     Object.assign(canvas.style, {width: width + 'px', height: height + 'px'});
-    const padding = shadowPadding(style);
     const shadow = padding ? shadowLayer(image, source, {width, height, left, top}, canvas, padding) : null;
     if (padding && !shadow) return null;
     const layer = shadow?.layer ?? canvas;
     Object.assign(layer.style, {zIndex: style.zIndex, filter: style.filter, mixBlendMode: style.mixBlendMode});
-    const effect = {overlay, image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height,
+    const feather = shadow ? Math.min(edgeFeather, width / 4, height / 4) : 0;
+    if (feather) {
+      // In an additive sprite stack the two masks can share the edge pixels.
+      // Their alpha weights must sum to one, including at the corners.
+      const fade = direction => `linear-gradient(to ${direction},transparent,black ${feather}px,black calc(100% - ${feather}px),transparent)`;
+      layer.style.setProperty(maskImage, fade('right') + ',' + fade('bottom'));
+      layer.style.setProperty(maskComposite, legacyMask ? 'source-in' : 'intersect');
+    }
+    const effect = {overlay, image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height, feather,
       url: image.currentSrc || image.src,
       filter: style.filter, position: style.objectPosition, dx: 0, dy: 0, clips: [],
       original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
@@ -239,6 +263,7 @@
         const state = inspect(effect);
         // Before the first frame the canvas is intentionally detached.
         if (!state || (effect.published && !patchBounds(effect))) return null;
+        if (overlay && shadow) sampleTexture(state.shift);
         return {x: state.box.left - rect.left, y: state.box.top - rect.top};
       },
       publish: () => publish(effect),
@@ -253,10 +278,9 @@
 
   const snap = value => Math.round(value * devicePixelRatio) / devicePixelRatio;
 
-  function strip(direction, start, size) {
+  function strip(direction, start, size, feather) {
     const end = start + snap(size);
-    return 'linear-gradient(to ' + direction + ',black ' + start + 'px,transparent ' +
-      start + 'px ' + end + 'px,black ' + end + 'px)';
+    return `linear-gradient(to ${direction},black ${start}px,transparent ${start + feather}px ${end - feather}px,black ${end}px)`;
   }
 
   // Absolute siblings can skip overflow clips between an in-flow image and
@@ -394,7 +418,9 @@
       ctx.drawImage(texture, 0, 0);
       ctx.restore();
     }
-    const mask = strip('right', left - originX, effect.width) + ',' + strip('bottom', top - originY, effect.height);
+    const {feather} = effect;
+    const mask = strip('right', left - originX, effect.width, feather) + ',' +
+      strip('bottom', top - originY, effect.height, feather);
     if (effect.mask !== mask) {
       image.style.setProperty(maskImage, mask, 'important');
       effect.mask = mask;

@@ -4349,6 +4349,137 @@ async function officialShadow(image, px) {
   }, shadowFilter(px));
 }
 
+test('official VN shadow: the replacement fades into the original without a dark edge', async () => {
+  const browser = await chromium.launch({channel: 'chromium'});
+  try {
+    const page = await browser.newPage({viewport: {width: 128, height: 128}});
+    await page.setContent('<body style="margin:0;background:black"><div style="position:relative;isolation:isolate">' +
+      '<img style="width:128px;height:128px;object-fit:contain;mix-blend-mode:plus-lighter;filter:' + shadowFilter(4) + '"></div>');
+    await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface.js')});
+    const patch = await page.evaluate(async () => {
+      const bitmap = document.createElement('canvas');
+      bitmap.width = bitmap.height = 128;
+      const ink = bitmap.getContext('2d');
+      ink.fillStyle = 'rgb(64, 64, 64)';
+      ink.fillRect(0, 0, 128, 128);
+      const image = document.querySelector('img');
+      image.src = bitmap.toDataURL();
+      await image.decode();
+      const zone = {x: 64, y: 64, rx: 24, ry: 24, faceWidth: 96,
+        source: {x: 0, y: 0, width: 128, height: 128}};
+      const surface = globalThis.ZetaOfficialTouchSurface.openSurface({image, zone});
+      surface.ctx.drawImage(surface.texture, 0, 0);
+      if (!surface.publish()) throw new Error('Unable to publish a shadow patch');
+      window.surface = surface;
+      return {left: surface.left, top: surface.top, extent: surface.width};
+    });
+    async function readPixels() {
+      const png = await page.screenshot();
+      return page.evaluate(async ({encoded, left, top, extent}) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + encoded;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        const red = (x, y) => ctx.getImageData(x, y, 1, 1).data[0];
+        return {
+          corner: red(left + 1, top + 1),
+          edge: Array.from({length: 8}, (_, i) => red(left + i - 1, top + extent / 2)),
+          center: red(left + extent / 2, top + extent / 2)
+        };
+      }, {encoded: png.toString('base64'), ...patch});
+    }
+    const identical = await readPixels();
+    expect(Math.abs(identical.corner - 64)).toBeLessThanOrEqual(2);
+    expect(identical.edge.every(value => Math.abs(value - 64) <= 2)).toBe(true);
+
+    await page.evaluate(() => {
+      const {ctx} = window.surface;
+      ctx.fillStyle = 'rgb(192, 192, 192)';
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    });
+    const contrasting = await readPixels();
+    expect(contrasting.edge[0]).toBe(64);
+    expect(Math.max(...contrasting.edge.slice(1).map((value, i) => value - contrasting.edge[i]))).toBeLessThan(30);
+    expect(contrasting.center).toBe(192);
+    await page.evaluate(() => window.surface.dispose());
+    expect(await readPixels()).toEqual({corner: 64, edge: Array(8).fill(64), center: 64});
+  } finally {
+    await browser.close();
+  }
+});
+
+test('official VN shadow: the gaze crop matches a fresh patch as pixel alignment changes', async () => {
+  const browser = await chromium.launch({channel: 'chromium'});
+  try {
+    const page = await browser.newPage({viewport: {width: 160, height: 160}, deviceScaleFactor: 2});
+    const clip = {x: 0, y: 0, width: 160, height: 160};
+    await page.setContent('<body style="margin:0;background:white"><div style="position:relative;isolation:isolate">' +
+      '<img style="position:absolute;left:10.25px;top:10.25px;width:128px;height:128px;' +
+      'object-fit:contain;mix-blend-mode:plus-lighter;filter:' + shadowFilter(4) + '"></div>');
+    await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface.js')});
+    await page.evaluate(async () => {
+      const bitmap = document.createElement('canvas');
+      bitmap.width = bitmap.height = 256;
+      const ink = bitmap.getContext('2d');
+      ink.fillStyle = '#844783';
+      ink.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 246; i += 6) {
+        ink.fillStyle = '#4f264d';
+        ink.fillRect(0, i, 256, 2);
+        ink.fillStyle = '#de78cf';
+        ink.fillRect(i, 0, 2, 256);
+      }
+      const image = document.querySelector('img');
+      image.src = bitmap.toDataURL();
+      await image.decode();
+    });
+    const before = await page.screenshot();
+    const openPatch = () => page.evaluate(() => {
+      const image = document.querySelector('img');
+      const source = image.getBoundingClientRect();
+      const patch = {left: source.left + 36, top: source.top + 35, width: 56, height: 36};
+      const surface = globalThis.ZetaOfficialTouchSurface.openSurface({
+        image, zone: {source, faceWidth: 80}, patch, overlay: true, edgeFeather: 2
+      });
+      // With the iris displacement at rest, every replacement pixel should
+      // match the original even though the patch and shadow are composited.
+      if (!surface?.publish()) throw new Error('Unable to publish the gaze patch');
+      window.surface = surface;
+      return document.querySelector('img + div').getBoundingClientRect().toJSON();
+    });
+    const patchBounds = await openPatch();
+    await expect(page.locator('img + div canvas')).toHaveCount(2);
+    const patchDiff = await changes(page, before, await page.screenshot(), clip, patchBounds);
+    expect(patchDiff.inside).toBe(0);
+    await page.evaluate(() => window.surface.dispose());
+    expect(await changes(page, before, await page.screenshot(), clip, clip)).toEqual({inside: 0, outside: 0});
+
+    const movePortrait = transform => page.evaluate(transform => {
+      document.querySelector('img').style.transform = transform;
+      const surface = window.surface;
+      if (!surface.offset()) throw new Error('Unable to follow the translated portrait');
+      const {ctx} = surface;
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      if (!surface.publish()) throw new Error('Unable to publish the translated patch');
+    }, transform);
+    await openPatch();
+    await movePortrait('translate(.3px, .3px)');
+    const followed = await page.screenshot();
+    await page.evaluate(() => window.surface.dispose());
+    const shiftedBounds = await openPatch();
+    const recreated = await page.screenshot();
+    expect((await changes(page, recreated, followed, clip, shiftedBounds)).inside).toBe(0);
+    await movePortrait('');
+    expect((await changes(page, before, await page.screenshot(), clip, patchBounds)).inside).toBe(0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('official VN shadow: calibration, T44 gaze and pull preserve the sprite effect', async () => {
   const context = await open('');
   try {
