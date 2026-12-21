@@ -4552,7 +4552,7 @@ test('reply brightness expires when dialogue wrappers switch around a shared edi
   } finally { await context.close(); }
 });
 
-for (const change of ['external editor', 'compound filter']) test('reply brightness releases on ' + change, async () => {
+for (const change of ['external editor', 'compound filter', 'filter state attribute']) test('reply brightness releases on ' + change, async () => {
   const context = await open('', extension, 2);
   try {
     const page = context.pages()[0];
@@ -4565,6 +4565,14 @@ for (const change of ['external editor', 'compound filter']) test('reply brightn
     await page.getByRole('button', toggle).click({modifiers: ['Shift']});
     await expect(page.locator('[data-zone]')).toHaveCount(6);
     const stack = page.locator('img[alt="인물"]').locator('..');
+    if (change === 'filter state attribute') await stack.evaluate(node => {
+      const style = document.createElement('style');
+      style.textContent = '[data-effect="dim"] { filter: brightness(0.6); }' +
+        '[data-effect="flashback"] { filter: brightness(0.6) grayscale(1); }';
+      document.head.append(style);
+      node.style.removeProperty('filter');
+      node.dataset.effect = 'dim';
+    });
     const hair = await page.locator('[data-zone=hair]').first().boundingBox();
     const select = async () => {
       await page.mouse.click(hair.x + hair.width / 2, hair.y + hair.height / 2);
@@ -4581,12 +4589,18 @@ for (const change of ['external editor', 'compound filter']) test('reply brightn
       await expect(page.locator('main canvas')).toHaveCount(0);
       await page.locator('textarea').evaluate(node => node.replaceWith(node.cloneNode(true)));
       await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
-    } else {
+    } else if (change === 'compound filter') {
       await stack.evaluate(node => { node.style.transform = 'translateX(1px)'; });
       await expect(stack).toHaveCSS('filter', 'brightness(1)');
       await stack.evaluate(node => { node.style.filter = 'brightness(0.6) grayscale(1)'; });
       await expect(stack).toHaveCSS('filter', 'brightness(0.6) grayscale(1)', {timeout: 2000});
       await stack.evaluate(node => { node.style.filter = 'brightness(0.6)'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
+      await select();
+    } else {
+      await stack.evaluate(node => { node.dataset.effect = 'flashback'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6) grayscale(1)', {timeout: 2000});
+      await stack.evaluate(node => { node.dataset.effect = 'dim'; });
       await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
       await select();
     }

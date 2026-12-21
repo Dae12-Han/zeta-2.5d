@@ -296,7 +296,7 @@
           return invalidate();
         }
       }
-      if(!visible(sprite.image)||(stillCurrent&&!stillCurrent(records)))return invalidate();
+      if(!visible(sprite.image)||(stillCurrent&&!stillCurrent()))return invalidate();
       // Use the same visible text filter as capture() for additions and styling.
       // Editor decorations can change during the native input transaction.
       const current=[];
@@ -363,27 +363,35 @@
     if(!stack||stack===document.body)return;
     // Cancel reveals the player's latest style, including changes during the reply.
     const animation=stack.animate([{filter:'brightness(1)'},{filter:'brightness(1)'}],{duration:1,fill:'forwards'});
-    const watch=watchGesture(start,()=>animation.cancel(),{
-      editor,
-      stillCurrent(records){
-        if(!dedicated()||!visible(editor)||!start.dialogue.isConnected)return false;
-        if(animation.playState==='idle'||!records.some(({target,attributeName})=>
-          (attributeName==='style'||attributeName==='class')&&target.contains(stack)))return true;
-        // Read the page's filter without our override. Do not mask a new
-        // compound effect or clear the selection on a transform alone.
-        animation.effect.target=null;
-        if(!dimmed(getComputedStyle(stack).filter))return false;
+    const filterObserver=new MutationObserver(()=>{
+      if(animation.playState==='idle')return;
+      // Read the page's filter without the override. A selector can use any
+      // attribute on the stack or its ancestors, and transforms can coexist.
+      animation.effect.target=null;
+      if(dimmed(getComputedStyle(stack).filter)){
         animation.effect.target=stack;
-        return true;
+      }else{
+        dispose();
       }
     });
+    const watch=watchGesture(start,dispose,{
+      editor,
+      stillCurrent(){
+        return dedicated()&&visible(editor)&&start.dialogue.isConnected;
+      }
+    });
+    for(let node=stack;node;node=node.parentElement){
+      filterObserver.observe(node,{attributes:true});
+    }
+    function dispose(){
+      filterObserver.disconnect();
+      watch.cancel();
+      animation.cancel();
+    }
     return {
       hide(){animation.cancel();},
       resume(){if(watch.valid()&&dimmed(getComputedStyle(stack).filter))animation.play();},
-      dispose(){
-        watch.cancel();
-        animation.cancel();
-      }
+      dispose
     };
   }
 
