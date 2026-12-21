@@ -4504,6 +4504,16 @@ test('official VN shadow: pending outline must not block saved actors or overwri
     await shadowStage(page);
     await page.getByRole('button', toggle).click({modifiers: ['Shift']});
     await expect.poll(() => calls).toBe(1);
+    const detectorFrame = page.frames().find(frame => frame.url().endsWith('/src/character/detect.html'));
+    await detectorFrame.evaluate(async () => {
+      const {FaceAuto} = await import(new URL('face-auto.mjs', location.href).href);
+      const original = FaceAuto.prototype.detector;
+      window.modelLoads = 0;
+      FaceAuto.prototype.detector = function () {
+        window.modelLoads++;
+        return original.call(this);
+      };
+    });
     const markers = page.locator('[data-zone=left]');
     await expect(markers).toHaveCount(2, {timeout: 2000});
     const left = markers.first();
@@ -4521,9 +4531,7 @@ test('official VN shadow: pending outline must not block saved actors or overwri
     release();
     // The queued second silhouette starts only after the first has settled.
     await expect.poll(() => nextPortrait).toBe(1);
-    const detector = page.frames().find(frame => frame.url().endsWith('/src/character/detect.html'));
-    expect(await detector.evaluate(() => performance.getEntriesByType('resource')
-      .some(entry => new URL(entry.name).pathname.endsWith('/face_landmarker.task')))).toBe(false);
+    expect(await detectorFrame.evaluate(() => window.modelLoads)).toBe(0);
     await expect(page.locator('[data-hand]')).toHaveCount(1);
     expect((await left.boundingBox()).y).toBe(moved);
     expect(calls).toBe(1);

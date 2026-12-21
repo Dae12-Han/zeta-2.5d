@@ -50,8 +50,8 @@ async function detect(url,signal,diagnosis,coverageOnly,outline){
   signal.throwIfAborted();
   if(image.width*image.height>24000000)throw new Error('Image too large');
   diagnosis.bands=silhouette(image,diagnosis,outline);
-  diagnosis.stage="모델 로드";
   if(coverageOnly)return null;
+  diagnosis.stage="모델 로드";
   await detector.detector();
   diagnosis.stage="얼굴 분석 "+image.width+"×"+image.height;
   signal.throwIfAborted();
