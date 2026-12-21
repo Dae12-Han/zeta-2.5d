@@ -159,13 +159,6 @@
      measureBitmap:token=>measureBitmap(actorFor(token))
     });
    },
-   gaze:globalThis.ZetaOfficialGazeView.createGaze({
-    captureScene:pointed=>{
-     const editor=composer.editor();
-     return editor && roomKey()===room && capture(room,editor,null,pointed);
-    },
-    currentEditor:composer.editor,imageRect
-   }),
    imageRect,
    onDialogueChange:owner.actions.clearSelection,
    onRefresh:owner.actions.refreshReply,

@@ -229,7 +229,7 @@ Node에서 제품 27개 모듈과 manifest의 로딩 순서를 읽어 메모리 
 
 - 기존 [보정 세션](../src/zeta/official-calibration.js)의 배치·검증·복사와 이동 한계 계산을 [좌표 모듈](../src/zeta/official-calibration-geometry.js)로 옮겼다. 반지름 범위는 편집과 저장 검증에서 공유한다. 세션은 초안과 잠금을 관리하고 적용 시 좌표 검증 뒤 플레이어의 `placementIssue`를 다시 호출한다.
 - [저장소](../src/zeta/official-calibration-store.js)는 좌표 모듈의 `issue`와 `snapshot`만 가져온다. 기존 키 `officialCalibration:v1:`과 이미지별 작업 순서는 유지했다. 0B 도구로 기준과 격리 복제본을 비교하니 새 모듈 1개, 세션과 저장소에서 좌표 모듈로 가는 참조 2개가 추가됐고 저장소에서 세션으로 가는 참조 1개가 사라졌다.
-- 검사기에는 기존 `policy`로 등록했다. 다섯 역할로 나누는 규칙은 4B 범위다. [배포 목록](../extension/manifest.json)과 [독립 보정 확장](../tests/browser/face-calibration.spec.mjs)에서 좌표 모듈을 두 소비자보다 먼저 로드한다. [시선 시험](../src/zeta/official-gaze.test.mjs)의 좌표 복사와 배치 호출도 새 모듈로 전환했다.
+- 검사기에는 기존 `policy`로 등록했다. 다섯 역할로 나누는 규칙은 4B 범위다. [배포 목록](../extension/manifest.json)과 [독립 보정 확장](../tests/browser/face-calibration.spec.mjs)에서 좌표 모듈을 두 소비자보다 먼저 로드한다. [시선 시험](https://github.com/Dae12-Han/zeta-2.5d/blob/89b2ec8583639ee9b415ccd0fe5e156ad3da9ce1/src/zeta/official-gaze.test.mjs)의 좌표 복사와 배치 호출도 새 모듈로 전환했다.
 
 ### AC-04·05 · 검증과 대조군
 

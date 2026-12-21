@@ -99,7 +99,6 @@ async function mount(part) {
     ZetaOfficialHover: {start({registerPick}) {
       registerPick({actorFor: token => token === state.actor.token ? state.actor : null});
     }},
-    ZetaOfficialGazeView: {createGaze({captureScene}) { state.captureScene = captureScene; }},
     ZetaOfficialCheekPointer: {mount({signal, session, imageFor}) {
       Object.assign(state, {signal, session, imageFor});
     }}
@@ -234,26 +233,7 @@ for (const part of ['hair', 'left', 'right']) {
   });
 }
 
-test('empty dialogue uses the pointed identity among matching names and URLs', async () => {
-  const m = await mount('left');
-  m.images.push({...m.actor.image});
-  const other = {...m.actor, image: m.images[1]};
-  const selected = m.captureScene(() => other);
-  assert.equal(selected.pointed, true);
-  assert.equal(selected.matchesActor(other), true);
-  assert.equal(selected.matchesActor(m.actor), false);
-  const [sprites, line, picked] = m.selections.at(-1);
-  assert.equal(line, '');
-  for (const sprite of [...sprites, picked]) keys(sprite, 'image', 'name', 'url');
-  noReferences([sprites, picked], [...m.forbidden, other.image]);
-  assert.equal(picked.image, sprites[1].image);
-  assert.notEqual(picked.image, sprites[0].image);
-  m.images.pop();
-  m.images.push({...other.image});
-  assert.equal(m.captureScene(() => other), null);
-});
-
-test('hover and gaze pass tokens, sizes and copied numeric bounds to the policies', () => {
+test('hover passes tokens, sizes and copied numeric bounds to the policies', () => {
   const rect = Object.create(bounds);
   const image = {isConnected: true, complete: true, src: url, naturalWidth: 300, naturalHeight: 400,
     closest: () => null, getBoundingClientRect: () => rect};
@@ -270,7 +250,7 @@ test('hover and gaze pass tokens, sizes and copied numeric bounds to the policie
     requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}
   };
   const run = scriptLoader(context);
-  for (const name of ['scene', 'player-dom', 'touch-math', 'touch-surface', 'hair', 'hover-policy', 'gaze']) run(name);
+  for (const name of ['scene', 'player-dom', 'touch-math', 'touch-surface', 'hair', 'hover-policy']) run(name);
   const policy = context.ZetaOfficialHoverPolicy;
   context.ZetaOfficialHoverPolicy = {...policy,
     placement(...args) { placements.push(args); return policy.placement(...args); },
@@ -278,19 +258,13 @@ test('hover and gaze pass tokens, sizes and copied numeric bounds to the policie
     pickTouch(...args) { picks.push(args[0]); return policy.pickTouch(...args); }
   };
   run('hover');
-  run('gaze-view');
   const {imageRect} = context.ZetaOfficialPlayerDOM;
   const zoneIssue = context.ZetaOfficialTouchSurface.createZoneIssue({
     hairPatch(...args) { patches.push(args); return context.ZetaOfficialHair.hairPatch(...args); }
   });
   let targets;
-  const gaze = context.ZetaOfficialGazeView.createGaze({
-    imageRect, currentEditor: () => null,
-    captureScene: () => ({editor: null, matchesActor: a => a === actor,
-      watch: () => ({valid: () => true, cancel() {}})})
-  });
   context.ZetaOfficialHover.start({
-    root: {querySelector: () => element}, signal: new AbortController().signal, gaze, imageRect,
+    root: {querySelector: () => element}, signal: new AbortController().signal, imageRect,
     resolve: () => [actor], onActors() {}, registerPick: value => { targets = value; },
     createResolution: () => ({replace() {}, requestOutline() {}}), zoneIssue,
     supportsSurface: node => node === image
@@ -310,10 +284,6 @@ test('hover and gaze pass tokens, sizes and copied numeric bounds to the policie
   assert.equal(release?.token, actor.token);
   assert.equal(release.onPortrait, true);
   noReferences([hit, near, release], [actor, image, rect, actor.coverage]);
-  actor.eyes = [{center: point, outline: [point]}];
-  gaze.move([actor], point);
-  gaze.paint(null, () => false);
-  assert.equal(placements.length, 2);
   for (const [dimensions] of placements) assert.deepEqual({...dimensions}, size);
   assert.ok(projections.length && patches.length);
   for (const [, box] of [...placements, ...projections, ...patches]) assert.deepEqual({...box}, bounds);

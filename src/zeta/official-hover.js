@@ -2,7 +2,7 @@
  'use strict';
  const {placement,project,pickTouch}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,onRefresh,gaze,imageRect}){
+ function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,onRefresh,imageRect}){
   let actors=[],point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,paused=false;
   const markers=[];
@@ -101,29 +101,6 @@
   function actorBox({width,height},rect,position){
    return placement({width,height},rect,position).source;
   }
-  // Replies can replace the entire dialogue, including the speaker name.
-  // Only an unambiguous portrait under the pointer may substitute for it.
-  function pointedActor(point){
-   let candidate=null,waiting=null;
-   for(const actor of actors){
-    const {image}=actor;
-    const rect=imageRect(image);
-    const style=getComputedStyle(image);
-    const box=actorBox(actor,rect,style.objectPosition);
-    if(point.x<box.x||point.x>=box.x+box.width||point.y<box.y||point.y>=box.y+box.height)continue;
-    if(clearMargin(actor,box,{left:point.x,top:point.y,width:0,height:0}))continue;
-    if(style.mixBlendMode!=='plus-lighter'||!actor.face)return null;
-    if(actor.bands===undefined){
-     waiting=actor;
-     continue;
-    }
-    if(candidate||!actor.bands)return null;
-    candidate=actor;
-   }
-   // An unresolved image can anchor a scene watch, never a visible gaze.
-   if(waiting)return {actor:waiting,waiting:true};
-   return candidate&&{actor:candidate,waiting:false};
-  }
   function touchExposed(image,point,target,testedLayers){
    if(target===image)return true;
    if(!stageLayer(target,image))return false;
@@ -141,48 +118,6 @@
     if(!clearMargin(other,box,{left:point.x,top:point.y,width:0,height:0}))return false;
    }
    return false;
-  }
-  // An absolute canvas can paint above an in-flow portrait that covers
-  // the speaker. Ancestor clips and player controls can hide just one eye.
-  function eyesExposed(image,patch,points){
-   const layers=[image],boxes=new Map(),overlaps=[];
-   for(const other of actors){
-    if(other.image===image)continue;
-    const rect=imageRect(other.image);
-    if(rect.left>=patch.left+patch.width||rect.right<=patch.left||
-       rect.top>=patch.top+patch.height||rect.bottom<=patch.top)continue;
-    const style=getComputedStyle(other.image);
-    // A transparent letterbox does not obscure the neighbouring actor.
-    const box=style.backgroundImage==='none'&&style.backgroundColor==='rgba(0, 0, 0, 0)'
-     ? actorBox(other,rect,style.objectPosition)
-     : {x:rect.left,y:rect.top,width:rect.width,height:rect.height};
-    // The pointer may be clear while an eye overlaps a still-loading margin.
-    if(other.face&&other.bands===undefined&&needsOutline(other))return undefined;
-    if(clearMargin(other,box,patch))continue;
-    boxes.set(other.image,box);
-    const left=Math.max(patch.left,box.x,rect.left,0);
-    const top=Math.max(patch.top,box.y,rect.top,0);
-    const right=Math.min(patch.left+patch.width,box.x+box.width,rect.right,innerWidth);
-    const bottom=Math.min(patch.top+patch.height,box.y+box.height,rect.bottom,innerHeight);
-    if(left>=right||top>=bottom)continue;
-    layers.push(other.image);
-    overlaps.push({x:(left+right)/2,y:(top+bottom)/2});
-   }
-   // Enable passive portraits once for all probes. Only skip known empty
-   // object-fit margins, never an unknown foreground element.
-   return withHitLayers(layers,()=>points.concat(overlaps).every(({x,y})=>{
-    const top=document.elementFromPoint(x,y);
-    if(top===image)return true;
-    const stage=stageLayer(top,image);
-    if(!boxes.size&&!stage)return false;
-    for(const element of document.elementsFromPoint(x,y)){
-     if(element===image)return true;
-     if(stage&&element===top)continue;
-     const box=boxes.get(element);
-     if(!box||(x>=box.x&&x<box.x+box.width&&y>=box.y&&y<box.y+box.height))return false;
-    }
-    return false;
-   }));
   }
   function locate(point,pressed){
    const target=point && document.elementFromPoint(point.x,point.y);
@@ -274,12 +209,9 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const {target,zones,blocked,waiting,hit:selection}=paused?{zones:[],blocked:true}:locate(point);
-   // Outline detection is optional. Publish all touch zones and the actor
-   // picker first, then share the serial eye queue without rewriting a face.
+   const {target,zones,waiting,hit:selection}=paused?{zones:[]}:locate(point);
+   // Supplemental opacity checks never rewrite a saved calibration.
    if(!paused)resolution.requestOutline(dialogueCurrent,selection?.token??waiting);
-   if(blocked)gaze.reset();
-   else if(gaze.paint(requestEyes,eyesExposed))schedulePaint();
    const active=selection?.zone;
    const part=active?.part;
    while(markers.length>(debug?zones.length:0))markers.pop().remove();
@@ -328,17 +260,6 @@
   function dialogueCurrent(){
    return actors[0]?.dialogue===resolve()[0]?.dialogue;
   }
-  function requestEyes(actor,scene){
-   if(paused||signal.aborted)return;
-   let watch;
-   const job=resolution.requestEyes(actor.token,{
-    outline:needsOutline(actor),
-    valid:()=>watch.valid()&&dialogueCurrent()
-   });
-   if(!job)return;
-   watch=scene.watch(job.cancel);
-   job.promise.finally(()=>watch.cancel());
-  }
   function showStatus(code,missing){
    if(code==='clear')notify('');
    else if(code==='readFailed')notify('보정값을 읽지 못해 자동 인식을 사용해요.');
@@ -359,7 +280,6 @@
    if(signal.aborted)return;
    const next=document.hidden?[]:resolve();
    if(!sameScene(next)){
-    gaze.reset();
     onActors([]);
     clearCursor();
     resize.disconnect();
@@ -376,7 +296,6 @@
     // shared editor. Retire the previous reply's selection, keeping touch zones.
     onDialogueChange();
     resolution.cancelEyes();
-    gaze.reset();
     actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
    }
    onRefresh?.();
@@ -407,13 +326,10 @@
    document.addEventListener(type,event=>{
     if(paused||!event.isTrusted||(type!=='wheel'&&event.pointerType!=='mouse'))return;
     point={x:event.clientX,y:event.clientY,down:Boolean(event.buttons&1)};
-    // Release the shared surface synchronously before the direct touch listener.
-    if(event.buttons||type==='pointerdown'||type==='pointerup')gaze.reset();
-    else if(type==='pointermove')gaze.move(actors,point,pointedActor);
     schedulePaint();
    },options);
   }
-  function leave(){gaze.reset();point=null;clearCursor();if(debug)schedulePaint();}
+  function leave(){point=null;clearCursor();if(debug)schedulePaint();}
   // Focus moving between player controls must not clear an active pointer.
   window.addEventListener('blur',leave,{signal});
   document.addEventListener('pointerout',e=>{if(!e.relatedTarget)leave();},options);
@@ -442,7 +358,6 @@
    }
   },{signal,capture:true});
   signal.addEventListener('abort',()=>{
-   gaze.reset();
    resolution.dispose();
    observer.disconnect();
    resize.disconnect();

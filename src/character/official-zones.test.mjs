@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {describeFace} from '../character/face-geometry.mjs';
-import {zonesForFace, detectEyes} from '../character/official-zones.mjs';
-import gaze from './official-gaze.js';
-import hover from './official-hover-policy.js';
-import geometry from './official-calibration-geometry.js';
+import {describeFace} from './face-geometry.mjs';
+import {zonesForFace} from './official-zones.mjs';
+import geometry from '../zeta/official-calibration-geometry.js';
 
 function sample() {
   const points = Array.from({length: 478}, () => ({x: 100, y: 100}));
@@ -26,7 +24,7 @@ function sample() {
   return points;
 }
 
-test('FR-18: absent, partial, malformed, crossed or closed eyes leave the three touch zones intact', () => {
+test('Absent, partial, malformed, crossed or closed eyes leave the three touch zones intact', () => {
   const face = points => zonesForFace({...describeFace(points), points}, 200, 200);
   const original = face(sample());
   assert.equal(original.eyes.length, 2);
@@ -44,27 +42,4 @@ test('FR-18: absent, partial, malformed, crossed or closed eyes leave the three 
   }
   assert.equal(geometry.snapshot(original).eyes, undefined);
   assert.equal(geometry.placeFace({width: 200, height: 200}, {x: 0, y: 0}, {x: 200, y: 200}).eyes, undefined);
-});
-
-test('T44: off-centre eyes follow the pointer after translation, letterboxing and resize', () => {
-  const eyes = detectEyes(sample(), 200, 200);
-  for (const rect of [{left: 12, top: 7, width: 600, height: 400}, {left: -6, top: 12, width: 100, height: 250}]) {
-    const {source, scale} = hover.placement({width: 200, height: 200}, rect, '25% 100%');
-    const cx = rect.left + (rect.width - 200 * scale) / 4 + 100 * scale;
-    const cy = rect.top + rect.height - 110 * scale;
-    const aim = (x, y) => gaze.direction(eyes, {x: (x - source.x) / scale, y: (y - source.y) / scale});
-    assert.deepEqual(aim(cx, cy), {x: 0, y: 0});
-    for (const sign of [1, -1]) {
-      assert.deepEqual(aim(cx + sign * 5000, cy), {x: sign, y: 0});
-      assert.deepEqual(aim(cx, cy + sign * 5000), {x: 0, y: sign});
-    }
-  }
-});
-
-test('T44: diagonal motion stops inside the first lid even for a near-edge iris', () => {
-  const [eye] = detectEyes(sample(), 200, 200);
-  eye.center.y = 95.8;
-  const delta = gaze.shift(eye, {x: 1, y: 1});
-  assert.ok(delta.y > 0 && delta.y < .2 && delta.x > 0);
-  assert.ok(gaze.shift(eye, {x: -1, y: -1}).y < -1);
 });

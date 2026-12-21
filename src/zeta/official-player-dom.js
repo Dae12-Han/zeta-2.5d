@@ -110,7 +110,7 @@
       .map(sprite=>({...sprite,dialogue}));
   }
 
-  function capture(key,editor,selected,pointed){
+  function capture(key,editor,selected){
     if(!key || document.hidden)return null;
     const dialogue=playerDialogue();
     if(!dialogue)return null;
@@ -119,19 +119,14 @@
     const replyForm=form && form!==dialogue && dialogue.contains(form)?form:null;
     const line=readDialogue(dialogue,nodes,replyForm);
     const sprites=sceneSprites(dialogue);
-    const fallback=!line&&sprites.length>1&&pointed?pointed():null;
-    const target=selected??fallback;
     const candidates=sprites.map(spriteValue);
-    const chosen=selectSprite(candidates,line,target && spriteValue(target));
+    const chosen=selectSprite(candidates,line,selected && spriteValue(selected));
     if(!chosen)return null;
     const sprite=sprites[candidates.indexOf(chosen)];
     const scene={dialogue,sprite,line,nodes,replyForm};
     return {
       snapshot:{key,dialogue:identity(dialogue),line,sprite:chosen},
       actorName:sprite.image.alt,
-      pointed:!!fallback,editor,
-      matchesActor:actor=>actor.image===sprite.image && actor.url===sprite.url &&
-        actor.name===sprite.name && actor.dialogue===dialogue,
       brighten:()=>brighten(scene,editor),
       watch:onInvalid=>watchGesture(scene,onInvalid)
     };

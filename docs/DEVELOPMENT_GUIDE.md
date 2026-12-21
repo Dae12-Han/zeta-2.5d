@@ -26,7 +26,6 @@
 | 인식 프레임과 메시지 포트, 요청 ID 확인, 시간 제한과 취소 전송 | [official-detector-client.js](../src/zeta/official-detector-client.js) |
 | 보정값 우선 조회, 자동 결과 캐시, 얼굴·눈·윤곽 요청 순서와 취소 | [official-face-resolution.js](../src/zeta/official-face-resolution.js) |
 | 화면 인물과 토큰 연결, 윤곽 필요 여부, 가림 확인과 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
-| 홍채와 눈꺼풀 검증, 시선 방향 계산과 화면 복원 | [official-zones.mjs](../src/character/official-zones.mjs), [official-gaze.js](../src/zeta/official-gaze.js), [official-gaze-view.js](../src/zeta/official-gaze-view.js) |
 | 타원 판정, 최대 이동 거리와 격자 계산, 호버·보정의 표시 가능 여부와 Canvas 패치·마스크 관리 | [official-touch-math.js](../src/zeta/official-touch-math.js)와 [official-touch-surface.js](../src/zeta/official-touch-surface.js) |
 | 머리와 볼 전환, 머리 판정과 복원 | [official-touch-router.js](../src/zeta/official-touch-router.js), [official-hair.js](../src/zeta/official-hair.js), [official-hair-view.js](../src/zeta/official-hair-view.js) |
 | 볼 클릭과 당김 판정, 조작 취소, 복원과 재잡기 | [official-cheek.js](../src/zeta/official-cheek.js) |
@@ -137,7 +136,6 @@ README, docs 아래 Markdown, 사용법 HTML과 문서 이미지만 변경되면
 - `npm run test:browser -- --grep "M2|T22|FR-13"`로 [머리 쓰다듬기](plans/head-stroke.md)의 효과와 초안 입력, 한글 조합, 복원 중 장면 교체를 확인합니다. [4단계 검증 기록](head-stroke-validation.md)에 모의 화면 결과와 실제 서비스에서 확인할 항목을 정리했습니다.
 - `npm run test:browser -- --grep NFR-01`로 쓰다듬기, 볼 클릭과 당김을 각각 20회 측정할 수 있습니다. 테스트 결과 폴더의 `reply-ms.json`에 버튼 해제부터 입력 이벤트까지의 시간을 밀리초로 남깁니다.
 - `npm run test:browser -- --grep "calibration|image switch discards|failed storage"`로 [위치 보정](plans/face-calibration.md)을 확인합니다. 시험용 확장의 편집·저장 검사와 배포본의 인물 선택, 적용한 위치에서의 지문 입력, 재시작 복원 검사를 구분합니다.
-- 현재 소스로 확장을 빌드한 뒤 `npm run test:browser -- --grep FR-18`로 시선의 방향·복원, 볼 조작, 저장한 보정값 복원과 화자 전환을 확인합니다. [0.15.1 검증 기록](gaze-validation.md)에 모의 화면의 픽셀 비교와 실제 제타에서 확인할 항목을 정리했습니다.
 - 실제 플레이 화면에서는 터치를 켜고 Shift를 누른 채 터치 버튼을 클릭하면 인식 영역이 표시됩니다. 녹색은 현재 손이 닿은 부위입니다. 같은 조작으로 숨길 수 있습니다. 인물 이동, 메뉴 겹침, 터치 끄기에도 손이 남지 않는지 확인하세요.
 
 [정리 기준과 검증 계획](plans/official-player-only.md) · [과거 검증 기록](README.md) · [이전 개발 안내](https://github.com/Dae12-Han/zeta-2.5d/blob/b657fd04b79401a1a00af79d672517c181ee5701/docs/DEVELOPMENT_GUIDE.md)
