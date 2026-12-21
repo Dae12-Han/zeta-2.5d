@@ -180,3 +180,21 @@ test('T51: only a unique nearby zone over visible pixels extends the press', () 
   assert.equal(pick(25, 37, [hair]).match.zone, hair);
   assert.equal(pick(25, 38, [hair]).match, undefined);
 });
+
+test('T28: only verified empty pixels can end a drag on the background', () => {
+  const source = {x: 0, y: 0, width: 100, height: 100};
+  const zone = {x: 40, y: 40, rx: 7, ry: 5, part: 'right'};
+  const actor = Symbol(), empty = {cols: 1, rows: 1, bits: Uint8Array.of(0)};
+  const point = {x: 80, y: 40};
+  const pressed = {token: actor, zone};
+  const pick = (extra, start = pressed) =>
+    hover.pickTouch([{actor, zones: [zone], source, coverage: empty}, ...extra], point, start);
+  assert.ok(pick([]).background);
+  assert.ok(!pick([], null).background);
+  assert.ok(pick([], {...pressed, zone: {...zone, part: 'hair'}}).background);
+  for (const coverage of [undefined, null, {...empty, bits: Uint8Array.of(1)}]) {
+    assert.ok(!pick([{actor: Symbol(), coverage, zones: [], source}]).background);
+  }
+  const overlap = {actor, source, coverage: empty, zones: [{...zone, ...point}, {...zone, ...point}]};
+  assert.ok(!pick([overlap]).background);
+});

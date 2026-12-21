@@ -18,8 +18,14 @@
   function acceptsRelease(press, point, target, dragging) {
     if (!finite(point.x) || !finite(point.y) || target?.token !== press.token ||
         target.zone.part !== press.zone.part) return false;
-    if ((target.onPortrait || target.near || press.near) &&
+    if ((target.onPortrait || target.background || target.near || press.near) &&
         (press.zone.rx !== target.zone.rx || press.zone.ry !== target.zone.ry)) return false;
+    if (target.background) {
+      if (press.zone.part === 'hair') return dragging;
+      const dx = point.x - press.start.x;
+      const outward = press.zone.part === 'left' ? -dx : press.zone.part === 'right' ? dx : 0;
+      return dragging && outward >= threshold(press.zone) && outward >= Math.abs(point.y - press.start.y);
+    }
     if (target.onPortrait) return dragging;
     if (!inside(target.zone, point, target.near)) return false;
     // Near hits also passed the portrait pixel check. A moving sprite can

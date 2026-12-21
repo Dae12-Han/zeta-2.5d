@@ -42,7 +42,7 @@ test('named actions stay on one line and deduplicate by the complete sentence', 
   assert.equal(draft.actionText('M9', '봄'), '*봄의 볼을 손가락으로 콕 찌른다.*');
   assert.equal(draft.actionText('M10', '봄'), '*봄의 볼을 살짝 잡아당긴다.*');
   assert.equal(draft.actionText('unknown', '봄'), null);
-  for (const name of [null, '', '  ', 'A*B', 'A\nB', 'A\u2028B', 'A\u202eB']) {
+  for (const name of [null, '', '  ', 'A*B', 'A\nB', '\tA', 'A\n', 'A\u2028B', 'A\u202eB']) {
     assert.equal(draft.actionText('M9', name), tap);
   }
   assert.deepEqual(composeDraft(hair, hair), {text: hair});

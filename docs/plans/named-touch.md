@@ -7,10 +7,10 @@
 - AC-1. 등장인물 수와 관계없이 머리를 쓰다듬거나 볼을 찌르고 당기면 누른 인물의 이름을 지문 안에 넣는다.
 - AC-2. 이름까지 일치하는 마지막 지문만 중복으로 본다. 원문과 입력 한도를 지키고 취소·미리보기에서는 입력하지 않는다.
 
-[화면 조회](../../src/zeta/official-player-dom.js)의 capture는 누른 이미지의 이름을 이미 snapshot.sprite.name에 담는다. [플레이어](../../src/zeta/official-player.js)의 captureAction에서 이 값이 빠지고 [행동 세션](../../src/zeta/official-action-session.js)은 동작 ID만 넘겨 다른 인물을 연달아 쓰다듬어도 두 번째 지문이 사라졌다.
+[화면 조회](../../src/zeta/official-player-dom.js)의 capture는 누른 이미지의 이름을 장면 판정용 snapshot.sprite.name에 담는다. [플레이어](../../src/zeta/official-player.js)의 captureAction에서 이 값이 빠지고 [행동 세션](../../src/zeta/official-action-session.js)은 동작 ID만 넘겨 다른 인물을 연달아 쓰다듬어도 두 번째 지문이 사라졌다.
 
 ## 설계와 검증
 
-선택된 이름 문자열만 행동 세션으로 전달한다. 인원수나 화자를 다시 조회하지 않는다. [지문 모듈](../../src/zeta/official-draft.js)의 actionText가 별표 안에 이름과 ‘의’를 붙인다. 이름이 없거나 별표·줄바꿈 등 지문 경계를 깨는 문자가 있으면 기존 문구를 사용한다. 직접 입력한 문장은 가공하지 않는다. 동명 인물은 같은 문장으로 처리한다.
+누른 이미지의 전체 이름을 행동 세션으로 전달한다. 장면 판정에 쓰는 80자 제한 때문에 이름이 다른 두 인물의 지문이 같아지지 않도록 전체 이름을 사용한다. 인원수나 화자를 다시 조회하지 않는다. [지문 모듈](../../src/zeta/official-draft.js)의 actionText가 별표 안에 이름과 ‘의’를 붙인다. 이름이 없거나 별표·줄바꿈 등 지문 경계를 깨는 문자가 있으면 기존 문구를 사용한다. 직접 입력한 문장은 가공하지 않는다. 동명 인물은 같은 문장으로 처리한다.
 
 지문과 길이 검사를 단위 테스트로 확인하고 [모의 플레이어](../../tests/browser/official-input.spec.mjs)에서 한 명과 두 명, 대상 전환과 반복, 기존 드래그 취소 조건을 확인한다. 사용법과 SRS 예시를 함께 바꾼 뒤 기본·전체 검증을 실행한다. 실제 메시지 전송은 제외한다.

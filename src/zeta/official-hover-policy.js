@@ -105,7 +105,12 @@
     if (!hit) {
       const waiting = candidates.find(({zones, coverage, source}) =>
         zones.length && coverage === undefined && covers(coverage, source, point) === null);
-      return {waiting: waiting?.actor};
+      // Only a release can use transparent space. Unknown coverage and
+      // overlapping hit zones must never become a background shortcut.
+      const background = !!pressed &&
+        candidates.every(({coverage, zones, source}) =>
+          covers(coverage, source, point) === false && !zones.some(zone => inside(zone, point)));
+      return {waiting: waiting?.actor, background};
     }
     return {match: hit.zone === nearby?.zone ? {...hit, near: true} : {...hit, onPortrait: true}};
   }

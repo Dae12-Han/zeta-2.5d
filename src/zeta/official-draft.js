@@ -10,8 +10,9 @@
   function actionText(id, actorName) {
     if (typeof id !== 'string' || !Object.hasOwn(ACTIONS, id)) return null;
     // The portrait label is page text. Keep one action inside one pair of stars.
-    const name = typeof actorName === 'string' ? actorName.trim() : '';
-    const prefix = name && !/[*\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(name) ? name + '의 ' : '';
+    const name = typeof actorName === 'string' && !/[*\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(actorName)
+      ? actorName.trim() : '';
+    const prefix = name ? name + '의 ' : '';
     return '*' + prefix + ACTIONS[id] + '*';
   }
 

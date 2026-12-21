@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {
+  copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync,
+  symlinkSync, writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -236,4 +239,360 @@ test('deduplication uses trimmed fields and preserves different observations and
   const stats = summary().agentReported;
   assert.equal(stats.defect, 2);
   assert.equal(stats.missed, 1);
+});
+
+function withWorktrees(t, run) {
+  const {dir, summary, env} = fixture(t);
+  const previous = process.cwd();
+  try {
+    process.chdir(dir);
+    const git = (...args) => execFileSync('git', args);
+    git('init', '-q');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false',
+      'commit', '-q', '--allow-empty', '-m', 'fixture');
+    const root = realpathSync(dir);
+    const linked = join(root, '작업 트리');
+    git('worktree', 'add', '-q', '--detach', linked);
+    delete process.env.ZETA_HARNESS_DIR;
+    const all = (...args) => summary('--all-worktrees', ...args);
+    run({root, linked, shared: env.ZETA_HARNESS_DIR, summary, all, git});
+  } finally {
+    process.chdir(previous);
+  }
+}
+
+test('worktree summary joins split records before PR filtering and keeps local reads isolated', t => {
+  withWorktrees(t, ({root, linked, shared, summary, all}) => {
+    const main = join(root, '.harness');
+    const other = join(linked, '.harness');
+    assert.equal(all().tasks, 0);
+    assert.ok(!existsSync(main) && !existsSync(other));
+    process.env.ZETA_HARNESS_DIR = main;
+    const id = harness('start', 'review');
+    process.env.ZETA_TASK = id;
+    recordVerification({mode: 'verify', durationMs: 20, passed: true});
+    harness('finish', id, '--pr', '73', '--rework', 'r1', '--tokens', '12');
+    assert.equal(all().done, 1);
+    process.chdir(linked);
+    process.env.ZETA_HARNESS_DIR = other;
+    assert.equal(summary().tasks, 0);
+    const fix = harness('start', 'fix', '--pr', '73');
+    harness('finish', fix, '--rework', 'r1', '--caught', 'AGENTS.md|test|guard removed');
+    renameSync(join(main, id + '.finish.json'), join(other, id + '.finish.json'));
+    assert.equal(summary().tasks, 1);
+    assert.equal(summary().records[0].start.directories, undefined);
+    process.env.ZETA_HARNESS_DIR = shared;
+    harness('start', 'design', '--pr', '74');
+    process.env.ZETA_TASK = '';
+    recordVerification({mode: 'verify:full', durationMs: 5, passed: false});
+    assert.equal(summary().directory, shared);
+    assert.equal(summary().open, 1);
+    const total = all();
+    assert.equal(total.tasks, 3);
+    assert.equal(total.unlinkedRuns, 1);
+    assert.equal(total.verification['verify:full'].failed, 1);
+    const report = all('--pr', '73');
+    assert.equal(report.done, 2);
+    assert.equal(report.open, 0);
+    assert.equal(report.agentReported.tokens, 12);
+    assert.equal(report.agentReported.caught, 1);
+    assert.equal(report.agentReported.reworkRounds, 1);
+    assert.equal(report.runs.length, 1);
+    assert.deepEqual(report.runs[0].directories, [main]);
+    const task = report.records.find(r => r.id === id);
+    assert.deepEqual(task.start.directories, [main]);
+    assert.deepEqual(task.end.directories, [other]);
+    assert.throws(() => harness('start', 'review', '--all-worktrees'));
+  });
+});
+
+test('worktree copies count once, separate attempts survive, and conflicts never pick a winner', t => {
+  withWorktrees(t, ({root, linked, all}) => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    const main = join(root, '.harness');
+    const other = join(linked, '.harness');
+    process.env.ZETA_HARNESS_DIR = main;
+    const id = harness('start', 'implement', '--pr', '7');
+    process.env.ZETA_TASK = id;
+    recordVerification({mode: 'verify', durationMs: 10, passed: false});
+    const file = readdirSync(main).find(name => name.endsWith('.verify.json'));
+    const source = join(main, file);
+    const original = readFileSync(source, 'utf8');
+    process.chdir(linked);
+    process.env.ZETA_HARNESS_DIR = other;
+    const second = harness('start', 'fix');
+    copyFileSync(source, join(other, file));
+    copyFileSync(source, join(other, second + '.verify.json'));
+    copyFileSync(join(main, id + '.start.json'), join(other, id + '.start.json'));
+    process.env.ZETA_HARNESS_DIR = main;
+    const report = all('--pr', '7');
+    assert.equal(report.verification.verify.failed, 2);
+    assert.equal(report.tasks, 1);
+    assert.equal(report.duplicateFiles, 2);
+    assert.deepEqual(report.directories, [main, other]);
+    assert.deepEqual(report.records[0].start.directories, [main, other]);
+    assert.equal(report.verification.verify.durationMs, 20);
+    writeFileSync(join(other, file), JSON.stringify({...JSON.parse(original), passed: true}));
+    writeFileSync(join(other, second + '.finish.json'), '{');
+    const conflict = all();
+    assert.equal(conflict.skippedFiles, 1);
+    assert.deepEqual(conflict.conflicts, [file]);
+    assert.equal(conflict.verification.verify.attempts, 1);
+    assert.ok(warn.mock.callCount());
+    assert.equal(readFileSync(source, 'utf8'), original);
+    rmSync(join(other, file));
+    assert.equal(all().verification.verify.failed, 2);
+    process.env.ZETA_HARNESS_DIR = source;
+    assert.deepEqual(all().skippedDirectories, [source]);
+    assert.equal(all().tasks, 2);
+  });
+});
+
+test('worktree discovery leaves external logs out unless explicitly included', t => {
+  withWorktrees(t, ({root, linked, shared, all}) => {
+    t.mock.method(console, 'warn', () => {});
+    process.env.ZETA_HARNESS_DIR = shared;
+    harness('start', 'design');
+    const alias = join(linked, '.harness');
+    symlinkSync(shared, alias, 'junction');
+    delete process.env.ZETA_HARNESS_DIR;
+    assert.equal(all().tasks, 0);
+    assert.deepEqual(all().skippedDirectories, [alias]);
+    process.env.ZETA_HARNESS_DIR = alias;
+    assert.equal(all().tasks, 1);
+    assert.deepEqual(all().directories, [realpathSync(shared)]);
+    assert.ok(!existsSync(join(root, '.harness')));
+  });
+});
+
+test('shared records survive removal of the worktree that started and verified a task', t => {
+  withWorktrees(t, ({root, linked, shared, summary, all, git}) => {
+    process.chdir(linked);
+    const id = harness('start', 'review', '--pr', '81');
+    process.env.ZETA_TASK = id;
+    recordVerification({mode: 'verify', durationMs: 15, passed: true});
+    assert.equal(summary().directory, join(root, '.git', 'zeta-harness'));
+    assert.ok(!existsSync(join(linked, '.harness')));
+    assert.equal(git('status', '--porcelain').length, 0);
+    process.chdir(root);
+    git('worktree', 'remove', linked);
+    assert.ok(!existsSync(linked));
+    assert.equal(summary().open, 1);
+    harness('finish', id, '--tokens', '20');
+    const report = summary('--pr', '81');
+    assert.equal(report.done, 1);
+    assert.equal(report.runs[0].id, id);
+    assert.equal(report.agentReported.tokens, 20);
+    assert.equal(all().tasks, 1);
+    process.env.ZETA_HARNESS_DIR = shared;
+    assert.equal(summary().tasks, 0);
+    harness('start', 'design');
+    assert.equal(all().tasks, 2);
+    delete process.env.ZETA_HARNESS_DIR;
+    assert.equal(summary().tasks, 1);
+  });
+});
+
+test('worktree summary skips a linked shared folder and still reads the remaining records', t => {
+  withWorktrees(t, ({root, shared, summary, all}) => {
+    t.mock.method(console, 'warn', () => {});
+    const legacy = join(root, '.harness');
+    const common = join(root, '.git', 'zeta-harness');
+    process.env.ZETA_HARNESS_DIR = legacy;
+    harness('start', 'review', '--pr', '74');
+    process.env.ZETA_HARNESS_DIR = shared;
+    harness('start', 'design', '--pr', '89');
+    symlinkSync(shared, common, 'junction');
+
+    delete process.env.ZETA_HARNESS_DIR;
+    const automatic = all();
+    assert.deepEqual(automatic.skippedDirectories, [common]);
+    assert.equal(automatic.tasks, 1);
+    assert.equal(all('--pr', '74').tasks, 1);
+    assert.throws(() => summary(), /심볼릭 링크/);
+    assert.throws(() => harness('start', 'review'), /심볼릭 링크/);
+    assert.throws(() => harness('migrate'), /심볼릭 링크/);
+
+    process.env.ZETA_HARNESS_DIR = shared;
+    const explicit = all();
+    assert.deepEqual(explicit.skippedDirectories, [common]);
+    assert.equal(explicit.tasks, 2);
+  });
+});
+
+test('migration preserves original bytes, distinct attempts and open tasks after worktree removal', t => {
+  withWorktrees(t, ({root, linked, summary, all, git}) => {
+    const legacy = join(linked, '.harness');
+    process.chdir(linked);
+    process.env.ZETA_HARNESS_DIR = legacy;
+    const id = harness('start', 'fix');
+    process.env.ZETA_TASK = id;
+    recordVerification({mode: 'verify', durationMs: 11, passed: false});
+    recordVerification({mode: 'verify', durationMs: 13, passed: true});
+    const open = harness('start', 'review');
+    harness('finish', id, '--pr', '37', '--defect', 'AGENTS.md|T5|observed twice');
+    delete process.env.ZETA_HARNESS_DIR;
+    process.chdir(root);
+    const before = all('--pr', '37');
+    const result = harness('migrate');
+    assert.equal(result.copied, 5);
+    for (const name of readdirSync(legacy).filter(name => name.endsWith('.json'))) {
+      assert.deepEqual(readFileSync(join(result.directory, name)), readFileSync(join(legacy, name)));
+    }
+    assert.equal(harness('migrate').existing, 5);
+    assert.equal(harness('migrate').copied, 0);
+    assert.equal(all().duplicateFiles, 5);
+    assert.equal(all().tasks, 2);
+    git('worktree', 'remove', linked);
+    harness('finish', open);
+    assert.equal(summary().done, 2);
+    const after = summary('--pr', '37');
+    assert.deepEqual(after.verification, before.verification);
+    assert.deepEqual(after.agentReported, before.agentReported);
+    assert.equal(after.runs.length, 2);
+    assert.equal(all().duplicateFiles, 0);
+  });
+});
+
+test('migration never replaces conflicting files or imports damaged or opted-out records', t => {
+  withWorktrees(t, ({root, linked, summary}) => {
+    t.mock.method(console, 'warn', () => {});
+    const current = harness('start', 'design', '--pr', '33');
+    const destination = summary().directory;
+    const original = readFileSync(join(destination, current + '.start.json'), 'utf8');
+    const main = join(root, '.harness');
+    const other = join(linked, '.harness');
+    process.env.ZETA_HARNESS_DIR = main;
+    const id = harness('start', 'fix', '--pr', '11');
+    assert.throws(() => harness('migrate'));
+    process.env.ZETA_HARNESS_DIR = other;
+    const valid = harness('start', 'review');
+    writeFileSync(join(other, valid + '.finish.json'), '{');
+    for (const [dir, key] of [[main, id], [destination, current]]) {
+      const name = key + '.start.json';
+      const event = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+      writeFileSync(join(other, name), JSON.stringify({...event, pr: 99}));
+    }
+    delete process.env.ZETA_HARNESS_DIR;
+    for (const [key, value] of [['CI', 'true'], ['ZETA_HARNESS', 'off']]) {
+      process.env[key] = value;
+      assert.equal(harness('migrate'), undefined);
+      process.env[key] = '';
+      assert.equal(summary().tasks, 1);
+    }
+    const report = harness('migrate');
+    assert.equal(report.copied, 1);
+    assert.equal(report.skippedFiles, 1);
+    assert.deepEqual(report.conflicts.sort(), [id + '.start.json', current + '.start.json'].sort());
+    assert.equal(readFileSync(join(destination, current + '.start.json'), 'utf8'), original);
+    assert.equal(summary().tasks, 2);
+    assert.equal(summary('--pr', '99').tasks, 0);
+    assert.equal(summary('--pr', '11').tasks, 0);
+    const cli = fileURLToPath(new URL('./harness.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [cli, 'migrate'], {encoding: 'utf8'});
+    assert.equal(result.status, 1);
+    assert.equal(JSON.parse(result.stdout).conflicts.length, 2);
+    assert.match(result.stderr, /원본 작업 트리/);
+  });
+});
+
+test('migration holds the whole conflicting task while preserving unrelated work and retries', t => {
+  withWorktrees(t, ({linked, summary, all}) => {
+    t.mock.method(console, 'warn', () => {});
+    const id = harness('start', 'review', '--pr', '11');
+    const common = summary().directory;
+    const name = id + '.start.json';
+    const start = JSON.parse(readFileSync(join(common, name), 'utf8'));
+    const legacy = join(linked, '.harness');
+    process.env.ZETA_HARNESS_DIR = legacy;
+    const independent = harness('start', 'design', '--pr', '33');
+    process.env.ZETA_TASK = independent;
+    recordVerification({mode: 'verify', durationMs: 8, passed: true});
+    writeFileSync(join(legacy, name), JSON.stringify({...start, pr: 22}));
+    process.env.ZETA_TASK = id;
+    recordVerification({mode: 'verify', durationMs: 12, passed: false});
+    harness('finish', id, '--defect', 'AGENTS.md|T1|two writes');
+    delete process.env.ZETA_HARNESS_DIR;
+    const report = harness('migrate');
+    assert.equal(summary('--pr', '11').open, 1);
+    assert.equal(summary('--pr', '22').tasks, 0);
+    assert.deepEqual(summary().runs.map(run => run.id), [independent]);
+    assert.equal(summary('--pr', '33').open, 1);
+    assert.equal(report.copied, 2);
+    assert.deepEqual(report.conflicts, [name]);
+    assert.equal(harness('migrate').copied, 0);
+    // A split finish must not redirect a pre-existing PR even without a duplicate filename.
+    rmSync(join(legacy, name));
+    assert.equal(all('--pr', '11').open, 1);
+    assert.equal(all('--pr', '22').tasks, 0);
+    assert.equal(all('--pr', '11').runs.length, 0);
+    assert.equal(all('--pr', '22').runs.length, 0);
+    assert.equal(all('--pr', '33').verification.verify.passed, 1);
+    const pending = all();
+    assert.equal(pending.verification.verify.failed, 1);
+    assert.equal(pending.unlinkedRuns, 1);
+    assert.equal(harness('migrate').copied, 0);
+    assert.equal(summary('--pr', '11').open, 1);
+    const finish = join(legacy, id + '.finish.json');
+    writeFileSync(finish, JSON.stringify({...JSON.parse(readFileSync(finish, 'utf8')), pr: 11}));
+    assert.equal(all('--pr', '11').verification.verify.failed, 1);
+    assert.equal(all().unlinkedRuns, 0);
+    assert.equal(harness('migrate').copied, 2);
+    assert.equal(all('--pr', '11').verification.verify.attempts, 1);
+    assert.equal(summary('--pr', '11').done, 1);
+    assert.equal(summary('--pr', '11').runs.length, 1);
+    assert.equal(harness('migrate').copied, 0);
+  });
+});
+
+test('worktree runs without a usable start stay unlinked until the start is restored', t => {
+  withWorktrees(t, ({linked, all, summary}) => {
+    t.mock.method(console, 'warn', () => {});
+    const id = harness('start', 'review', '--pr', '11');
+    process.env.ZETA_TASK = id;
+    recordVerification({mode: 'verify', durationMs: 12, passed: true});
+    const name = id + '.start.json';
+    const source = join(summary().directory, name);
+    const data = readFileSync(source, 'utf8');
+    const legacy = join(linked, '.harness');
+    process.env.ZETA_HARNESS_DIR = legacy;
+    harness('start', 'design');
+    delete process.env.ZETA_HARNESS_DIR;
+    writeFileSync(join(legacy, name), JSON.stringify({...JSON.parse(data), pr: 22}));
+    assert.equal(all().runs.length, 1);
+    assert.equal(all().unlinkedRuns, 1);
+    assert.equal(all('--pr', '11').runs.length, 0);
+    assert.equal(all('--pr', '22').runs.length, 0);
+    rmSync(join(legacy, name));
+    assert.equal(all().unlinkedRuns, 0);
+    writeFileSync(source, '{');
+    assert.equal(summary().unlinkedRuns, 1);
+    writeFileSync(source, data);
+    assert.equal(summary('--pr', '11').runs.length, 1);
+    assert.equal(summary().unlinkedRuns, 0);
+  });
+});
+
+test('worktree finish copies only make verification attribution ambiguous when PR numbers disagree', t => {
+  withWorktrees(t, ({linked, all, summary}) => {
+    t.mock.method(console, 'warn', () => {});
+    const id = harness('start', 'review', '--pr', '11');
+    process.env.ZETA_TASK = id;
+    recordVerification({mode: 'verify', durationMs: 5, passed: true});
+    harness('finish', id);
+    const name = id + '.finish.json';
+    const common = join(summary().directory, name);
+    const end = JSON.parse(readFileSync(common, 'utf8'));
+    const legacy = join(linked, '.harness');
+    process.env.ZETA_HARNESS_DIR = legacy;
+    harness('start', 'design');
+    copyFileSync(common, join(legacy, name));
+    delete process.env.ZETA_HARNESS_DIR;
+    for (const [pr, expected] of [[11, 1], [22, 0], [11, 1]]) {
+      writeFileSync(common, JSON.stringify({...end, pr, tokens: 12}));
+      assert.deepEqual(all().conflicts, [name]);
+      assert.equal(all('--pr', '11').runs.length, expected);
+      assert.equal(all().unlinkedRuns, 1 - expected);
+    }
+  });
 });

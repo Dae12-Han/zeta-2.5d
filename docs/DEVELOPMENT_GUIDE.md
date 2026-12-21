@@ -73,6 +73,19 @@ domain과 application은 화면 크기·배율 등 주요 브라우저 전역에
 
 [빌드](../scripts/build.mjs)는 자산을 확인하고 필요한 파일만 `dist/extension`에 복사합니다. 브라우저 테스트는 이 폴더를 로드하므로 소스를 수정하면 먼저 다시 빌드하세요. Chrome에 이미 설치했다면 확장을 새로고침한 뒤 작성하던 문장을 보관하고 제타 탭도 새로고침하세요.
 
+### 하네스 기록 보관과 조회
+
+같은 로컬 저장소의 모든 작업 트리가 Git 공용 폴더 아래 `zeta-harness/`에 기록합니다. 연결된 작업 트리를 삭제해도 다른 작업 트리에서 그대로 조회할 수 있습니다. 저장소 자체를 삭제하면 함께 사라지며 원격 저장소에는 전송되지 않습니다.
+
+```sh
+node scripts/harness.mjs summary
+node scripts/harness.mjs summary --pr 123 --details
+```
+
+기존 작업 트리의 `.harness/` 기록은 해당 트리를 삭제하기 전에 새 도구로 `node scripts/harness.mjs migrate`를 실행해 복사하세요. 원본은 유지되며 다시 실행해도 같은 기록이 중복되지 않습니다. 오류가 있으면 원본을 보존하세요. 구버전에서 추가로 기록했다면 다시 이관해야 합니다.
+
+`summary --all-worktrees`는 아직 이관하지 않은 기록까지 합쳐 조회합니다. 외부 폴더 설정과 이관 결과는 [집계와 보관](../.agents/skills/scope-guard/references/effects.md#집계와-보관)을 참고하세요.
+
 ### 장면 변경 회귀 검사
 
 [장면 감시](../src/zeta/official-player-dom.js)를 바꾸면 빌드한 뒤 `npm run test:browser -- --grep 'T06|T38|T50|T51'`로 먼저 확인합니다. [4F의 대조군](plans/player-architecture.md#4f--이동한-대사와-숨김-장식의-판정-및-회귀-기준)에 새 사례를 추가할 때는 같은 최종 화면에 도달하는 두 순서를 비교합니다. 예를 들어 대사를 표시한 뒤 숨김 영역으로 옮기면 취소하고, 먼저 옮긴 뒤 편집하면 한 번만 입력해야 합니다.

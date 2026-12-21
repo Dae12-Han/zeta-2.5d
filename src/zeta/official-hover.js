@@ -2,7 +2,7 @@
  'use strict';
  const {placement,project,pickTouch}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,gaze,imageRect}){
+ function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,onRefresh,gaze,imageRect}){
   let actors=[],point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,paused=false;
   const markers=[];
@@ -189,6 +189,7 @@
    const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
    const zones=[],candidates=[],layers=[];
+   let owner;
    let uncertain=false;
    for(const actor of actors){
     const {image,face}=actor;
@@ -207,12 +208,19 @@
      continue;
     }
     const projected=project(face,rect,getComputedStyle(image).objectPosition);
+    if(pressed&&actor.token===pressed.token){
+     owner={actor,zone:projected.find(zone=>zone.part===pressed.zone.part)};
+    }
     // A clipped patch still participates in ambiguity, even behind the front sprite.
     if(under)candidates.push({actor:actor.token,zones:projected,coverage:actor.coverage,
      source:projected[0]?.source??actorBox(actor,rect,getComputedStyle(image).objectPosition)});
     zones.push(...projected.filter(zone=>!zoneIssue(zone,rect)));
    }
-   const {match,waiting}=uncertain?{}:pickTouch(candidates,point,pressed);
+   const {match,waiting,background}=uncertain?{}:pickTouch(candidates,point,pressed);
+   if(background&&!blocked&&owner&&zones.includes(owner.zone)&&supportsSurface(owner.actor.image)&&
+      (target===owner.actor.image||stageLayer(target,owner.actor.image))){
+    return {target,zones,blocked,hit:{token:owner.actor.token,zone:owner.zone,background:true}};
+   }
    const actor=match&&actorFor(match.actor);
    const exposed=actor&&zones.includes(match.zone)&&supportsSurface(actor.image)&&
     withHitLayers(layers,changed=>touchExposed(actor.image,point,
@@ -365,11 +373,13 @@
     resolution.replace(actors.map(({token,url,width,height})=>({token,url,width,height})));
    }else if(actors[0]?.dialogue!==next[0]?.dialogue){
     // A player can swap dialogue containers without replacing the cast or
-    // shared editor. Retire only speaker-specific work, keeping touch zones.
+    // shared editor. Retire the previous reply's selection, keeping touch zones.
+    onDialogueChange();
     resolution.cancelEyes();
     gaze.reset();
     actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
    }
+   onRefresh?.();
    cancelAnimationFrame(paintFrame);
    paint();
   }
