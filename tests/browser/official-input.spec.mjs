@@ -4609,6 +4609,55 @@ for (const change of ['external editor', 'compound filter', 'filter state attrib
   } finally { await context.close(); }
 });
 
+test('reply brightness follows the active editor while the old editor stays visible', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.locator('main').evaluate(main => {
+      const form = main.querySelector('form');
+      form.style.cssText = 'position:absolute;bottom:60px;z-index:3';
+      main.append(form);
+      const replacement = form.cloneNode(true);
+      replacement.style.right = '0';
+      replacement.hidden = true;
+      main.append(replacement);
+    });
+    const original = page.locator('textarea').first();
+    const replacement = page.locator('textarea').last();
+    await original.fill('기존 초안');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const stack = page.locator('img[alt="인물"]').locator('..');
+    const box = await page.locator('[data-zone=hair]').first().boundingBox();
+    const select = async () => {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(stack).toHaveCSS('filter', 'brightness(1)');
+      await expect(page.locator('main canvas')).toHaveCount(0);
+    };
+    await select();
+    await page.locator('form').evaluateAll(([oldForm, newForm]) => {
+      oldForm.querySelector('textarea').placeholder = '메모';
+      newForm.hidden = false;
+    });
+    await expect(original).toBeVisible();
+    await expect(stack).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await select();
+    const other = page.locator('img[alt="둘째"]').locator('..');
+    const otherHair = await page.locator('[data-zone=hair]').last().boundingBox();
+    await page.mouse.move(otherHair.x + otherHair.width / 2, otherHair.y + otherHair.height / 2);
+    await page.mouse.down();
+    await expect(other).toHaveCSS('filter', 'brightness(1)');
+    await original.evaluate(editor => { editor.placeholder = '행동이나 대사를 입력하세요'; });
+    await expect(other).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await page.mouse.up();
+    await expect(stack).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await expect(original).toHaveValue('기존 초안');
+    await expect(replacement).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('reply brightness follows clicks and drags, restoring the last selection on cancellation', async () => {
   const context = await open('', extension, 2);
   try {

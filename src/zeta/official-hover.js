@@ -2,7 +2,7 @@
  'use strict';
  const {placement,project,pickTouch}=globalThis.ZetaOfficialHoverPolicy;
 
- function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,gaze,imageRect}){
+ function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,onRefresh,gaze,imageRect}){
   let actors=[],point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,paused=false;
   const markers=[];
@@ -379,6 +379,7 @@
     gaze.reset();
     actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
    }
+   onRefresh?.();
    cancelAnimationFrame(paintFrame);
    paint();
   }

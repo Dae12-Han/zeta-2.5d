@@ -9,8 +9,17 @@
     let selected = null;
 
     function clearSelection() {
-      selected?.dispose();
+      selected?.highlight.dispose();
       selected = null;
+    }
+
+    function refreshSelection() {
+      if (selected && selected.editorState() !== 'same') clearSelection();
+    }
+
+    function refreshReply() {
+      refreshSelection();
+      active?.refreshEditor();
     }
 
     const views = new Set();
@@ -69,7 +78,7 @@
         if (!pending || active !== press) return;
         pending = false;
         clearSelection();
-        selected = highlight;
+        selected = highlight ? {highlight, editorState: scene.editorState} : null;
       }
 
       let finished = false;
@@ -93,7 +102,8 @@
         if (pending) {
           pending = false;
           highlight?.dispose();
-          if (selected === previous) previous?.resume();
+          refreshSelection();
+          if (selected === previous) previous?.highlight.resume();
         }
       }
 
@@ -132,6 +142,9 @@
 
       const press = {
         preview, valid, cancel: release, commit, select,
+        refreshEditor() {
+          if (pending && scene.editorState() !== 'same') invalidate();
+        },
         watchView: (generation, callback) => active === press ? watchView(scene, generation, callback) : null
       };
       // Reserve ownership before registering a potentially synchronous callback.
@@ -139,7 +152,7 @@
       try {
         watch = scene.watch(invalidate);
         if (pending && active === press) {
-          previous?.hide();
+          previous?.highlight.hide();
           highlight = scene.brighten?.();
         }
       } catch (error) {
@@ -153,7 +166,7 @@
       return press;
     }
 
-    return {begin, cancel, clearSelection};
+    return {begin, cancel, clearSelection, refreshReply};
   }
 
   const api = {createActionSession};

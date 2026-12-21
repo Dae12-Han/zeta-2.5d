@@ -168,6 +168,7 @@
    }),
    imageRect,
    onDialogueChange:owner.actions.clearSelection,
+   onRefresh:owner.actions.refreshReply,
    onActors(actors){
     if(session!==owner)return;
     if(!actors.length){
