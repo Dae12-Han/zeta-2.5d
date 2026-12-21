@@ -239,8 +239,7 @@
 
  // Isolated composer callers supply text directly, gestures supply action IDs.
  globalThis.ZetaOfficialPlayer=Object.freeze({
-  begin:()=>session?.actions.begin()??null,
-  pick:(x,y)=>session?.targets?.pick(x,y)??null
+  begin:()=>session?.actions.begin()??null
  });
 
  const settings=globalThis.ZetaOfficialTouchSettings.createTouchSettings({
