@@ -3157,20 +3157,27 @@ test('calibration T18/33/34/43: apply, cancel, restart and switch images in the 
     await reopen.press('Enter');
     await calibrationButton(page, '적용').click();
     await expect(reopen).toBeFocused();
-    await page.mouse.move(after.x, after.y);
-    await expect(page.locator('[data-hand]')).toBeVisible();
-    await expect.poll(() => calls).toBe(1);
+    // A hit just outside the ellipse needs decoded coverage, not just saved coordinates.
+    const hoverCheekEdge = async () => {
+      const box = await page.locator('[data-zone="left"]').boundingBox();
+      await page.mouse.move(box.x + box.width + 2, box.y + box.height / 2);
+      await expect(page.locator('[data-hand]')).toHaveAttribute('data-hand', 'open');
+    };
+    await hoverCheekEdge();
+    expect(calls).toBe(1);
     expect(await markers()).toEqual(saved);
     await expect(page.locator('textarea')).toHaveValue('');
     await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
     const change = name => page.locator('main img').evaluate((img, name) => {
       img.src = 'https://assets-labs.zeta-ai.io/assets/' + name + '.webp';
     }, name);
+    await page.mouse.move(700, 175);
+    await expect(page.locator('[data-hand]')).toHaveCount(0);
     await change('other');
     await expect.poll(() => leftMarkerY(page)).toBe(before.y);
     await change('actor');
     await expect.poll(() => leftMarkerY(page)).toBe(after.y);
-    await page.mouse.move(710, 140);
+    await hoverCheekEdge();
     expect(calls).toBe(1);
     expect(await markers()).toEqual(saved);
   } finally { await context.close(); }
@@ -4752,20 +4759,30 @@ test('T50: a saved VN portrait owns only its own body with and without a reply',
     const editor = page.locator('textarea'), body = page.locator('body');
     await page.getByRole('button', toggle).click({modifiers: ['Shift']});
     await expect(page.locator('[data-zone]')).toHaveCount(6);
-    const image = page.locator('img[alt="인물"]');
+    const image = page.locator('img[alt="인물"]'), hand = page.locator('[data-hand]');
     const rect = await image.boundingBox();
     const torso = {x: rect.x + rect.width / 2, y: rect.y + rect.height * .35};
     const second = await page.locator('img[alt="둘째"]').boundingBox();
+    // Hover just inside each cheek's opaque side, outside its saved ellipse.
+    // The hand then proves that both masks have been decoded before the drags.
+    for (const index of [0, 1]) {
+      await page.mouse.move(0, 0);
+      await expect(hand).toHaveCount(0);
+      const cheek = await page.locator('[data-zone=right]').nth(index).boundingBox();
+      await page.mouse.move(cheek.x - 2, cheek.y + cheek.height / 2);
+      await expect(hand).toHaveAttribute('data-hand', 'open');
+    }
+    await expect(image).toHaveCSS('mask-image', 'none');
     const drag = async (part, x, cancel = false) => {
       const start = await page.locator('[data-zone=' + part + ']').first().boundingBox();
       await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+      await expect(hand).toHaveAttribute('data-hand', 'open');
       await page.mouse.down();
       await page.mouse.move(x, torso.y, {steps: 6});
+      if (x === torso.x && !cancel) await expect(image).toHaveCSS('mask-image', /gradient/);
       if (cancel) await page.keyboard.press('Escape');
       await page.mouse.up();
     };
-    await page.locator('[data-zone=right]').first().hover({force: true});
-    await expect(image).toHaveCSS('mask-image', /gradient/);
     await drag('right', second.x + second.width / 2);
     await expect(editor).toHaveValue('');
     await drag('hair', torso.x);
