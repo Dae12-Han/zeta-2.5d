@@ -4412,7 +4412,7 @@ test('official VN shadow: the replacement fades into the original without a dark
   }
 });
 
-test('official VN shadow: a gaze patch leaves stationary high-contrast pixels intact at 2x', async () => {
+test('official VN shadow: the gaze crop matches a fresh patch as pixel alignment changes', async () => {
   const browser = await chromium.launch({channel: 'chromium'});
   try {
     const page = await browser.newPage({viewport: {width: 160, height: 160}, deviceScaleFactor: 2});
@@ -4438,7 +4438,7 @@ test('official VN shadow: a gaze patch leaves stationary high-contrast pixels in
       await image.decode();
     });
     const before = await page.screenshot();
-    const patchBounds = await page.evaluate(() => {
+    const openPatch = () => page.evaluate(() => {
       const image = document.querySelector('img');
       const source = image.getBoundingClientRect();
       const patch = {left: source.left + 36, top: source.top + 35, width: 56, height: 36};
@@ -4451,11 +4451,30 @@ test('official VN shadow: a gaze patch leaves stationary high-contrast pixels in
       window.surface = surface;
       return document.querySelector('img + div').getBoundingClientRect().toJSON();
     });
+    const patchBounds = await openPatch();
     await expect(page.locator('img + div canvas')).toHaveCount(2);
     const patchDiff = await changes(page, before, await page.screenshot(), clip, patchBounds);
     expect(patchDiff.inside).toBe(0);
     await page.evaluate(() => window.surface.dispose());
     expect(await changes(page, before, await page.screenshot(), clip, clip)).toEqual({inside: 0, outside: 0});
+
+    const movePortrait = transform => page.evaluate(transform => {
+      document.querySelector('img').style.transform = transform;
+      const surface = window.surface;
+      if (!surface.offset()) throw new Error('Unable to follow the translated portrait');
+      const {ctx} = surface;
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      if (!surface.publish()) throw new Error('Unable to publish the translated patch');
+    }, transform);
+    await openPatch();
+    await movePortrait('translate(.3px, .3px)');
+    const followed = await page.screenshot();
+    await page.evaluate(() => window.surface.dispose());
+    const shiftedBounds = await openPatch();
+    const recreated = await page.screenshot();
+    expect((await changes(page, recreated, followed, clip, shiftedBounds)).inside).toBe(0);
+    await movePortrait('');
+    expect((await changes(page, before, await page.screenshot(), clip, patchBounds)).inside).toBe(0);
   } finally {
     await browser.close();
   }

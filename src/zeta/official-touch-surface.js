@@ -212,25 +212,31 @@
     if (bounds.issue) return null;
     const {x, y, width, height, extent} = bounds;
     const padding = shadowPadding(style);
-    // A gaze patch in an additive stack also copies stationary portrait pixels.
-    // Keep a device-aligned copy at screen density to avoid resampling it
-    // twice. Fractional translations still need interpolation on composition.
-    const aligned = shift.tx === snap(shift.tx) && shift.ty === snap(shift.ty);
-    const supersample = overlay && padding && aligned ? 1 : 2;
-    const density = Math.min(supersample * Math.max(1, devicePixelRatio), 1024 / extent);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(width * density);
-    canvas.height = Math.round(height * density);
-    // Crop the already loaded sprite once. No pixel readback or second image request.
     const texture = canvas.cloneNode();
     const crop = texture.getContext('2d'), ctx = canvas.getContext('2d');
     if (!ctx || !crop) return null;
     const left = rect.left + x, top = rect.top + y;
-    // Crop in destination space. With a 2x srcset the decoded bitmap can be
-    // twice the natural dimensions used by the editor and the displayed box.
-    const sx = texture.width / width, sy = texture.height / height;
-    crop.drawImage(image, (source.x - left) * sx, (source.y - top) * sy,
-      source.width * sx, source.height * sy);
+    let density;
+
+    function sampleTexture({tx, ty}) {
+      // A gaze patch in an additive stack also copies stationary pixels.
+      // Move between screen density and supersampling as its alignment changes.
+      const aligned = tx === snap(tx) && ty === snap(ty);
+      const supersample = overlay && padding && aligned ? 1 : 2;
+      const next = Math.min(supersample * Math.max(1, devicePixelRatio), 1024 / extent);
+      if (next === density) return;
+      density = next;
+      texture.width = canvas.width = Math.round(width * density);
+      texture.height = canvas.height = Math.round(height * density);
+      // Crop in destination space so a srcset bitmap can have more pixels
+      // than the natural dimensions used to place the sprite.
+      const sx = texture.width / width, sy = texture.height / height;
+      crop.drawImage(image, (source.x - left) * sx, (source.y - top) * sy,
+        source.width * sx, source.height * sy);
+    }
+
+    sampleTexture(shift);
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'all:initial;display:block;position:absolute;left:0;top:0;pointer-events:none';
     Object.assign(canvas.style, {width: width + 'px', height: height + 'px'});
@@ -257,6 +263,7 @@
         const state = inspect(effect);
         // Before the first frame the canvas is intentionally detached.
         if (!state || (effect.published && !patchBounds(effect))) return null;
+        if (overlay && shadow) sampleTexture(state.shift);
         return {x: state.box.left - rect.left, y: state.box.top - rect.top};
       },
       publish: () => publish(effect),
