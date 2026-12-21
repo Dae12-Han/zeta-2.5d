@@ -4383,6 +4383,11 @@ test('official VN shadow: calibration, T44 gaze and pull preserve the sprite eff
     await page.mouse.move(-10, -10);
     await expect(image).toHaveCSS('mask-image', 'none');
     await expect(image).toHaveCSS('filter', shadowFilter(4));
+    const stack = image.locator('..');
+    await expect(stack).toHaveCSS('filter', 'brightness(1)');
+    expect((await changes(page, before, await capture(), clip, clip)).inside).toBeGreaterThan(0);
+    await page.getByRole('button', toggle).click();
+    await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
     expect(await changes(page, before, await capture(), clip, clip)).toEqual({inside: 0, outside: 0});
     await expect(body).not.toHaveAttribute('data-sent', 'yes');
     await expect(body).toHaveAttribute('data-progress', '0');
@@ -4507,6 +4512,223 @@ async function shadowStage(page) {
     dialogue.querySelectorAll('p').forEach(p => p.remove());
   }, shadowFilter(4));
 }
+
+test('reply brightness expires when dialogue wrappers switch around a shared editor', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.locator('main').evaluate(main => {
+      const form = main.querySelector('form');
+      form.style.cssText = 'position:absolute;bottom:60px;z-index:3';
+      main.append(form);
+      const first = document.createElement('div');
+      first.append(main.querySelector('section'));
+      const second = first.cloneNode(true);
+      second.hidden = true;
+      main.append(first, second);
+    });
+    const editor = page.locator('textarea');
+    await editor.fill('원문');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const stacks = page.locator('main img').locator('..');
+    const tap = async index => {
+      const box = await page.locator('[data-zone=hair]').nth(index).boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(stacks.nth(index)).toHaveCSS('filter', 'brightness(1)');
+      await expect(page.locator('main canvas')).toHaveCount(0);
+    };
+    await tap(0);
+    await page.locator('section').evaluateAll(([first, second]) => {
+      first.parentElement.hidden = true;
+      second.parentElement.hidden = false;
+    });
+    await expect(stacks.first()).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await tap(1);
+    await expect(stacks.first()).toHaveCSS('filter', 'brightness(0.6)');
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+for (const change of ['external editor', 'compound filter', 'filter state attribute']) test('reply brightness releases on ' + change, async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    const form = page.locator('form');
+    if (change === 'external editor') await form.evaluate(node => {
+      node.style.cssText = 'position:absolute;bottom:60px;z-index:3';
+      document.querySelector('main').append(node);
+    });
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const stack = page.locator('img[alt="인물"]').locator('..');
+    if (change === 'filter state attribute') await stack.evaluate(node => {
+      const style = document.createElement('style');
+      style.textContent = '[data-effect="dim"] { filter: brightness(0.6); }' +
+        '[data-effect="flashback"] { filter: brightness(0.6) grayscale(1); }';
+      document.head.append(style);
+      node.style.removeProperty('filter');
+      node.dataset.effect = 'dim';
+    });
+    const hair = await page.locator('[data-zone=hair]').first().boundingBox();
+    const select = async () => {
+      await page.mouse.click(hair.x + hair.width / 2, hair.y + hair.height / 2);
+      await expect(stack).toHaveCSS('filter', 'brightness(1)');
+    };
+    await select();
+    // Wait for the tap animation to stop mutating the sprite before changing the reply.
+    await expect(page.locator('main canvas')).toHaveCount(0);
+    if (change === 'external editor') {
+      await form.evaluate(node => { node.hidden = true; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+      await form.evaluate(node => { node.hidden = false; });
+      await select();
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await page.locator('textarea').evaluate(node => node.replaceWith(node.cloneNode(true)));
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
+    } else if (change === 'compound filter') {
+      await stack.evaluate(node => { node.style.transform = 'translateX(1px)'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(1)');
+      await stack.evaluate(node => { node.style.filter = 'brightness(0.6) grayscale(1)'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6) grayscale(1)', {timeout: 2000});
+      await stack.evaluate(node => { node.style.filter = 'brightness(0.6)'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
+      await select();
+    } else {
+      await stack.evaluate(node => { node.dataset.effect = 'flashback'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6) grayscale(1)', {timeout: 2000});
+      await stack.evaluate(node => { node.dataset.effect = 'dim'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
+      await select();
+    }
+    await expect(page.locator('textarea')).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('reply brightness follows the active editor while the old editor stays visible', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.locator('main').evaluate(main => {
+      const form = main.querySelector('form');
+      form.style.cssText = 'position:absolute;bottom:60px;z-index:3';
+      main.append(form);
+      const replacement = form.cloneNode(true);
+      replacement.style.right = '0';
+      replacement.hidden = true;
+      main.append(replacement);
+    });
+    const original = page.locator('textarea').first();
+    const replacement = page.locator('textarea').last();
+    await original.fill('기존 초안');
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const stack = page.locator('img[alt="인물"]').locator('..');
+    const box = await page.locator('[data-zone=hair]').first().boundingBox();
+    const select = async () => {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(stack).toHaveCSS('filter', 'brightness(1)');
+      await expect(page.locator('main canvas')).toHaveCount(0);
+    };
+    await select();
+    await page.locator('form').evaluateAll(([oldForm, newForm]) => {
+      oldForm.querySelector('textarea').placeholder = '메모';
+      newForm.hidden = false;
+    });
+    await expect(original).toBeVisible();
+    await expect(stack).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await select();
+    const other = page.locator('img[alt="둘째"]').locator('..');
+    const otherHair = await page.locator('[data-zone=hair]').last().boundingBox();
+    await page.mouse.move(otherHair.x + otherHair.width / 2, otherHair.y + otherHair.height / 2);
+    await page.mouse.down();
+    await expect(other).toHaveCSS('filter', 'brightness(1)');
+    await original.evaluate(editor => { editor.placeholder = '행동이나 대사를 입력하세요'; });
+    await expect(other).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toContainText('입력창을 하나만');
+    await page.mouse.up();
+    await expect(stack).toHaveCSS('filter', 'brightness(0.6)', {timeout: 2000});
+    await expect(original).toHaveValue('기존 초안');
+    await expect(replacement).toHaveValue('');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('reply brightness follows clicks and drags, restoring the last selection on cancellation', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    const toggleButton = page.getByRole('button', toggle);
+    await toggleButton.click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const first = page.locator('img[alt="인물"]').locator('..');
+    const second = page.locator('img[alt="둘째"]').locator('../..');
+    await page.locator('img[alt="둘째"]').evaluate(img => {
+      const inner = document.createElement('div');
+      img.before(inner);
+      inner.append(img);
+    });
+    const dim = 'brightness(0.6)', bright = 'brightness(1)';
+    const cheek = await page.locator('[data-zone=right]').first().boundingBox();
+    const hair = await page.locator('[data-zone=hair]').last().boundingBox();
+    const center = box => [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(...center(cheek));
+    await expect(first).toHaveCSS('filter', dim);
+    await page.mouse.click(...center(cheek));
+    await expect(first).toHaveCSS('filter', bright);
+    await expect(second).toHaveCSS('filter', dim);
+    await page.mouse.click(...center(hair));
+    await expect(second).toHaveCSS('filter', bright);
+    await expect(first).toHaveCSS('filter', dim);
+    const editor = page.locator('textarea');
+    await expect(editor).toHaveValue(action);
+    const drag = async (box, selected, other) => {
+      const [x, y] = center(box);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await expect(selected).toHaveCSS('filter', bright);
+      await expect(other).toHaveCSS('filter', dim);
+      await page.mouse.move(x + (box === cheek ? 4 : 8), y, {steps: 4});
+      await expect(selected).toHaveCSS('filter', bright);
+      await expect(other).toHaveCSS('filter', dim);
+    };
+    await drag(cheek, first, second);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(first).toHaveCSS('filter', dim);
+    await expect(second).toHaveCSS('filter', bright);
+    await expect(editor).toHaveValue(action);
+    await drag(cheek, first, second);
+    await page.mouse.up();
+    await expect(editor).toHaveValue(action + '\n' + pullAction);
+    await expect(first).toHaveCSS('filter', bright);
+    await drag(hair, second, first);
+    await page.mouse.up();
+    await expect(editor).toHaveValue([action, pullAction, hairAction].join('\n'));
+    await expect(second).toHaveCSS('filter', bright);
+    await expect(first).toHaveCSS('filter', dim);
+    // A transient line also retires the retained highlight after a successful drag.
+    await page.locator('section').evaluate(section => {
+      const line = document.createElement('p');
+      line.textContent = '다른 장면';
+      section.append(line);
+      line.remove();
+    });
+    await expect(second).toHaveCSS('filter', dim);
+    await page.mouse.click(...center(hair));
+    await expect(second).toHaveCSS('filter', bright);
+    await page.locator('form').evaluate(form => form.remove());
+    await expect(second).toHaveCSS('filter', dim);
+    await page.mouse.click(...center(cheek));
+    await expect(first).toHaveCSS('filter', dim);
+  } finally { await context.close(); }
+});
 
 for (const part of ['hair', 'right']) test('T47: visual touch before replying on ' + part, async () => {
   const context = await open('', extension, 2);
@@ -4757,7 +4979,63 @@ test('T06/T50: a cleared line during a cheek drag preserves native click behavio
   } finally { await context.close(); }
 });
 
-test('T50: drag from each ellipse to the torso, reject transparent pixels and controls', async () => {
+test('T07/T28: release hair strokes and outward cheek pulls on the empty VN stage', async () => {
+  const context = await open('', extension, 2);
+  try {
+    const page = context.pages()[0];
+    await shadowStage(page);
+    await page.getByRole('button', toggle).click({modifiers: ['Shift']});
+    await expect(page.locator('[data-zone]')).toHaveCount(6);
+    const editor = page.locator('textarea');
+    const drag = async (part, index, dx, dy, cancel = false) => {
+      await editor.fill('원문');
+      const box = await page.locator('[data-zone=' + part + ']').nth(index).boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, {steps: 8});
+      await expect(editor).toHaveValue('원문');
+      if (cancel) await page.keyboard.press('Escape');
+      await page.mouse.up();
+    };
+    for (const args of [['right', 0, 52, 17], ['left', 1, -48, 5], ['right', 1, 98, 14]]) {
+      await drag(...args);
+      await expect(editor).toHaveValue('원문\n' + pullAction, {timeout: 1500});
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    for (const [index, dx, dy] of [[1, 98, 14], [0, -98, 0], [0, 0, -35]]) {
+      await drag('hair', index, dx, dy);
+      await expect(editor).toHaveValue('원문\n' + hairAction, {timeout: 1500});
+      await expect(page.locator('main img').nth(index).locator('..')).toHaveCSS('filter', 'brightness(1)');
+      await expect(page.locator('body')).toHaveAttribute('data-progress', '0');
+    }
+    // Leaving the viewport still cancels, even after crossing empty stage pixels.
+    const hair = await page.locator('[data-zone=hair]').first().boundingBox();
+    await drag('hair', 0, 0, -hair.y - hair.height);
+    await expect(editor).toHaveValue('원문');
+    // Esc keeps the native stage click for both gestures.
+    await drag('right', 1, 98, 14, true);
+    await expect(editor).toHaveValue('원문');
+    await drag('hair', 1, 98, 14, true);
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '2');
+    await drag('left', 1, 98, 14);
+    await expect(editor).toHaveValue('원문');
+    const box = await page.locator('[data-zone=right]').last().boundingBox();
+    await page.evaluate(({x, y}) => {
+      const button = document.createElement('button');
+      button.style.cssText = 'position:fixed;z-index:3;width:40px;height:40px;left:' +
+        (x + 85) + 'px;top:' + y + 'px';
+      document.body.append(button);
+    }, box);
+    await drag('right', 1, 98, 14);
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).toHaveAttribute('data-progress', '2');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T50: drag to the torso, release hair on a transparent margin and reject controls', async () => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
@@ -4784,6 +5062,8 @@ test('T50: drag from each ellipse to the torso, reject transparent pixels and co
     }
     await editor.fill('원문');
     await drag('hair', margin);
+    await expect(editor).toHaveValue('원문\n' + hairAction);
+    await editor.fill('원문');
     await drag('right', margin);
     await drag('left', await cheekCenter(page, 'right'));
     await page.evaluate(({x, y}) => {
@@ -4792,6 +5072,7 @@ test('T50: drag from each ellipse to the torso, reject transparent pixels and co
       document.body.append(button);
     }, torso);
     await drag('left', torso);
+    await drag('hair', torso);
     await expect(editor).toHaveValue('원문');
     await expect(body).not.toHaveAttribute('data-sent', 'yes');
   } finally { await context.close(); }

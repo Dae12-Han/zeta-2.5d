@@ -156,3 +156,16 @@ test('T50/T51: translated reach uses visible portrait pixels for drags, not taps
     assert.deepEqual(actions, [target === top ? 'M2' : 'M10']);
   }
 });
+
+test('T28: hair drags in any direction and outward cheek pulls finish on empty stage pixels', () => {
+  for (const part of ['left', 'right', 'hair']) {
+    const {session, actions} = fixture();
+    const target = {token, zone: {...zone, part}};
+    const direction = part === 'left' ? -1 : 1;
+    for (const [dx, dy] of [[-48, 5], [5, 0], [7, 9], [0, 60], [48, 5], [98, 14]]) {
+      session.down(start, target);
+      session.up({...start, x: start.x + direction * dx, y: start.y + dy}, {...target, background: true});
+    }
+    assert.deepEqual(actions, part === 'hair' ? Array(5).fill('M2') : ['M10', 'M10']);
+  }
+});

@@ -172,7 +172,7 @@ for (const part of ['hair', 'left', 'right']) {
     assert.equal(m.down(), true);
     const [handle] = m.handles, [watch] = m.watches, [frame] = m.frames;
     noReferences([handle, watch, frame], m.forbidden);
-    keys(handle, 'preview', 'valid', 'cancel', 'commit', 'watchView');
+    keys(handle, 'preview', 'valid', 'cancel', 'commit', 'select', 'watchView');
     keys(watch, 'valid', 'dispose');
     keys(frame, 'generation', 'token', 'zone', 'carry', 'valid', 'painted', 'stop');
     assert.equal(handle.preview, false);

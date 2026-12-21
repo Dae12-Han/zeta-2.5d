@@ -6,6 +6,22 @@
 
   function createActionSession({captureAction, notify}) {
     let active = null;
+    let selected = null;
+
+    function clearSelection() {
+      selected?.highlight.dispose();
+      selected = null;
+    }
+
+    function refreshSelection() {
+      if (selected && selected.editorState() !== 'same') clearSelection();
+    }
+
+    function refreshReply() {
+      refreshSelection();
+      active?.refreshEditor();
+    }
+
     const views = new Set();
 
     // A released patch can keep recovering after a duplicate or a completed write.
@@ -54,6 +70,17 @@
       }
       notify('clear');
       const preview = !scene.hasEditor;
+      // Keep the last selection alive until a valid release, including taps without text.
+      let pending = !!target && !preview;
+      const previous = selected;
+      let highlight;
+      function select() {
+        if (!pending || active !== press) return;
+        pending = false;
+        clearSelection();
+        selected = highlight ? {highlight, editorState: scene.editorState} : null;
+      }
+
       let finished = false;
       let invalid = false;
       let watch;
@@ -72,10 +99,24 @@
         if (active !== press) return;
         active = null;
         watch?.cancel();
+        if (pending) {
+          pending = false;
+          highlight?.dispose();
+          refreshSelection();
+          if (selected === previous) previous?.highlight.resume();
+        }
       }
 
       function current() {
         return active === press && !invalid && watch.valid() && scene.sameScene();
+      }
+
+      function editorCurrent() {
+        const editor = scene.editorState();
+        if (editor === 'same') return true;
+        release();
+        notify(editor);
+        return false;
       }
 
       function valid() {
@@ -83,12 +124,7 @@
           release();
           return false;
         }
-        if (preview) return true;
-        const editor = scene.editorState();
-        if (editor === 'same') return true;
-        release();
-        notify(editor);
-        return false;
+        return preview || editorCurrent();
       }
 
       async function commit(value) {
@@ -108,13 +144,20 @@
       }
 
       const press = {
-        preview, valid, cancel: release, commit,
+        preview, valid, cancel: release, commit, select,
+        refreshEditor() {
+          if (pending && !editorCurrent()) onInvalid?.();
+        },
         watchView: (generation, callback) => active === press ? watchView(scene, generation, callback) : null
       };
       // Reserve ownership before registering a potentially synchronous callback.
       active = press;
       try {
         watch = scene.watch(invalidate);
+        if (pending && active === press) {
+          previous?.highlight.hide();
+          highlight = scene.brighten?.();
+        }
       } catch (error) {
         release();
         throw error;
@@ -126,7 +169,7 @@
       return press;
     }
 
-    return {begin, cancel};
+    return {begin, cancel, clearSelection, refreshReply};
   }
 
   const api = {createActionSession};

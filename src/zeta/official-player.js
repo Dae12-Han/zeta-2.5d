@@ -61,9 +61,9 @@
    const handle=actions.begin({token},invalidate);
    if(!handle)return null;
    if(handle.deferred)return {deferred:true};
-   const {preview,valid,cancel,commit}=handle;
+   const {preview,valid,cancel,commit,select}=handle;
    return {
-    preview,valid,cancel,commit,
+    preview,valid,cancel,commit,select,
     watchView(generation,notify){
      const watch=handle.watchView(generation,notify);
      return watch && {valid:watch.valid,dispose:watch.dispose};
@@ -167,9 +167,14 @@
     currentEditor:composer.editor,imageRect
    }),
    imageRect,
+   onDialogueChange:owner.actions.clearSelection,
+   onRefresh:owner.actions.refreshReply,
    onActors(actors){
     if(session!==owner)return;
-    if(!actors.length)player.cancelEdit();
+    if(!actors.length){
+     owner.actions.clearSelection();
+     player.cancelEdit();
+    }
     toggle.setActors(actors);
    },
    zoneIssue,supportsSurface,
@@ -183,6 +188,7 @@
     session=null;
     toggle.setActors([]);
     owner.actions.cancel();
+    owner.actions.clearSelection();
     controller.abort();
     detector.dispose();
     inform('');
@@ -223,7 +229,7 @@
    hasEditor:!!editor,hasVisibleEditor,
    composing:composer.isComposing(),
    focused:!!editor&&editor===document.activeElement,
-   watch:start.watch,
+   watch:start.watch,brighten:start.brighten,
    sameScene:()=>session===owner && (!selected || owner.targets.actorFor(token)===selected) &&
     sameScene(start.snapshot,capture(roomKey(),editor,selected)?.snapshot),
    editorState(){

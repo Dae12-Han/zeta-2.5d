@@ -125,12 +125,14 @@
     const chosen=selectSprite(candidates,line,target && spriteValue(target));
     if(!chosen)return null;
     const sprite=sprites[candidates.indexOf(chosen)];
+    const scene={dialogue,sprite,line,nodes,replyForm};
     return {
       snapshot:{key,dialogue:identity(dialogue),line,sprite:chosen},
       pointed:!!fallback,editor,
       matchesActor:actor=>actor.image===sprite.image && actor.url===sprite.url &&
         actor.name===sprite.name && actor.dialogue===dialogue,
-      watch:onInvalid=>watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid)
+      brighten:()=>brighten(scene,editor),
+      watch:onInvalid=>watchGesture(scene,onInvalid)
     };
   }
 
@@ -278,9 +280,10 @@
   }
 
   // A → B → A must invalidate the press even if the final snapshot matches.
-  function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid){
+  function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid,{editor,stillCurrent}={}){
     let stale=false;
     const containsLine=element=>nodes.some(node=>element.contains(node));
+    const removesTarget=node=>node.contains(dialogue)||node.contains(sprite.image)||(editor&&node.contains(editor))||containsLine(node);
     function inspect(records){
       if(stale || !records.length)return;
       for(const {type,target,attributeName,removedNodes} of records){
@@ -288,13 +291,12 @@
         const hidesActor=attributeName==='hidden' && target.contains(sprite.image);
         if(changesImage || hidesActor ||
               (type==='characterData' && nodes.includes(target)) ||
-              (type==='childList' && [...removedNodes].some(node=>
-                node.contains(dialogue)||node.contains(sprite.image)||containsLine(node))) ||
+              (type==='childList' && [...removedNodes].some(removesTarget)) ||
               (['hidden','aria-hidden'].includes(attributeName) && containsLine(target))){
           return invalidate();
         }
       }
-      if(!visible(sprite.image))return invalidate();
+      if(!visible(sprite.image)||(stillCurrent&&!stillCurrent()))return invalidate();
       // Use the same visible text filter as capture() for additions and styling.
       // Editor decorations can change during the native input transaction.
       const current=[];
@@ -328,12 +330,68 @@
       if(dialogue.contains(parent))continue;
       observer.observe(parent,{childList:true,attributeFilter:['hidden','class','style']});
     }
+    // The reply form may be a sibling of the dialogue. Stop at the first
+    // shared ancestor to preserve the more specific observers above.
+    for(let node=editor;node&&!dialogue.contains(node)&&!node.contains(sprite.image);node=node.parentElement){
+      observer.observe(node,{childList:true,attributeFilter:['hidden','class','style']});
+    }
     return {
       valid(){
         inspect(observer.takeRecords());
         return !stale;
       },
       cancel
+    };
+  }
+
+  function brighten(start,editor){
+    const {image}=start.sprite;
+    // The player can nest the image and its touch patches inside a separate
+    // brightness container. Stop before any shared stage or dialogue.
+    const dimmed=filter=>/^brightness\(0\.\d+\)$/.test(filter);
+    let stack=image.parentElement;
+    const dedicated=()=>stack.contains(image)&&!stack.contains(start.dialogue)&&
+      !stack.querySelector('button,input,textarea,[role="button"]')&&
+      [...stack.querySelectorAll('img')].every(other=>other===image||!visible(other));
+    while(stack&&stack!==document.body){
+      if(!dedicated())return;
+      const filter=getComputedStyle(stack).filter;
+      if(dimmed(filter))break;
+      if(filter!=='none')return;
+      stack=stack.parentElement;
+    }
+    if(!stack||stack===document.body)return;
+    // Cancel reveals the player's latest style, including changes during the reply.
+    const animation=stack.animate([{filter:'brightness(1)'},{filter:'brightness(1)'}],{duration:1,fill:'forwards'});
+    const filterObserver=new MutationObserver(()=>{
+      if(animation.playState==='idle')return;
+      // Read the page's filter without the override. A selector can use any
+      // attribute on the stack or its ancestors, and transforms can coexist.
+      animation.effect.target=null;
+      if(dimmed(getComputedStyle(stack).filter)){
+        animation.effect.target=stack;
+      }else{
+        dispose();
+      }
+    });
+    const watch=watchGesture(start,dispose,{
+      editor,
+      stillCurrent(){
+        return dedicated()&&visible(editor)&&start.dialogue.isConnected;
+      }
+    });
+    for(let node=stack;node;node=node.parentElement){
+      filterObserver.observe(node,{attributes:true});
+    }
+    function dispose(){
+      filterObserver.disconnect();
+      watch.cancel();
+      animation.cancel();
+    }
+    return {
+      hide(){animation.cancel();},
+      resume(){if(watch.valid()&&dimmed(getComputedStyle(stack).filter))animation.play();},
+      dispose
     };
   }
 

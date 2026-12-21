@@ -214,3 +214,27 @@ test('cheek cannot open a view after synchronous invalidation and accepts the ne
   actions.cancel();
   assert.deepEqual(watches.map(w => w.releases), [1, 1, 1, 1]);
 });
+
+test('a cancelled press cannot restore a selection cleared by a cast change', () => {
+  const {actions, scene, writes} = fixture();
+  const events = [];
+  let id = 0;
+  scene.brighten = () => {
+    const name = ++id;
+    return {
+      hide: () => events.push(['hide', name]),
+      resume: () => events.push(['resume', name]),
+      dispose: () => events.push(['dispose', name])
+    };
+  };
+  const first = actions.begin(target);
+  first.select();
+  first.cancel(); // A hair tap has no text to commit.
+  const next = actions.begin(target);
+  actions.clearSelection();
+  next.cancel();
+  next.select();
+  actions.clearSelection();
+  assert.deepEqual(events, [['hide', 1], ['dispose', 1], ['dispose', 2]]);
+  assert.deepEqual(writes, []);
+});
