@@ -3,141 +3,86 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="2.5D for Zeta 설치 및 사용법. 제타 공식 비주얼노벨에서 머리를 쓰다듬고 볼을 찌르거나 당겨 답장 초안에 행동을 남겨 보세요.">
-<title>2.5D for Zeta · 설치와 사용법</title>
+<meta name="description" content="최애와의 거리, 0.5차원. 제타 공식 비주얼노벨에서 머리와 볼을 터치해 답장 초안에 행동을 넣어 보세요.">
+<title>2.5D for Zeta · 공식 비주얼노벨 사용법</title>
 <style>
-:root{color-scheme:dark;font:16px/1.7 system-ui,sans-serif;color:#f7f3ff;background:#151322;--muted:#c8c1d8;--line:#3e3656;--panel:#211b32;--accent:#ffd5ae;--violet:#dac8ff}
-*{box-sizing:border-box}
-body{margin:0;min-width:0;overflow-wrap:anywhere;background:radial-gradient(ellipse at 74% 12%,#342652 0%,transparent 48rem),#151322}
-a{color:var(--violet);text-underline-offset:.24em}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-.wrap{width:min(100% - 48px,1100px);margin-inline:auto}
-.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding-block:22px;border-bottom:1px solid var(--line)}
-.brand{font-weight:800;color:inherit;text-decoration:none}
-nav,footer,.actions{display:flex;gap:12px 20px;flex-wrap:wrap;align-items:center}
-nav a{font-size:.9rem;text-decoration:none}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:clamp(28px,6vw,84px);padding-block:clamp(36px,7vw,84px)}
-.platform{color:var(--accent);font-size:.88rem;font-weight:700}
-h1,h2,h3,p,figure{margin:0}
-h1,h2,h3{word-break:keep-all;line-height:1.22;letter-spacing:-.045em}
-h1{font-size:clamp(2.55rem,6vw,5.4rem);margin-block:9px 18px}
-h1 span{color:var(--violet)}
-h2{font-size:clamp(1.7rem,4vw,2.6rem);margin-bottom:12px}
-h3{font-size:1.16rem;margin-bottom:7px}
-p,li{color:var(--muted);word-break:keep-all}
-.lead{font-size:clamp(1rem,2vw,1.2rem);max-width:34ch}
-.actions{margin-top:24px}
-.cta,button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:8px;padding:8px 14px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
-.cta{color:#21172a;background:var(--accent)}
-button{background:#312647;color:inherit;border:1px solid #5f4b7d}
-button[hidden]{display:none}
-.demo{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);box-shadow:0 18px 55px #0c091866}
-.demo img{display:block;width:100%;height:auto}
-figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding:11px 14px;color:var(--muted);font-size:.85rem}
-section{padding-block:clamp(30px,5vw,58px);border-top:1px solid var(--line);scroll-margin-top:16px}
-.cards,.columns{display:grid;gap:12px;margin-top:18px}
-.cards{grid-template-columns:repeat(3,minmax(0,1fr))}
-.columns{grid-template-columns:repeat(2,minmax(0,1fr))}
-.card,.inset{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:18px}
-.card .draft{display:block;margin-top:13px;color:var(--accent);font-size:.9rem}
-.stack{display:grid;gap:10px;margin-top:16px}
-.steps{margin:14px 0 0;padding-left:1.4rem}
-.steps li+li{margin-top:10px}
-li::marker{color:var(--accent);font-weight:700}
-code{font-family:ui-monospace,monospace;color:#fff0db;overflow-wrap:anywhere}
-pre{background:#151222;border-radius:7px;white-space:pre-wrap;padding:10px 12px;margin:10px 0 0}
-details{border-bottom:1px solid var(--line);padding:12px 0}
-summary{color:inherit;font-weight:650;cursor:pointer}
-details p{margin:8px 0 0 18px}
-footer{border-top:1px solid var(--line);padding-block:24px 40px;font-size:.9rem}
-@media(max-width:740px){
- .wrap{width:min(100% - 32px,1100px)}
- .hero,.cards,.columns{grid-template-columns:1fr}
- .hero{gap:24px}
- h1{font-size:clamp(2.3rem,10vw,3.6rem)}
-}
+:root{color-scheme:dark;font:16px/1.75 system-ui,sans-serif;color:#fff5e9;background:#1d1923}
+body{max-width:680px;margin:auto;padding:clamp(28px,7vw,84px) 24px;word-break:keep-all}
+header,footer,section{border-bottom:1px solid #59495d;padding:24px 0}
+header{padding-top:0}
+small,a{color:#efd1a5}
+h1{font-size:clamp(2rem,6vw,3rem);letter-spacing:-.05em;line-height:1.3;margin:14px 0}
+h1 span{color:#efd1a5}
+.tagline{color:inherit;font-weight:700;font-size:clamp(1.25rem,5vw,1.65rem);letter-spacing:-.035em}
+h2{font-size:1.2rem;margin:0}
+p,ol{color:#ded3df;margin:10px 0}
+ol{padding-left:1.4em}
+li::marker{color:#efd1a5}
+code{overflow-wrap:anywhere}
+aside{background:#302738;padding:20px;border-radius:16px;margin-top:20px}
+button{font:600 14px system-ui;cursor:pointer;color:white;background:#201f2b;border:1px solid #ffffff50;border-radius:30px;padding:10px 15px}
+button:before{content:"";display:inline-block;width:8px;height:8px;background:#aaa;border-radius:50%;margin-right:8px}
+button[aria-pressed=true]:before{background:#90edcf}
+aside small{margin-left:12px}
+footer{display:flex;gap:18px;flex-wrap:wrap;border:0}
 </style>
 </head>
 <body>
-<header class="wrap top" id="top">
-<a class="brand" href="#top">2.5D for Zeta</a>
-<nav aria-label="사용법 바로가기">
-<a href="#start">설치</a><a href="#touch">터치 사용법</a><a href="#calibrate">위치 보정</a><a href="#help">문제 해결</a>
-</nav>
+<header>
+<small>Chrome 확장 사용법</small>
+<h1>2<span>.5</span>D for Zeta</h1>
+<p class="tagline">최애와의 거리, 0.5차원.</p>
+<p>제타 공식 비주얼노벨에서 작품을 고르고 플레이를 시작하면 화면 위에 버튼이 나타나요. 별도 연결 과정은 없어요.</p>
+<aside><button type="button" aria-label="캐릭터 터치 예시" aria-pressed="true">터치 켜짐</button><small>예시 버튼</small>
+<p>눌러서 두 상태를 비교해 보세요. 여기서 바꾼 설정은 제타에 적용되지 않아요.</p></aside>
 </header>
-<main class="wrap">
-<div class="hero">
-<div>
-<p class="platform">제타 공식 비주얼노벨 · Chrome 확장</p>
-<h1>최애와의 거리,<br><span>0.5차원.</span></h1>
-<p class="lead">머리를 쓰다듬고 볼을 콕 찌르거나 살짝 당겨 보세요. 답장창을 열고 조작하면 캐릭터 이름과 함께 행동이 초안에 한 줄 남아요.</p>
-<div class="actions"><a class="cta" href="#start">설치 방법 보기</a><a href="#touch">조작 먼저 보기</a></div>
-</div>
-<figure class="demo">
-<img id="demo-image" src="images/user-guide/zeta-vn-touch-poster.jpg" width="728" height="672" alt="제타 비주얼노벨에서 두 캐릭터를 터치하고 답장 초안에 행동을 추가하는 장면">
-<figcaption><span>실제 제타 플레이 · 0.22.0 촬영본</span><button id="demo-toggle" type="button" aria-controls="demo-image" data-motion-src="images/readme/zeta-vn-touch.gif" hidden>조작 영상 재생</button></figcaption>
-</figure>
-</div>
-
+<main>
 <section id="start">
-<h2>Chrome에 설치하기</h2>
-<p>Chrome 116 이상과 Node.js 20 이상이 필요해요.</p>
-<ol class="steps">
-<li><a href="https://github.com/Dae12-Han/zeta-2.5d">GitHub 저장소</a>에서 <strong>Code → Download ZIP</strong>을 선택하고 압축을 풀어요. Git을 사용한다면 저장소를 복제해도 돼요.</li>
-<li>받은 소스 폴더에서 터미널을 열고 빌드하세요. 빌드가 끝나면 확장이 들어 있는 <code>dist/extension</code> 폴더가 생겨요.
-<pre><code>npm run build
-npm run check:build</code></pre></li>
-<li>Chrome 주소창에 <code>chrome://extensions</code>를 입력하고 <strong>개발자 모드</strong>를 켜세요. <strong>압축해제된 확장 프로그램 로드</strong>에서 <code>dist/extension</code>을 선택하세요.</li>
-<li>제타에서 비주얼노벨 작품을 골라 <strong>플레이</strong>를 시작하세요. 열려 있던 탭은 작성 중인 내용을 보관한 뒤 새로고침하세요.</li>
+<h2>처음 설치할 때</h2>
+<ol>
+<li>Node.js 20 이상에서 프로젝트 폴더를 열고 <code>npm run build</code>를 실행하세요.</li>
+<li>Chrome 주소창에 <code>chrome://extensions</code>를 입력하고 개발자 모드를 켜세요.</li>
+<li>압축해제된 확장 프로그램 로드를 눌러 <code>dist/extension</code> 폴더를 선택하세요.</li>
+<li>열어 둔 제타 탭은 작성 중인 내용을 보관한 뒤 새로고침하세요.</li>
 </ol>
-<p class="stack"><a href="https://github.com/Dae12-Han/zeta-2.5d/blob/master/docs/INSTALLATION.md">업데이트와 설정 보존 안내</a></p>
 </section>
-
-<section id="touch">
-<h2>손을 올리고, 눌러 보세요</h2>
-<p><strong>터치 켜짐</strong> 상태에서 머리나 볼 위에 펼친 손이 나타나면 조작할 수 있어요. 버튼은 Tab으로 선택한 뒤 Space나 Enter로도 바꿀 수 있어요.</p>
-<div class="cards">
-<article class="card"><h3>머리 쓰다듬기</h3><p>왼쪽 버튼을 누른 채 머리를 쓸어요. 클릭만 하면 짧게 반응해요.</p><code class="draft">*하늘의 머리를 부드럽게 쓰다듬는다.*</code></article>
-<article class="card"><h3>볼 콕 찌르기</h3><p>볼을 한 번 클릭해요. 손 모양이 검지로 바뀌어요.</p><code class="draft">*하늘의 볼을 손가락으로 콕 찌른다.*</code></article>
-<article class="card"><h3>볼 살짝 당기기</h3><p>볼을 누른 채 끌어요. 집는 손이 볼이 늘어나는 만큼 움직여요.</p><code class="draft">*하늘의 볼을 살짝 잡아당긴다.*</code></article>
-</div>
-<div class="stack">
-<p>대사를 읽는 중에는 화면만 반응해요. 행동 지문을 넣으려면 답장창을 연 뒤 새로 누르세요. 기존 글과 선택은 유지되고, 마지막 내용 줄에 이름까지 같은 지문이 있으면 움직임만 보여요. 초안을 확인한 뒤 제타에서 직접 전송하세요.</p>
-<p>같은 인물의 어깨나 옷 위에서 놓아도 드래그를 마칠 수 있어요. 빈 배경에서 끝낼 때는 머리를 어느 방향으로 쓸어도 돼요. 볼은 화면 기준 왼쪽이면 왼쪽, 오른쪽이면 오른쪽을 향해 당기세요. 바깥쪽 수평을 기준으로 위아래 60°까지 가능해요.</p>
-<p>다른 부위·인물·메뉴로 들어가면 손이 숨고, 그곳에서 놓거나 Esc를 누르면 취소돼요. 인물 윤곽이 확인되지 않거나 인물이 겹치면 처음 누른 타원 안에서 놓아 보세요.</p>
-</div>
+<section>
+<h2>플레이 중 설정을 바꿀 때</h2>
+<p>버튼을 누르거나 Tab으로 선택하고 Space를 누르세요. 다른 방으로 이동하거나 Chrome을 다시 열어도 이 프로필의 마지막 설정이 유지돼요.</p>
+<p>터치를 켜고 머리나 볼에 마우스를 올리면 펼친 손이 나타나요. 머리를 누르면 손바닥이 아래를 향하고, 볼을 누르면 검지로 콕 찌르는 손이 나타나요. 누른 채 당기면 엄지와 검지로 볼을 살짝 집는 손으로 바뀌어요. 손끝은 볼이 늘어나는 만큼만 움직여요. 얼굴을 찾지 못하면 커서는 그대로예요.</p>
 </section>
-
-<section id="calibrate">
-<h2>터치 위치 맞추기</h2>
-<p>자동 인식 위치가 어긋나면 <strong>위치 보정</strong>을 여세요. 얼굴을 찾지 못한 인물은 <strong>영역 지정</strong>에서 머리카락 위부터 턱 끝까지 얼굴을 감싸는 사각형을 그려요.</p>
-<div class="columns">
-<div class="inset"><h3>머리와 양쪽 볼</h3><p>타원을 끌거나 Tab과 방향키로 옮겨요. 가로·세로 슬라이더로 크기를 맞추고, 타원끼리 겹치거나 이미지 밖에 닿지 않게 해 주세요.</p></div>
-<div class="inset"><h3>보호선과 저장</h3><p>민트색 보호선을 머리 타원 바로 아래로 옮기세요. 머리를 쓸면 선 위쪽만 움직여요. <strong>적용</strong>을 눌러 저장하고, 돌아가려면 Esc 또는 <strong>취소</strong>를 눌러요.</p></div>
-</div>
-<p class="stack">같은 Chrome 프로필에서는 터치 설정이 유지돼요. 이미지 주소와 원본 크기가 같으면 다른 방에서도 저장한 보정값을 사용해요.</p>
+<section>
+<h2>터치 위치를 맞출 때</h2>
+<p>터치를 켠 뒤 화면에 표시된 <strong>위치 보정</strong> 또는 <strong>영역 지정</strong>을 누르세요. 얼굴을 하나도 찾지 못하면 <strong>영역 지정</strong>이 보여요. 인물이 여럿이면 목록에서 한 명을 선택하세요. 얼굴을 찾지 못한 인물은 이름 옆에 <strong>영역 지정</strong>이 표시돼요.</p>
+<p>얼굴 영역을 지정할 때는 머리카락 위부터 턱 끝까지 얼굴 하나를 감싸는 사각형을 그려 주세요.</p>
+<p>머리와 양쪽 볼을 끌거나 Tab으로 선택해 방향키로 옮기세요. 타원끼리 겹치거나 이미지 가장자리에 닿지 않게 하세요.</p>
+<p>타원이나 그림 아래 부위 버튼을 선택하고 <strong>가로</strong>와 <strong>세로</strong> 슬라이더로 크기를 조절하세요. <strong>원래 크기</strong>를 누르면 선택한 타원만 창을 열거나 얼굴을 다시 지정했을 때의 크기로 돌아가요.</p>
+<p>민트색 <strong>보호선</strong> 손잡이를 끌거나 ↑·↓로 옮겨 머리 타원 바로 아래에 여백을 두세요. 머리를 쓰다듬으면 선 위쪽만 움직여요. <strong>적용</strong>을 누르면 타원의 위치와 크기, 보호선 높이가 함께 저장돼요. 취소하거나 Esc를 누르면 처음 위치가 유지돼요.</p>
+<p>같은 Chrome 프로필에서는 다른 방을 열어도 이미지 주소와 원본 크기가 같으면 저장한 위치가 복원돼요.</p>
 </section>
-
-<section id="help">
-<h2>막혔을 때</h2>
-<details><summary>터치 버튼이 보이지 않아요</summary><p>비주얼노벨의 플레이가 시작됐는지 확인하고 열린 메뉴를 닫거나 창을 넓혀 보세요. 좁은 화면에서 작은 스위치로 표시되며, 오른쪽 초록색 점이 켜짐 상태예요. Chrome에서 확장이 활성화돼 있고 제타 사이트에 접근할 수 있는지도 확인하세요.</p></details>
-<details><summary>캐릭터는 움직이는데 초안에 지문이 없어요</summary><p>답장창을 먼저 열고 다시 터치해 보세요. 머리 클릭과 마지막 줄에 이미 있는 지문은 움직임만 보여요. 한글을 조합 중이라면 입력을 마치고, 입력 한도 안내가 나왔다면 글을 줄인 뒤 다시 터치하세요.</p></details>
-<details><summary>이미지와 대화 내용은 어디에 저장되나요?</summary><p>얼굴 인식은 브라우저에서 처리하고 터치 설정과 보정값은 Chrome 프로필에 보관해요. 이미지 원본과 대화 내용은 보정값에 들어가지 않아요.</p></details>
+<section>
+<h2>답장에 행동을 넣을 때</h2>
+<p>대사를 읽을 때도 손 모양이 보이면 머리를 쓰다듬거나 볼을 당겨 보세요. 캐릭터만 움직여요. 입력창이 열리기 전에 시작한 동작은 나중에도 지문으로 남지 않아요.</p>
+<p>타원 바로 밖에서도 인물 위에 손 모양이 뜨면 머리를 쓰다듬거나 볼을 찌르고 당길 수 있어요. 타원 크기에 따라 2~5px의 여유가 있어요. 두 부위의 여유 범위가 겹치면 원하는 타원 안으로 옮겨 주세요.</p>
+<p>답장 입력창이 열린 뒤 머리를 마우스 왼쪽 버튼으로 누른 채 쓸어 보세요. 어느 방향으로 쓰다듬든 같은 인물의 어깨나 옷, 플레이 화면 안의 빈 배경에서 놓으면 쓰다듬기 지문이 들어가요. 머리를 클릭만 하면 잠깐 눌렸다가 돌아와요.</p>
+<p>볼을 클릭하면 찌르기 지문이 들어가요. 볼을 끌어 같은 인물 위에서 놓으면 타원 밖에서도 당기기 지문이 들어가요. 화면 기준 왼쪽 볼은 왼쪽으로, 오른쪽 볼은 오른쪽으로 당기면 빈 배경에서 놓아도 돼요. 위아래보다 옆으로 더 멀리 당겨 주세요.</p>
+<p>Esc를 누르거나 다른 터치 타원, 다른 인물, 메뉴나 답장창 위에서 놓으면 취소돼요. 인물 윤곽이 확인되지 않거나 인물이 겹쳐 구분이 어려우면 처음 누른 타원 안에서 놓아 주세요.</p>
+<p>한 명만 보여도 터치한 캐릭터의 이름을 넣어요. 하늘을 쓰다듬으면 <code>*하늘의 머리를 부드럽게 쓰다듬는다.*</code>가 들어가요. 다른 이름의 캐릭터를 쓰다듬으면 새 줄에 추가돼요.</p>
+<p>기존 글 끝에 한 줄만 추가해요. 마지막 내용 줄에 같은 지문이 있으면 움직임만 보여요. 초안을 고치거나 지울 수 있고, 전송은 제타에서 직접 해 주세요.</p>
+</section>
+<section>
+<h2>버튼이 보이지 않을 때</h2>
+<p>작품 소개나 일반 채팅방에서는 버튼이 나타나지 않아요. 공식 플레이 화면에서 메뉴를 닫거나 창을 넓혀 보세요. 공간이 좁을 때는 작은 스위치로 바뀌고, 켜져 있으면 오른쪽에 초록색 점이 보여요.</p>
 </section>
 </main>
-<footer class="wrap">
-<a href="USER_GUIDE.md">글로 읽는 사용법</a>
-<a href="https://github.com/Dae12-Han/zeta-2.5d">GitHub 저장소</a>
-</footer>
+<footer><a href="USER_GUIDE.md">글로 읽는 사용법</a>
+<a href="https://github.com/Dae12-Han/zeta-2.5d">프로젝트 보기</a></footer>
 <script>
-const toggle = document.querySelector('#demo-toggle');
-const demo = document.querySelector('#demo-image');
-const poster = demo.getAttribute('src');
-toggle.hidden = false;
-toggle.addEventListener('click', () => {
-  const playing = demo.getAttribute('src') === toggle.dataset.motionSrc;
-  demo.src = playing ? poster : toggle.dataset.motionSrc;
-  toggle.textContent = playing ? '조작 영상 재생' : '조작 영상 정지';
+const sample=document.querySelector('button');
+sample.addEventListener('click',()=>{
+ const enabled=sample.getAttribute('aria-pressed')!=='true';
+ sample.setAttribute('aria-pressed',String(enabled));
+ sample.textContent=enabled?'터치 켜짐':'터치 꺼짐';
 });
 </script>
 </body>
