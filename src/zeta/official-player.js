@@ -74,7 +74,7 @@
    };
   }
   const cheek=globalThis.ZetaOfficialCheek.createCheekSession({
-   ...globalThis.ZetaOfficialCheekView.createCheekView({openSurface}),
+   ...globalThis.ZetaOfficialCheekView.createCheekView({openSurface,onPull:targets.setCheekPull}),
    begin:beginAction
   });
   const hair=globalThis.ZetaOfficialHair.createHairSession({

@@ -7,7 +7,7 @@
  function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,onRefresh,imageRect}){
   const actors=createHoverActors();
   const {actorFor}=actors;
-  let point=null,marked=null,debug=false;
+  let point=null,marked=null,debug=false,cheekPull=null;
   let refreshFrame=0,paintFrame=0,paused=false;
   const markers=[];
   const moving=new Set();
@@ -28,6 +28,24 @@
     <path d="M10 28c0-3-5-7-6-11-1-3 1-5 4-4v-2c0-4 4-5 6-3 1-3 5-3 6 0 2-2 5 0 5 3 3-1 4 2 3 6l-1 4-4 7ZM8 13l5 2c3 1 2 5-1 5l-3-1m5-11v4m6-4v5m5-2v4"/>
    </svg>`;
   const [openHand,closedHand]=hand.querySelectorAll('path');
+  function handImage(src,style){
+   const image=document.createElement('img');
+   image.alt='';
+   image.style.cssText='position:absolute;width:45px;'+style;
+   image.addEventListener('load',schedulePaint,{once:true,signal});
+   image.src=src;
+   hand.append(image);
+   return image;
+  }
+  // Pivot at the contact point, 15px from each edge of the cursor.
+  const wave=handImage(chrome.runtime.getURL('src/zeta/open-hand.webp'),
+   'left:-7px;top:8px;transform-origin:22px 7px;transform:rotate(-20deg)');
+  const palm=handImage(chrome.runtime.getURL('src/zeta/hair-hand.webp'),
+   'left:5px;top:-11px;transform-origin:10px 26px;transform:rotate(-7deg)');
+  const poke=handImage(chrome.runtime.getURL('src/zeta/cheek-hand.webp'),
+   'left:13px;top:-2px;transform-origin:2px 17px');
+  const pinch=handImage(chrome.runtime.getURL('src/zeta/pinch-hand.webp'),
+   'left:5px;top:-5px;transform-origin:10px 20px');
 
   function ownsCursor(){
    return marked.style.cursor==='none'&&marked.style.getPropertyPriority('cursor')==='important';
@@ -120,6 +138,11 @@
     return locate({x,y},pressed).hit;
    },
    actorFor,
+   setCheekPull(token,part,shiftX,shiftY){
+    if(signal.aborted||(!token&&!cheekPull))return;
+    cheekPull=token?{token,zone:{part},shiftX,shiftY}:null;
+    schedulePaint();
+   },
    pause(value){
     paused=value;
     leave();
@@ -137,10 +160,13 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const {target,zones,waiting,hit:selection}=paused?{zones:[]}:locate(point);
+   const pull=point?.down?cheekPull:null;
+   const {target,zones,waiting,hit:selection}=paused?{zones:[]}:locate(point,pull);
    // Supplemental opacity checks never rewrite a saved calibration.
    if(!paused)resolution.requestOutline(dialogueCurrent,selection?.token??waiting);
-   const active=selection?.zone;
+   // A pull can travel beyond the ellipse, but never switches cheeks or actors.
+   const matchesPull=!pull||(selection?.token===pull.token&&selection.zone.part===pull.zone.part);
+   const active=matchesPull?selection?.zone:null;
    const part=active?.part;
    while(markers.length>(debug?zones.length:0))markers.pop().remove();
    if(paused)diagnostic.remove();
@@ -164,12 +190,24 @@
    if(part){
     hideCursor(target);
     marked.dataset.zetaFaceHover=point.down?'down':part;
-    const state=point.down?'closed':'open';
+    let state=wave.naturalWidth?'open':'fallback';
+    if(point.down){
+     if(part==='hair')state=palm.naturalWidth?'palm':'closed';
+     else if(pull&&pinch.naturalWidth)state='pinch-'+part;
+     else state=poke.naturalWidth?part:'closed';
+    }
     if(hand.dataset.hand!==state){
      hand.dataset.hand=state;
-     openHand.style.display=point.down?'none':'';
-     closedHand.style.display=point.down?'':'none';
+     openHand.style.display=state==='fallback'?'':'none';
+     wave.style.display=state==='open'?'':'none';
+     closedHand.style.display=state==='closed'?'':'none';
+     palm.style.display=state==='palm'?'':'none';
+     poke.style.display=state==='left'||state==='right'?'':'none';
+     pinch.style.display=state.startsWith('pinch-')?'':'none';
+     poke.style.transform=pinch.style.transform=part==='left'?'scaleX(-1)':'none';
     }
+    if(state==='open')wave.style.scale=part==='left'?'-1 1':'none';
+    if(pull)pinch.style.translate=pull.shiftX+'px '+pull.shiftY+'px';
     hand.style.transform='translate3d('+(point.x-15)+'px,'+(point.y-15)+'px,0)';
     if(!hand.isConnected)root.append(hand);
    }

@@ -239,13 +239,15 @@ test('hover passes tokens and numeric bounds, preserves dialogue-only zones and 
     closest: () => null, getBoundingClientRect: () => rect};
   let actor = {image, url, dialogue: {contains: () => false}};
   let currentImage = image;
-  const element = {style: {}, setAttribute() {}, remove() {}, querySelectorAll: () => []};
+  const element = {style: {}, setAttribute() {}, append() {}, remove() {}, querySelectorAll: () => []};
   const frames = [], placements = [], projections = [], patches = [], picks = [], replacements = [];
   let refresh, resolutionPorts, dialogueChanges = 0, outlineCancels = 0;
   const context = {
     window: new EventTarget(), document: Object.assign(new EventTarget(), {
-      createElement: () => element, elementFromPoint: () => currentImage
+      createElement: tag => tag === 'img' ? Object.assign(new EventTarget(), {style: {}}) : element,
+      elementFromPoint: () => currentImage
     }),
+    chrome: {runtime: {getURL: path => 'chrome-extension://test/' + path}},
     CSSStyleSheet: class {}, MutationObserver: class { constructor(callback) { refresh = callback; } observe() {} },
     ResizeObserver: class { observe() {} disconnect() {} },
     getComputedStyle: () => ({}), devicePixelRatio: 1,

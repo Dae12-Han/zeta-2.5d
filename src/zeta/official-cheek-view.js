@@ -31,13 +31,14 @@
     throw new Error('Invalid cheek mesh');
   }
 
-  function createCheekView({openSurface, profile = defaults.defaultProfile, timeScale = () => 1}) {
+  function createCheekView({openSurface, onPull, profile = defaults.defaultProfile, timeScale = () => 1}) {
     let current;
 
     function reset(id) {
       const effect = current;
       if (!effect || effect.generation !== id) return;
       current = null;
+      onPull?.(null);
       try {
         cancelAnimationFrame(effect.request);
       } finally {
@@ -82,8 +83,13 @@
       if (!current || current.generation !== frame.generation) return false;
       current.offset = defaults.pose(frame, current.carry, profile);
       if (frame.action) {
+        // The cursor is released immediately, while the cheek springs back.
+        onPull?.(null);
         current.action = frame.action;
         current.release = performance.now();
+      } else if (frame.dragging) {
+        // Keep the grip at the displaced cheek even after the pull reaches its limit.
+        onPull?.(frame.token, frame.zone.part, current.offset.x - frame.dx, current.offset.y - frame.dy);
       }
       if (!current.request) {
         const effect = current;
