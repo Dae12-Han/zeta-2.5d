@@ -233,24 +233,26 @@ for (const part of ['hair', 'left', 'right']) {
   });
 }
 
-test('hover passes tokens, sizes and copied numeric bounds to the policies', () => {
+test('hover passes tokens and numeric bounds, preserves dialogue-only zones and retires replaced actors', () => {
   const rect = Object.create(bounds);
   const image = {isConnected: true, complete: true, src: url, naturalWidth: 300, naturalHeight: 400,
     closest: () => null, getBoundingClientRect: () => rect};
-  const actor = {image, url, dialogue: {contains: () => false}};
+  let actor = {image, url, dialogue: {contains: () => false}};
+  let currentImage = image;
   const element = {style: {}, setAttribute() {}, remove() {}, querySelectorAll: () => []};
-  const frames = [], placements = [], projections = [], patches = [], picks = [];
+  const frames = [], placements = [], projections = [], patches = [], picks = [], replacements = [];
+  let refresh, resolutionPorts, dialogueChanges = 0, outlineCancels = 0;
   const context = {
     window: new EventTarget(), document: Object.assign(new EventTarget(), {
-      createElement: () => element, elementFromPoint: () => image
+      createElement: () => element, elementFromPoint: () => currentImage
     }),
-    CSSStyleSheet: class {}, MutationObserver: class { observe() {} },
+    CSSStyleSheet: class {}, MutationObserver: class { constructor(callback) { refresh = callback; } observe() {} },
     ResizeObserver: class { observe() {} disconnect() {} },
     getComputedStyle: () => ({}), devicePixelRatio: 1,
     requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}
   };
   const run = scriptLoader(context);
-  for (const name of ['scene', 'player-dom', 'touch-math', 'touch-surface', 'hair', 'hover-policy']) run(name);
+  for (const name of ['scene', 'player-dom', 'touch-math', 'touch-surface', 'hair', 'hover-policy', 'hover-actors']) run(name);
   const policy = context.ZetaOfficialHoverPolicy;
   context.ZetaOfficialHoverPolicy = {...policy,
     placement(...args) { placements.push(args); return policy.placement(...args); },
@@ -266,26 +268,67 @@ test('hover passes tokens, sizes and copied numeric bounds to the policies', () 
   context.ZetaOfficialHover.start({
     root: {querySelector: () => element}, signal: new AbortController().signal, imageRect,
     resolve: () => [actor], onActors() {}, registerPick: value => { targets = value; },
-    createResolution: () => ({replace() {}, requestOutline() {}}), zoneIssue,
-    supportsSurface: node => node === image
+    onDialogueChange() { dialogueChanges++; },
+    createResolution(ports) {
+      resolutionPorts = ports;
+      return {
+        replace: actors => replacements.push(actors), requestOutline() {},
+        cancelOutline() { outlineCancels++; }
+      };
+    }, zoneIssue,
+    supportsSurface: node => node === currentImage
   });
   frames.shift()();
   assert.equal(targets.pick(point.x, point.y), null);
   assert.equal(placements.length, 1);
-  actor.face = {...size, faceWidth: 100, faceTop: 100, zones: [{...zone, part: 'hair'}]};
+  const [{token}] = replacements[0];
+  const face = {...size, faceWidth: 100, faceTop: 100, zones: [{...zone, part: 'hair'}]};
+  const coverage = {...size, cols: 1, rows: 1, bits: Uint8Array.of(1)};
+  resolutionPorts.onResult(token, {face});
   const hit = targets.pick(point.x, point.y);
-  assert.equal(picks.at(-1)[0].actor, actor.token);
-  assert.equal(hit?.token, actor.token);
-  actor.coverage = {...size, cols: 1, rows: 1, bits: Uint8Array.of(1)};
+  assert.equal(picks.at(-1)[0].actor, token);
+  assert.equal(hit?.token, token);
+  resolutionPorts.onResult(token, {coverage});
   const near = targets.pick(point.x + zone.rx + 1, point.y);
-  assert.equal(near?.token, actor.token);
+  assert.equal(near?.token, token);
   assert.equal(near.near, true);
   const release = targets.pick(point.x, point.y + 100, hit);
-  assert.equal(release?.token, actor.token);
+  assert.equal(release?.token, token);
   assert.equal(release.onPortrait, true);
-  noReferences([hit, near, release], [actor, image, rect, actor.coverage]);
+  noReferences([hit, near, release], [actor, image, rect, coverage]);
   for (const [dimensions] of placements) assert.deepEqual({...dimensions}, size);
   assert.ok(projections.length && patches.length);
   for (const [, box] of [...placements, ...projections, ...patches]) assert.deepEqual({...box}, bounds);
   noReferences([picks, placements, projections, patches], [actor, image, rect]);
+
+  function update() {
+    // Drain older paint callbacks and the refresh requested by the observer.
+    refresh();
+    for (const callback of frames.splice(0)) callback();
+  }
+
+  const first = targets.actorFor(token);
+  actor = {...actor, dialogue: {contains: () => false}};
+  update();
+  assert.equal(dialogueChanges, 1);
+  assert.equal(outlineCancels, 1);
+  assert.equal(replacements.length, 1);
+  assert.equal(targets.actorFor(token), first);
+  assert.equal(first.dialogue, actor.dialogue);
+  assert.equal(first.face, face);
+  assert.equal(targets.pick(point.x, point.y)?.token, token);
+
+  currentImage = {...image};
+  actor = {...actor, image: currentImage};
+  update();
+  assert.equal(replacements.length, 2);
+  const [{token: replacement}] = replacements[1];
+  assert.notEqual(replacement, token);
+  assert.equal(targets.actorFor(token), undefined);
+  assert.equal(resolutionPorts.isCurrent(token), false);
+  resolutionPorts.onResult(token, {face});
+  assert.equal(targets.actorFor(replacement).face, undefined);
+  assert.equal(targets.pick(point.x, point.y), null);
+  resolutionPorts.onResult(replacement, {face});
+  assert.equal(targets.pick(point.x, point.y)?.token, replacement);
 });

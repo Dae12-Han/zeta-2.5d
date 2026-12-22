@@ -1,9 +1,12 @@
 (() => {
  'use strict';
  const {placement,project,pickTouch}=globalThis.ZetaOfficialHoverPolicy;
+ const {createHoverActors}=globalThis.ZetaOfficialHoverActors;
 
  function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,onRefresh,imageRect}){
-  let actors=[],point=null,marked=null,debug=false;
+  const actors=createHoverActors();
+  const {actorFor}=actors;
+  let point=null,marked=null,debug=false;
   let refreshFrame=0,paintFrame=0,paused=false;
   const markers=[];
   const moving=new Set();
@@ -79,7 +82,7 @@
   function stageLayer(target,image){
    if(!target?.matches('div:empty:not([role],[tabindex],[aria-label],[contenteditable])'))return false;
    const stage=target.parentElement;
-   if(!stage?.contains(image)||!stage.contains(actors[0].dialogue)||target.contains(image))return false;
+   if(!stage?.contains(image)||!stage.contains(actors.dialogue)||target.contains(image))return false;
    const css=getComputedStyle(target);
    if(css.position!=='absolute'||css.zIndex!=='0'||css.backgroundColor!=='rgba(0, 0, 0, 0)'||
       css.backgroundImage!=='none'||getComputedStyle(image).mixBlendMode!=='plus-lighter')return false;
@@ -107,7 +110,7 @@
    for(const el of document.elementsFromPoint(point.x,point.y)){
     if(el===image)return true;
     if(el===target)continue;
-    const other=actors.find(a=>a.image===el);
+    const other=actors.list.find(a=>a.image===el);
     if(!other)return false;
     // pickPortrait has tested these pixels, including gaps inside a band.
     if(testedLayers){
@@ -121,12 +124,12 @@
   }
   function locate(point,pressed){
    const target=point && document.elementFromPoint(point.x,point.y);
-   const blocked=!target||target===root.host||actors[0]?.dialogue.contains(target)||
+   const blocked=!target||target===root.host||actors.dialogue?.contains(target)||
     target.closest('button,[role="button"],[role="dialog"],[role="menu"],[role="menuitem"],a,input,textarea,select,[contenteditable],video');
    const zones=[],candidates=[],layers=[];
    let owner;
    let uncertain=false;
-   for(const actor of actors){
+   for(const actor of actors.list){
     const {image,face}=actor;
     if(!image.isConnected||document.hidden)continue;
     const rect=imageRect(image);
@@ -164,21 +167,17 @@
     token:match.actor,zone:match.zone,onPortrait:match.onPortrait,near:match.near
    }:null};
   }
-  const actorFor=token=>actors.find(actor=>actor.token===token);
   const resolution=createResolution({
    actorFor,
    needsOutline:token=>needsOutline(actorFor(token)),
    isCurrent(token){
     if(signal.aborted||!actorFor(token))return false;
-    if(!document.hidden&&sameScene(resolve()))return true;
+    if(!document.hidden&&actors.matches(resolve()))return true;
     refresh();
     return false;
    },
    onResult(token,result){
-    const actor=actorFor(token);
-    if(!actor)return;
-    Object.assign(actor,result);
-    schedulePaint();
+    if(actors.applyResult(token,result))schedulePaint();
    },
    onStatus:showStatus,
    onReady(tokens){
@@ -188,7 +187,7 @@
   });
   registerPick?.({
    pick(x,y,pressed){
-    if(paused||signal.aborted||document.hidden||!sameScene(resolve()))return null;
+    if(paused||signal.aborted||document.hidden||!actors.matches(resolve()))return null;
     return locate({x,y},pressed).hit;
    },
    actorFor,
@@ -217,9 +216,9 @@
    while(markers.length>(debug?zones.length:0))markers.pop().remove();
    if(paused)diagnostic.remove();
    else if(debug){
-    diagnostic.textContent=toggle.getAttribute('aria-description')+' · '+actors.length+'명 · '+zones.length+'개'+
+    diagnostic.textContent=toggle.getAttribute('aria-description')+' · '+actors.list.length+'명 · '+zones.length+'개'+
      (active?' · 호버 '+active.part:'');
-    diagnostic.textContent+=' '+actors.filter(a=>!a.face&&a.stage).map(a=>a.stage).join(', ');
+    diagnostic.textContent+=' '+actors.list.filter(a=>!a.face&&a.stage).map(a=>a.stage).join(', ');
     if(!diagnostic.isConnected)root.append(diagnostic);
     for(const [index,z] of zones.entries()){
      const marker=markers[index]??=document.createElement('div');
@@ -252,13 +251,8 @@
   function needsOutline(actor){
    return getComputedStyle(actor.image).mixBlendMode==='plus-lighter';
   }
-  function sameScene(next){
-   return actors.length===next.length&&actors.every(({image,url,name,width,height},i)=>
-    image===next[i].image&&url===next[i].url&&name===next[i].name&&
-    width===image.naturalWidth&&height===image.naturalHeight);
-  }
   function dialogueCurrent(){
-   return actors[0]?.dialogue===resolve()[0]?.dialogue;
+   return actors.dialogue===resolve()[0]?.dialogue;
   }
   function showStatus(code,missing){
    if(code==='clear')notify('');
@@ -270,7 +264,7 @@
     setStatus('얼굴을 찾지 못했어요.');
     notify('얼굴을 찾지 못했어요. 영역 지정을 눌러 주세요.');
    }else if(code==='partial'){
-    setStatus(actors.length+'명 중 '+missing+'명은 영역 지정이 필요해요.');
+    setStatus(actors.list.length+'명 중 '+missing+'명은 영역 지정이 필요해요.');
     notify('인식하지 못한 '+missing+'명은 위치 보정에서 영역 지정을 선택해 주세요.');
    }
   }
@@ -279,24 +273,19 @@
    refreshFrame=0;
    if(signal.aborted)return;
    const next=document.hidden?[]:resolve();
-   if(!sameScene(next)){
+   if(!actors.matches(next)){
     onActors([]);
     clearCursor();
     resize.disconnect();
-    actors=next;
-    for(const actor of actors){
-     actor.token=Symbol();
-     resize.observe(actor.image);
-     actor.width=actor.image.naturalWidth;
-     actor.height=actor.image.naturalHeight;
-    }
-    resolution.replace(actors.map(({token,url,width,height})=>({token,url,width,height})));
-   }else if(actors[0]?.dialogue!==next[0]?.dialogue){
+    const targets=actors.replace(next);
+    for(const {image} of actors.list)resize.observe(image);
+    resolution.replace(targets);
+   }else if(actors.dialogue!==next[0]?.dialogue){
     // A player can swap dialogue containers without replacing the cast or
     // shared editor. Retire the previous reply's selection, keeping touch zones.
     onDialogueChange();
     resolution.cancelOutline();
-    actors.forEach((actor,i)=>{actor.dialogue=next[i].dialogue;});
+    actors.updateDialogue(next);
    }
    onRefresh?.();
    cancelAnimationFrame(paintFrame);
@@ -311,7 +300,7 @@
     'placeholder','data-placeholder','aria-label','contenteditable','role','tabindex']});
   const options={signal,capture:true,passive:true};
   function motion(event){
-   if(actors.some(actor=>event.target.contains(actor.image))){
+   if(actors.list.some(actor=>event.target.contains(actor.image))){
     moving.add(event.target);
     schedulePaint();
    }

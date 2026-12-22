@@ -3952,7 +3952,7 @@ async function officialShadow(image, px) {
   }, shadowFilter(px));
 }
 
-test('official VN shadow: browser zoom permits layout rounding and still rejects a resized patch', async ({}, info) => {
+async function createZoomHelper(info) {
   const helper = info.outputPath('zoom-helper');
   await mkdir(helper, {recursive: true});
   // Only this temporary profile needs a worker to set Chrome's browser zoom.
@@ -3961,6 +3961,66 @@ test('official VN shadow: browser zoom permits layout rounding and still rejects
     permissions: ['tabs'], background: {service_worker: 'zoom.js'}
   }));
   await writeFile(path.join(helper, 'zoom.js'), '');
+  return helper;
+}
+
+async function zoomTo110Percent(context, page) {
+  const initialDensity = await page.evaluate(() => devicePixelRatio);
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  await worker.evaluate(async url => {
+    const [tab] = await chrome.tabs.query({url});
+    await chrome.tabs.setZoom(tab.id, 1.1);
+  }, page.url());
+  await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBeCloseTo(initialDensity * 1.1);
+}
+
+test('110% browser zoom preserves packaged hair and cheek input when an occluding menu moves', async ({}, info) => {
+  const helper = await createZoomHelper(info);
+  const context = await open('', [extension, helper].join(','));
+  try {
+    const page = await prepareCheeks(context);
+    await zoomTo110Percent(context, page);
+    const editor = page.locator('textarea');
+    const hand = page.locator('[data-hand]');
+    const portrait = page.locator('main img');
+    const lines = ['원문'];
+    await editor.fill(lines[0]);
+    await page.locator('main').evaluate(main => {
+      const menu = document.createElement('button');
+      menu.id = 'zoom-cover';
+      menu.type = 'button';
+      menu.textContent = '메뉴';
+      Object.assign(menu.style, {position: 'fixed', zIndex: '50', display: 'none'});
+      menu.addEventListener('click', () => { menu.dataset.clicked = 'yes'; });
+      main.append(menu);
+    });
+    const menu = page.locator('#zoom-cover');
+    for (const [part, draft] of [['hair', hairAction], ['left', action]]) {
+      const point = await cheekCenter(page, part);
+      await page.mouse.move(point.x, point.y);
+      await expect(portrait).toHaveAttribute('data-zeta-face-hover', part);
+      await menu.evaluate((el, {x, y}) => {
+        delete el.dataset.clicked;
+        Object.assign(el.style, {left: (x - 4) + 'px', top: (y - 4) + 'px', display: 'block'});
+      }, point);
+      await expect(hand).toHaveCount(0);
+      await page.mouse.click(point.x, point.y);
+      await expect(menu).toHaveAttribute('data-clicked', 'yes');
+      await expect(editor).toHaveValue(lines.join('\n'));
+      await menu.evaluate(el => { el.style.display = 'none'; });
+      await expect(portrait).toHaveAttribute('data-zeta-face-hover', part);
+      await touch(page, point, part);
+      lines.push(draft);
+      await expect(editor).toHaveValue(lines.join('\n'));
+      await expect(page.locator('main canvas')).toHaveCount(0);
+      await expect(portrait).toHaveCSS('mask-image', 'none');
+    }
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('official VN shadow: browser zoom permits layout rounding and still rejects a resized patch', async ({}, info) => {
+  const helper = await createZoomHelper(info);
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium', viewport: null,
     args: ['--disable-extensions-except=' + helper, '--load-extension=' + helper]
@@ -3970,13 +4030,7 @@ test('official VN shadow: browser zoom permits layout rounding and still rejects
     const url = 'https://layout.test/';
     await page.route(url, route => route.fulfill({contentType: 'text/html', body: '<!doctype html>'}));
     await page.goto(url);
-    const initialDensity = await page.evaluate(() => devicePixelRatio);
-    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
-    await worker.evaluate(async url => {
-      const [tab] = await chrome.tabs.query({url});
-      await chrome.tabs.setZoom(tab.id, 1.1);
-    }, url);
-    await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBeCloseTo(initialDensity * 1.1);
+    await zoomTo110Percent(context, page);
     await page.setContent('<body style="margin:0"><div style="position:relative;isolation:isolate">' +
       '<img style="width:128px;height:128px;object-fit:contain;mix-blend-mode:plus-lighter;filter:' + shadowFilter(4) + '"></div>');
     await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface.js')});
