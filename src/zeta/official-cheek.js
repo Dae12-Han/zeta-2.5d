@@ -107,7 +107,7 @@
       if (!handle) return false;
       // Own the press and its click without starting an action. Even if
       // composition ends before release, there is no active press to commit.
-      if (handle.deferred) return true;
+      if (handle.deferred) return 'deferred';
       let carry;
       if (view && view.token === target.token && view.part === zone.part && viewValid(view.id)) {
         carry = view.last;

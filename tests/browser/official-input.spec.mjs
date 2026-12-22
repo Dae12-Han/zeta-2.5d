@@ -976,7 +976,14 @@ for (const part of ['hair', 'left']) test('T22: composition keeps focus on ' + p
     await editor.fill('원문');
     await editor.evaluate(el => el.addEventListener('compositionend', () => document.body.dataset.ended = 'yes'));
     await cdp.send('Input.imeSetComposition', {text: '한', selectionStart: 1, selectionEnd: 1});
-    await touch(page, {x, y}, part);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toContainText('글자 입력');
+    // Wait for the press to paint before checking the already visible hover hand.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await page.locator('[data-hand] img:visible').getAttribute('src')).toMatch(/\/open-hand\.webp$/);
+    if (part === 'hair') await page.mouse.move(x + 8, y);
+    await page.mouse.up();
     expect(await body.getAttribute('data-progress')).toBe('0');
     await expect(editor).toBeFocused();
     await expect(body).not.toHaveAttribute('data-ended', 'yes');
