@@ -250,6 +250,7 @@ test('player assembly releases watches on pagehide and cleans up a failed restar
   run('./official-draft.js');
   run('./official-action-session.js');
   run('./official-face-resolution.js');
+  run('./official-dialogue-history.js');
   run('./official-player-dom.js');
   run('./official-calibration-dialog.js');
   run('./official-reply-highlight-view.js');
@@ -342,7 +343,9 @@ test('bitmap measurement reuses plain dimensions and closes decoded srcset and p
       };
     }
   };
-  runInNewContext(readFileSync(new URL('./official-player-dom.js', import.meta.url), 'utf8'), context);
+  for (const name of ['./official-dialogue-history.js', './official-player-dom.js']) {
+    runInNewContext(readFileSync(new URL(name, import.meta.url), 'utf8'), context);
+  }
   const {measureBitmap} = context.ZetaOfficialPlayerDOM;
   const actor = {width: 300, height: 400, image: {closest: () => null}};
   assert.deepEqual({...await measureBitmap(actor)}, {width: 300, height: 400});

@@ -113,6 +113,7 @@ domain과 application은 DOM·Chrome 등 실행 환경의 값을 인자로 받�
 | 터치 설정값과 읽기·저장 응답 순서 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
 | 식별값과 대사로 조작 대상 선택 및 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
 | 대사와 이미지 탐색, 노드별 식별값 부여, 화면 좌표와 원본 크기 측정, 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
+| DOM 변경 이력에서 중간 대사와 당시 가시성 판정 | [official-dialogue-history.js](../src/zeta/official-dialogue-history.js) |
 | 답장 중 인물 밝기 적용·숨김·복원 | [official-reply-highlight-view.js](../src/zeta/official-reply-highlight-view.js) |
 | 기존 메뉴를 피하는 토글 위치 계산 | [official-toggle-layout.js](../src/zeta/official-toggle-layout.js) |
 | 터치 버튼과 안내 표시, 크기 측정과 배치 갱신 | [official-toggle-view.js](../src/zeta/official-toggle-view.js) |

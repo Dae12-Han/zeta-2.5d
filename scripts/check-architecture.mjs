@@ -57,6 +57,7 @@ register('infrastructure', [
   'src/zeta/official-calibration-store.js',
   'src/zeta/official-detector-client.js',
   'src/zeta/official-input.js',
+  'src/zeta/official-dialogue-history.js',
   'src/zeta/official-player-dom.js',
 ]);
 register('bootstrap', [
