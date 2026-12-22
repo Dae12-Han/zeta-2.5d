@@ -131,7 +131,8 @@ domain과 application은 DOM·Chrome 등 실행 환경의 값을 인자로 받�
 | 보정값과 자동 인식 결과 선택, 캐시 관리, 얼굴 인식·불투명 영역·윤곽 요청 순서와 취소 | [official-face-resolution.js](../src/zeta/official-face-resolution.js) |
 | 화면 인물 목록, 토큰 교체 및 인식 결과 반영 | [official-hover-actors.js](../src/zeta/official-hover-actors.js) |
 | 가림을 확인하는 브라우저 히트 테스트와 무대 레이어 판정 | [official-hover-occlusion.js](../src/zeta/official-hover-occlusion.js) |
-| 호버 후보 구성, 윤곽 필요 여부와 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
+| 호버 후보 구성, 윤곽 필요 여부와 표시 대상 결정 | [official-hover.js](../src/zeta/official-hover.js) |
+| 손 이미지와 접점 표시, 기본 커서 숨김과 복원 | [official-hand-cursor-view.js](../src/zeta/official-hand-cursor-view.js) |
 | 이미지 서버·용량·해상도 제한 | [detect.mjs](../src/character/detect.mjs) |
 | SDK 실행 자산의 경로·URL·크기·해시 | [runtime-assets.json](../scripts/runtime-assets.json) |
 

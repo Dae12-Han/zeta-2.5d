@@ -262,6 +262,7 @@ test('hover passes tokens and numeric bounds, preserves dialogue-only zones and 
     pickTouch(...args) { picks.push(args[0]); return policy.pickTouch(...args); }
   };
   run('hover-occlusion');
+  run('hand-cursor-view');
   run('hover');
   const {imageRect} = context.ZetaOfficialPlayerDOM;
   const zoneIssue = context.ZetaOfficialTouchSurface.createZoneIssue({

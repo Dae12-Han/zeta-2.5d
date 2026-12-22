@@ -4,7 +4,7 @@
 
 ## 로컬 구현 구조
 
-**코드 기준** 0.22.7. 런타임은 제타 플레이어 위의 콘텐츠 스크립트와 Chrome 확장의 숨김 얼굴 인식 프레임으로 구성됩니다.
+**코드 기준** 0.22.19. 런타임은 제타 플레이어 위의 콘텐츠 스크립트와 Chrome 확장의 숨김 얼굴 인식 프레임으로 구성됩니다.
 
 ### 실행 흐름
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ### 5계층별 모듈 책임
 
-[아키텍처 검사기](../scripts/check-architecture.mjs)에 등록된 36개 제품 모듈의 배치입니다. `src/zeta/`는 공식 플레이어와의 연동, `src/character/`는 인식 프레임과 얼굴 계산을 담습니다. 아래 계층은 **소스의 직접 의존 방향**을 정의합니다. 실행 중 사용하는 저장·입력·감시 함수는 [조립 코드](../src/zeta/official-player.js)에서 주입합니다. [계층별 허용 방향](CONVENTIONS.md#모듈-책임과-중앙화)
+[아키텍처 검사기](../scripts/check-architecture.mjs)에 등록된 37개 제품 모듈의 배치입니다. `src/zeta/`는 공식 플레이어와의 연동, `src/character/`는 인식 프레임과 얼굴 계산을 담습니다. 아래 계층은 **소스의 직접 의존 방향**을 정의합니다. 실행 중 사용하는 저장·입력·감시 함수는 [조립 코드](../src/zeta/official-player.js)에서 주입합니다. [계층별 허용 방향](CONVENTIONS.md#모듈-책임과-중앙화)
 
 | 계층 | 책임 | 모듈 |
 | --- | --- | --- |
@@ -47,8 +47,8 @@ flowchart LR
 | **Domain** | 장면 동일성·대상 선택, 호버 후보와 화면 좌표, 지문 합성·중복·길이, 토글 배치 | [official-scene](../src/zeta/official-scene.js), [official-hover-policy](../src/zeta/official-hover-policy.js), [official-draft](../src/zeta/official-draft.js), [official-toggle-layout](../src/zeta/official-toggle-layout.js) |
 | **Application** | 방·편집 잠금, 터치 설정의 복원과 저장, 조작 확정·취소와 답장 강조 대상 선택 | [official-player-session](../src/zeta/official-player-session.js), [official-touch-settings](../src/zeta/official-touch-settings.js), [official-action-session](../src/zeta/official-action-session.js) |
 | **Application** | 머리·볼 경로 선택과 제스처 상태, 보정 편집과 저장 중 잠금, 저장값·캐시·인식 선택 | [official-touch-router](../src/zeta/official-touch-router.js), [official-hair](../src/zeta/official-hair.js), [official-cheek](../src/zeta/official-cheek.js), [official-calibration](../src/zeta/official-calibration.js), [official-face-resolution](../src/zeta/official-face-resolution.js) |
-| **Adapters** | 화면 인물 목록·토큰, 가림과 무대 레이어 확인, 호버 후보와 손 표시, 브라우저 포인터 이벤트 | [official-hover-actors](../src/zeta/official-hover-actors.js), [official-hover-occlusion](../src/zeta/official-hover-occlusion.js), [official-hover](../src/zeta/official-hover.js), [official-cheek-pointer](../src/zeta/official-cheek-pointer.js) |
-| **Adapters** | 머리·볼 표시와 Canvas·마스크 복원, 답장 중 인물 밝기, 터치 토글·안내 | [official-hair-view](../src/zeta/official-hair-view.js), [official-cheek-view](../src/zeta/official-cheek-view.js), [official-touch-surface](../src/zeta/official-touch-surface.js), [official-reply-highlight-view](../src/zeta/official-reply-highlight-view.js), [official-toggle-view](../src/zeta/official-toggle-view.js) |
+| **Adapters** | 화면 인물 목록·토큰, 가림과 무대 레이어 확인, 호버 후보와 표시 대상 결정, 브라우저 포인터 이벤트 | [official-hover-actors](../src/zeta/official-hover-actors.js), [official-hover-occlusion](../src/zeta/official-hover-occlusion.js), [official-hover](../src/zeta/official-hover.js), [official-cheek-pointer](../src/zeta/official-cheek-pointer.js) |
+| **Adapters** | 손 커서 표시·복원, 머리·볼 표시와 Canvas·마스크 복원, 답장 중 인물 밝기, 터치 토글·안내 | [official-hand-cursor-view](../src/zeta/official-hand-cursor-view.js), [official-hair-view](../src/zeta/official-hair-view.js), [official-cheek-view](../src/zeta/official-cheek-view.js), [official-touch-surface](../src/zeta/official-touch-surface.js), [official-reply-highlight-view](../src/zeta/official-reply-highlight-view.js), [official-toggle-view](../src/zeta/official-toggle-view.js) |
 | **Adapters** | 보정 대상·감시·저장 좌표 연결과 실제 타원 편집 화면 | [official-calibration-dialog](../src/zeta/official-calibration-dialog.js), [official-calibration-view](../src/zeta/official-calibration-view.js) |
 | **Infrastructure** | 제타 DOM 탐색과 장면 감시, 중간 대사 변경 이력 판정, 실제 입력·한글 조합 보호, Chrome 로컬 저장소, 인식 통신과 SDK 실행 | [official-player-dom](../src/zeta/official-player-dom.js), [official-dialogue-history](../src/zeta/official-dialogue-history.js), [official-input](../src/zeta/official-input.js), [official-calibration-store](../src/zeta/official-calibration-store.js), [official-detector-client](../src/zeta/official-detector-client.js), [face-auto](../src/character/face-auto.mjs) |
 

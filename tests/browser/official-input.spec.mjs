@@ -4225,6 +4225,112 @@ test('110% browser zoom preserves packaged hair and cheek input when an occludin
   } finally { await context.close(); }
 });
 
+test('110% browser zoom keeps the pinch on its cheek and restores the cursor and mask', async ({}, info) => {
+  const helper = await createZoomHelper(info);
+  const context = await open('', [extension, helper].join(','));
+  try {
+    const page = await prepareCheeks(context);
+    const portrait = page.locator('img[alt="인물"]');
+    const other = page.locator('img[alt="둘째"]');
+    const hand = page.locator('[data-hand]');
+    const pinch = hand.locator('img[src$="/pinch-hand.webp"]');
+    const editor = page.locator('textarea');
+    const canvas = page.locator('main canvas');
+    const toggleButton = page.getByRole('button', toggle);
+    await portrait.evaluate(img => {
+      img.width = 380;
+      img.height = 420;
+      const second = img.cloneNode();
+      second.alt = '둘째';
+      second.style.setProperty('cursor', 'help', 'important');
+      img.after(second);
+      img.style.setProperty('cursor', 'crosshair', 'important');
+      const menu = document.createElement('button');
+      menu.type = 'button';
+      menu.id = 'pinch-menu';
+      menu.textContent = '메뉴';
+      menu.style.cssText = 'position:fixed;z-index:50;display:none;cursor:pointer';
+      img.parentNode.append(menu);
+    });
+    await zoomTo110Percent(context, page);
+    const cheeks = page.locator('[data-zone="left"]');
+    await expect(cheeks).toHaveCount(2);
+    const firstBox = await cheeks.first().boundingBox();
+    const secondBox = await cheeks.last().boundingBox();
+    const x = firstBox.x + firstBox.width / 2;
+    const y = firstBox.y + firstBox.height / 2;
+    const second = {x: secondBox.x + secondBox.width / 2, y: secondBox.y + secondBox.height / 2};
+    const menu = page.locator('#pinch-menu');
+
+    // The second actor can show the hand until a drag owns the first cheek.
+    await page.mouse.move(second.x, second.y);
+    await expect(other).toHaveAttribute('data-zeta-face-hover', 'left');
+    const beginPull = async () => {
+      await page.mouse.move(x, y);
+      await expect(portrait).toHaveAttribute('data-zeta-face-hover', 'left');
+      await page.mouse.down();
+      await page.mouse.move(x - 6, y);
+      await expect(hand).toHaveAttribute('data-hand', 'pinch-left');
+      await expect(canvas).toHaveCount(1);
+      await expect(portrait).toHaveCSS('mask-image', /gradient/);
+    };
+    const expectRestored = async () => {
+      await expect(hand).toHaveCount(0);
+      await expect(canvas).toHaveCount(0);
+      await expect(portrait).toHaveCSS('mask-image', 'none');
+      await expect(portrait).toHaveCSS('cursor', 'crosshair');
+      expect(await portrait.evaluate(img => img.style.getPropertyPriority('cursor'))).toBe('important');
+    };
+    await editor.fill('원문');
+    await beginPull();
+    const near = await pinch.boundingBox();
+    await page.mouse.move(x - 40, y);
+    await expect(pinch).toBeVisible();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const far = await pinch.boundingBox();
+    // The painted pinch advances much less than the pointer once the cheek stops stretching.
+    expect(Math.abs(far.x - near.x)).toBeLessThan(10);
+
+    await page.mouse.move(second.x, second.y);
+    await expect(hand).toHaveCount(0);
+    await expect(other).toHaveCSS('cursor', 'help');
+    await expect(other).toHaveCSS('mask-image', 'none');
+    await expect(editor).toHaveValue('원문');
+    await page.mouse.move(x - 6, y);
+    await expect(pinch).toBeVisible();
+    await menu.evaluate((el, {x, y}) => {
+      Object.assign(el.style, {left: (x - 10) + 'px', top: (y - 5) + 'px', display: 'block'});
+    }, {x, y});
+    await expect(hand).toHaveCount(0);
+    await expect(menu).toHaveCSS('cursor', 'pointer');
+    await menu.evaluate(el => { el.style.display = 'none'; });
+    await expect(pinch).toBeVisible();
+    await expect(portrait).toHaveAttribute('data-zeta-face-hover', 'down');
+
+    await page.mouse.up();
+    await expect(editor).toHaveValue('원문\n' + pullAction);
+    await page.mouse.move(8, 580);
+    await expectRestored();
+
+    await editor.fill('원문');
+    await beginPull();
+    await page.keyboard.press('Escape');
+    await expect(canvas).toHaveCount(0);
+    await expect(portrait).toHaveCSS('mask-image', 'none');
+    await page.mouse.move(8, 580);
+    await expectRestored();
+    await page.mouse.up();
+    await expect(editor).toHaveValue('원문');
+
+    await beginPull();
+    await toggleButton.press('Space');
+    await expect(toggleButton).toHaveAttribute('aria-pressed', 'false');
+    await expectRestored();
+    await page.mouse.up();
+    await expect(editor).toHaveValue('원문');
+  } finally { await context.close(); }
+});
+
 test('official VN shadow: browser zoom permits layout rounding and still rejects a resized patch', async ({}, info) => {
   const helper = await createZoomHelper(info);
   const context = await chromium.launchPersistentContext('', {

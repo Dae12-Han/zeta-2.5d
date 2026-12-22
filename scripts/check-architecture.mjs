@@ -47,6 +47,7 @@ register('adapters', [
   'src/zeta/official-cheek-pointer.js',
   'src/zeta/official-cheek-view.js',
   'src/zeta/official-hair-view.js',
+  'src/zeta/official-hand-cursor-view.js',
   'src/zeta/official-hover-actors.js',
   'src/zeta/official-hover-occlusion.js',
   'src/zeta/official-hover.js',
