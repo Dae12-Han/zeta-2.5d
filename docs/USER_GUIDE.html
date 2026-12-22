@@ -6,55 +6,102 @@
 <meta name="description" content="2.5D for Zeta 설치 및 사용법. 제타 공식 비주얼노벨에서 머리를 쓰다듬고 볼을 찌르거나 당겨 답장 초안에 행동을 남겨 보세요.">
 <title>2.5D for Zeta · 설치와 사용법</title>
 <style>
-:root{color-scheme:dark;font:16px/1.7 system-ui,sans-serif;color:#f7f3ff;background:#151322;--muted:#c8c1d8;--line:#3e3656;--panel:#211b32;--accent:#ffd5ae;--violet:#dac8ff}
-*{box-sizing:border-box}
-body{margin:0;min-width:0;overflow-wrap:anywhere;background:radial-gradient(ellipse at 74% 12%,#342652 0%,transparent 48rem),#151322}
-a{color:var(--violet);text-underline-offset:.24em}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-.wrap{width:min(100% - 48px,1100px);margin-inline:auto}
-.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding-block:22px;border-bottom:1px solid var(--line)}
-.brand{font-weight:800;color:inherit;text-decoration:none}
-nav,footer,.actions{display:flex;gap:12px 20px;flex-wrap:wrap;align-items:center}
-nav a{font-size:.9rem;text-decoration:none}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:clamp(28px,6vw,84px);padding-block:clamp(36px,7vw,84px)}
-.platform{color:var(--accent);font-size:.88rem;font-weight:700}
-h1,h2,h3,p,figure{margin:0}
-h1,h2,h3{word-break:keep-all;line-height:1.22;letter-spacing:-.045em}
-h1{font-size:clamp(2.55rem,6vw,5.4rem);margin-block:9px 18px}
-h1 span{color:var(--violet)}
-h2{font-size:clamp(1.7rem,4vw,2.6rem);margin-bottom:12px}
-h3{font-size:1.16rem;margin-bottom:7px}
-p,li{color:var(--muted);word-break:keep-all}
-.lead{font-size:clamp(1rem,2vw,1.2rem);max-width:34ch}
-.actions{margin-top:24px}
-.cta,button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:8px;padding:8px 14px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
-.cta{color:#21172a;background:var(--accent)}
-button{background:#312647;color:inherit;border:1px solid #5f4b7d}
-button[hidden]{display:none}
-.demo{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);box-shadow:0 18px 55px #0c091866}
-.demo img{display:block;width:100%;height:auto}
-figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding:11px 14px;color:var(--muted);font-size:.85rem}
-section{padding-block:clamp(30px,5vw,58px);border-top:1px solid var(--line);scroll-margin-top:16px}
-.cards,.columns{display:grid;gap:12px;margin-top:18px}
-.cards{grid-template-columns:repeat(3,minmax(0,1fr))}
-.columns{grid-template-columns:repeat(2,minmax(0,1fr))}
-.card,.inset{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:18px}
-.card .draft{display:block;margin-top:13px;color:var(--accent);font-size:.9rem}
-.stack{display:grid;gap:10px;margin-top:16px}
-.steps{margin:14px 0 0;padding-left:1.4rem}
-.steps li+li{margin-top:10px}
-li::marker{color:var(--accent);font-weight:700}
-code{font-family:ui-monospace,monospace;color:#fff0db;overflow-wrap:anywhere}
-pre{background:#151222;border-radius:7px;white-space:pre-wrap;padding:10px 12px;margin:10px 0 0}
-details{border-bottom:1px solid var(--line);padding:12px 0}
-summary{color:inherit;font-weight:650;cursor:pointer}
-details p{margin:8px 0 0 18px}
-footer{border-top:1px solid var(--line);padding-block:24px 40px;font-size:.9rem}
-@media(max-width:740px){
- .wrap{width:min(100% - 32px,1100px)}
- .hero,.cards,.columns{grid-template-columns:1fr}
- .hero{gap:24px}
- h1{font-size:clamp(2.3rem,10vw,3.6rem)}
+:root {
+ color-scheme: light;
+ font: 16px/1.7 system-ui, sans-serif;
+ color: #25202b;
+ background: #fffcdf;
+ --muted: #51475a;
+ --paper: #fffef6;
+ --yellow: #ffd34e;
+ --violet: #563b76;
+ --lavender: #ecddfb;
+ --line: #dfd1bc;
+}
+* {box-sizing: border-box}
+body {margin: 0; min-width: 0; overflow-wrap: anywhere; border-bottom: 12px solid var(--yellow)}
+a {color: var(--violet); text-underline-offset: .24em}
+a:focus-visible, button:focus-visible, summary:focus-visible {outline: 2px solid var(--violet); outline-offset: 4px}
+.wrap {width: min(100% - 64px, 1160px); margin-inline: auto}
+.top {
+ display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+ gap: 8px 20px; padding-block: 15px; border-bottom: 1px solid var(--line);
+}
+.brand {display: inline-flex; align-items: center; gap: 9px; font-weight: 850; color: inherit; text-decoration: none}
+.brand::before {
+ content: ""; width: 1em; aspect-ratio: 1; background: var(--yellow);
+ clip-path: polygon(50% 0%, 65% 34%, 100% 50%, 66% 65%, 50% 100%, 34% 66%, 0% 50%, 34% 34%);
+}
+nav, footer, .actions {display: flex; gap: 10px 20px; flex-wrap: wrap; align-items: center}
+nav a {font-size: .9rem; font-weight: 650; text-decoration: none}
+.hero {
+ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.03fr); align-items: center;
+ gap: clamp(28px, 5vw, 76px); padding-block: clamp(44px, 6.4vw, 92px);
+}
+h1, h2, h3, p, figure {margin: 0}
+h1, h2, h3 {word-break: keep-all; line-height: 1.18; letter-spacing: -.045em}
+p, li {color: var(--muted); word-break: keep-all}
+.platform {color: var(--violet); font-size: .88rem; font-weight: 750}
+.hero-title {
+ font-family: "Arial Black", system-ui, sans-serif; font-size: clamp(4rem, 10vw, 8.9rem);
+ font-weight: 950; line-height: .86; letter-spacing: -.045em; margin-block: 18px 24px; color: #1c1720;
+}
+.hero-title span {
+ display: block; width: fit-content; margin-top: .26em; padding: .03em .15em .09em;
+ background: var(--yellow); font-size: .56em; line-height: .99; letter-spacing: -.04em;
+}
+.tagline {color: var(--violet); font-size: clamp(1.35rem, 2.8vw, 2.12rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.32}
+.lead {font-size: clamp(1rem, 1.6vw, 1.09rem); max-width: 36ch; margin-top: 13px}
+.actions {margin-top: 23px}
+.cta, button {
+ display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+ border-radius: 9px; padding: 8px 15px; font: inherit; font-weight: 750; text-decoration: none; cursor: pointer;
+}
+.cta {color: #21172a; background: var(--yellow); border: 1px solid #a87d13}
+button {background: var(--lavender); color: #3e2859; border: 1px solid #825f9f}
+button[hidden] {display: none}
+.demo {
+ position: relative; padding: 12px; background: var(--lavender); border: 1px solid #aa91c4;
+ border-radius: 18px; box-shadow: 9px 9px 0 #d8c9a7;
+}
+.demo::before {
+ content: ""; position: absolute; top: -10px; left: 7%; width: 63px; height: 20px;
+ background: #dfc5f7; border: 1px solid #a880be; border-radius: 2px;
+ transform: rotate(-9deg); pointer-events: none;
+}
+.demo img {display: block; width: 100%; height: auto; border: 1px solid #9984b4; border-radius: 10px}
+figcaption {
+ display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+ gap: 6px 12px; padding: 10px 1px 0; color: #463653; font-size: .84rem;
+}
+figcaption button {background: #fff9ea}
+section {padding-block: clamp(30px, 5vw, 58px); border-top: 1px solid var(--line); scroll-margin-top: 16px}
+h2 {font-size: clamp(1.7rem, 4vw, 2.6rem); margin-bottom: 12px}
+h3 {font-size: 1.16rem; margin-bottom: 7px}
+.cards, .columns {display: grid; gap: 14px; margin-top: 18px}
+.cards {grid-template-columns: repeat(3, minmax(0, 1fr))}
+.columns {grid-template-columns: repeat(2, minmax(0, 1fr))}
+.card, .inset {border: 1px solid var(--line); border-radius: 11px; background: var(--paper); padding: 18px}
+.card {border-top: 4px solid #ae8acd}
+.card:nth-child(2) {border-top-color: #db9aaf}
+.card:nth-child(3) {border-top-color: #dbb125}
+.card .draft {display: block; margin-top: 12px; color: var(--violet); font-size: .9rem}
+.stack {display: grid; gap: 10px; margin-top: 16px}
+.steps {margin: 14px 0 0; padding-left: 1.4rem}
+.steps li + li {margin-top: 10px}
+li::marker {color: var(--violet); font-weight: 750}
+code {font-family: ui-monospace, monospace; color: #42305b; overflow-wrap: anywhere}
+pre {background: var(--lavender); border-radius: 7px; white-space: pre-wrap; padding: 10px 12px; margin: 10px 0 0}
+details {border-bottom: 1px solid var(--line); padding: 12px 0}
+summary {color: inherit; font-weight: 680; cursor: pointer}
+details p {margin: 8px 0 0 18px}
+footer {border-top: 1px solid var(--line); padding-block: 24px 40px; font-size: .9rem}
+@media (max-width: 740px) {
+ .wrap {width: min(100% - 36px, 1160px)}
+ .hero, .cards, .columns {grid-template-columns: 1fr}
+ .hero {gap: 33px; padding-block: 31px 42px}
+ .hero-title {font-size: clamp(4.3rem, 17vw, 7.5rem); margin-bottom: 16px}
+ .demo {box-shadow: 5px 6px 0 #d8c9a7}
 }
 </style>
 </head>
@@ -69,7 +116,8 @@ footer{border-top:1px solid var(--line);padding-block:24px 40px;font-size:.9rem}
 <div class="hero">
 <div>
 <p class="platform">제타 공식 비주얼노벨 · Chrome 확장</p>
-<h1>최애와의 거리,<br><span>0.5차원.</span></h1>
+<h1 class="hero-title">2.5D <span>FOR ZETA</span></h1>
+<p class="tagline">화면 너머의 너와, 조금 더 가까이.</p>
 <p class="lead">머리를 쓰다듬고 볼을 콕 찌르거나 살짝 당겨 보세요. 답장창을 열고 조작하면 캐릭터 이름과 함께 행동이 초안에 한 줄 남아요.</p>
 <div class="actions"><a class="cta" href="#start">설치 방법 보기</a><a href="#touch">조작 먼저 보기</a></div>
 </div>
