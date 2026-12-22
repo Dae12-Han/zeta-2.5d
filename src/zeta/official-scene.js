@@ -3,7 +3,8 @@
 
   function selectSprite(sprites, text, selected) {
     if (selected) {
-      return sprites.find(sprite => sprite.image === selected.image && sprite.url === selected.url);
+      if (!selected.imageId) return;
+      return sprites.find(sprite => sprite.imageId === selected.imageId && sprite.url === selected.url);
     }
     if (sprites.length === 1) return sprites[0];
     const speaker = text.split('\n', 1)[0].trim();
@@ -13,8 +14,9 @@
 
   // Dialogue and image identities are opaque. Compare them without reading the DOM.
   function sameScene(start, now) {
-    return !!now && now.key === start.key && now.dialogue === start.dialogue &&
-      now.line === start.line && now.sprite.image === start.sprite.image &&
+    return !!now && !!start.dialogueId && !!start.sprite.imageId &&
+      now.key === start.key && now.dialogueId === start.dialogueId &&
+      now.line === start.line && now.sprite.imageId === start.sprite.imageId &&
       now.sprite.url === start.sprite.url && now.sprite.name === start.sprite.name;
   }
 

@@ -84,9 +84,10 @@ test('custom output preserves the old directory and includes only official sourc
  assert.deepEqual((await readdir(path.join(output,'src'))).sort(),['character','zeta']);
  assert.deepEqual((await readdir(path.join(output,'src/character'))).sort(),['detect.html','detect.mjs','face-auto.mjs','face-geometry.mjs','official-zones.mjs']);
  assert.deepEqual((await readdir(path.join(output,'src/zeta'))).sort(),[
-  'official-calibration-store.js','official-calibration-view.js','official-calibration.js',
+  'official-action-session.js',
+  'official-calibration-geometry.js','official-calibration-store.js','official-calibration-view.js','official-calibration.js',
   'official-cheek-pointer.js','official-cheek-view.js','official-cheek.js',
-  'official-draft.js','official-gaze-view.js','official-gaze.js','official-hair-view.js','official-hair.js','official-hover-policy.js','official-hover.js','official-input.js','official-player-dom.js','official-player.js',
+  'official-detector-client.js','official-draft.js','official-face-resolution.js','official-gaze-view.js','official-gaze.js','official-hair-view.js','official-hair.js','official-hover-policy.js','official-hover.js','official-input.js','official-player-dom.js','official-player-session.js','official-player.js',
   'official-scene.js','official-toggle-layout.js','official-toggle-view.js',
   'official-touch-math.js','official-touch-router.js','official-touch-settings.js','official-touch-surface.js'
  ]);

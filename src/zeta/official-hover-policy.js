@@ -63,7 +63,7 @@
     for (const {actor, zones} of candidates) {
       for (const zone of zones) {
         if (!inside(zone, point, near)) continue;
-        if (match) return null;
+        if (match || !actor) return null;
         match = {actor, zone};
       }
     }
@@ -82,11 +82,11 @@
   // An ambiguous zone hit is not empty space.
   function pickPortrait(candidates, point, pressed) {
     let match = null;
-    for (const {actor, zones, source} of candidates) {
+    for (const {actor, zones, source, coverage} of candidates) {
       if (zones.some(zone => inside(zone, point))) return null;
-      const covered = covers(actor.coverage, source, point);
+      const covered = covers(coverage, source, point);
       if (covered === false) continue;
-      if (!covered || actor.token !== pressed.token) return null;
+      if (!covered || !actor || actor !== pressed.token) return null;
       const zone = zones.find(z => z.part === pressed.zone.part);
       if (zone) match = {actor, zone};
     }
@@ -100,12 +100,17 @@
     if (!nearby && !pressed) return {};
     // An extended start needs the same pixel proof as a distant release.
     // A drag already in progress remains owned by its original part.
-    const owner = pressed ?? {token: nearby.actor.token, zone: nearby.zone};
+    const owner = pressed ?? {token: nearby.actor, zone: nearby.zone};
     const hit = pickPortrait(candidates, point, owner);
     if (!hit) {
-      const waiting = candidates.find(({actor, source}) =>
-        actor.face && actor.coverage === undefined && covers(actor.coverage, source, point) === null);
-      return {waiting: waiting?.actor};
+      const waiting = candidates.find(({hasFace, coverage, source}) =>
+        hasFace && coverage === undefined && covers(coverage, source, point) === null);
+      // Only a release can use transparent space. Unknown coverage and
+      // overlapping hit zones must never become a background shortcut.
+      const background = !!pressed &&
+        candidates.every(({coverage, zones, source}) =>
+          covers(coverage, source, point) === false && !zones.some(zone => inside(zone, point)));
+      return {waiting: waiting?.actor, background};
     }
     return {match: hit.zone === nearby?.zone ? {...hit, near: true} : {...hit, onPortrait: true}};
   }

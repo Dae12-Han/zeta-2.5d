@@ -4,7 +4,7 @@ import {describeFace} from '../character/face-geometry.mjs';
 import {zonesForFace, detectEyes} from '../character/official-zones.mjs';
 import gaze from './official-gaze.js';
 import hover from './official-hover-policy.js';
-import calibration from './official-calibration.js';
+import geometry from './official-calibration-geometry.js';
 
 function sample() {
   const points = Array.from({length: 478}, () => ({x: 100, y: 100}));
@@ -42,8 +42,8 @@ test('FR-18: absent, partial, malformed, crossed or closed eyes leave the three 
     assert.equal(result.eyes, undefined, String(mutate));
     assert.deepEqual(result.zones.map(z => z.part), ['hair', 'left', 'right']);
   }
-  assert.equal(calibration.snapshot(original).eyes, undefined);
-  assert.equal(calibration.placeFace({width: 200, height: 200}, {x: 0, y: 0}, {x: 200, y: 200}).eyes, undefined);
+  assert.equal(geometry.snapshot(original).eyes, undefined);
+  assert.equal(geometry.placeFace({width: 200, height: 200}, {x: 0, y: 0}, {x: 200, y: 200}).eyes, undefined);
 });
 
 test('T44: off-centre eyes follow the pointer after translation, letterboxing and resize', () => {

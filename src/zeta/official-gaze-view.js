@@ -67,7 +67,7 @@
     }
   }
 
-  function createGaze({captureScene, currentEditor, watchGesture}) {
+  function createGaze({captureScene}) {
     let current = null;
 
     function reset() {
@@ -78,7 +78,7 @@
     }
 
     function move(actors, point, pointedActor) {
-      if (current?.scene.pointed && pointedActor(point)?.actor !== current.actor) reset();
+      if (current?.scene.pointed && pointedActor(point)?.token !== current.actor.token) reset();
       if (current) {
         current.point = point;
         return;
@@ -88,13 +88,14 @@
       const scene = captureScene(() => {
         const target = pointedActor(point);
         waiting = !!target?.waiting;
-        return target?.actor;
+        return actors.find(actor => actor.token === target?.token);
       });
       if (!scene) return;
-      const actor = actors.find(a => a.image === scene.sprite.image && a.url === scene.sprite.url &&
-        a.name === scene.sprite.name && a.dialogue === scene.dialogue);
+      const {sprite, dialogueId} = scene.identity;
+      const actor = actors.find(a => a.imageId === sprite.imageId && a.url === sprite.url &&
+        a.name === sprite.name && a.dialogueId === dialogueId);
       if (!actor?.face || (!waiting && actor.eyes === null)) return;
-      current = {actor, scene, point, pointedActor, waiting, actors, watch: watchGesture(scene, reset), aim: {x: 0, y: 0}};
+      current = {actor, scene, point, pointedActor, waiting, actors, watch: scene.watch(reset), aim: {x: 0, y: 0}};
     }
 
     function paint(requestEyes, exposed) {
@@ -102,7 +103,7 @@
       const state = current;
       const {actor: {image, face, eyes, url}, watch, point, aim} = state;
       try {
-        if (!watch.valid() || currentEditor() !== state.scene.editor ||
+        if (!watch.valid() || !state.scene.editorCurrent() ||
             !image.complete || (image.currentSrc || image.src) !== url ||
             image.naturalWidth !== face.width ||
             image.naturalHeight !== face.height || document.hidden) return reset();
@@ -117,7 +118,7 @@
             if (target) move(state.actors, point, state.pointedActor);
             return !!current;
           }
-          if (target?.waiting || target?.actor !== state.actor) return reset();
+          if (target?.waiting || target?.token !== state.actor.token) return reset();
         }
         if (eyes === null) return reset();
         if (eyes === undefined) {
@@ -127,8 +128,9 @@
         // A recovering stroke still owns the surface. Its disposal removes
         // the canvas, waking the hover observer with this last point intact.
         if (!state.surface && inUse(image)) return false;
-        const rect = image.getBoundingClientRect();
-        const {source, scale} = placement(face, rect, getComputedStyle(image).objectPosition);
+        const {left, top, width, height} = image.getBoundingClientRect();
+        const {source, scale} = placement({width: face.width, height: face.height},
+          {left, top, width, height}, getComputedStyle(image).objectPosition);
         if (!(scale > 0) || !Number.isFinite(source.x + source.y)) return reset();
         const patch = eyePatch(eyes, source, scale);
         const visible = exposed(image, patch, eyeProbes(eyes, source, scale));

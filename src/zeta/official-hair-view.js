@@ -143,7 +143,7 @@
     }
 
     function prepare(view) {
-      if (current) return false;
+      if (current || !view.token) return false;
       const patch = hairPatch(view.zone);
       if (!patch || Math.max(patch.width, patch.height) > 1024) return false;
       const surface = openSurface({token: view.token, generation: view.generation, zone: view.zone, patch});

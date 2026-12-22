@@ -6,9 +6,16 @@
 
 [Manifest](../extension/manifest.json)가 각 정책을 사용하는 모듈보다 먼저 로드합니다. 마지막에 실행되는 플레이어가 장면 감시, 터치 토글과 제스처를 연결합니다. 방 진입과 이탈, 허용된 상위 프레임은 플레이어에서 다시 확인합니다.
 
+`src/zeta/official-player-session.js`는 방 전환과 활성 터치 세대, 보정 편집의 시작·종료를 관리합니다. [플레이어 진입점](../src/zeta/official-player.js)이 실제 DOM·Chrome 이벤트를 연결하고 세션에 필요한 함수를 주입합니다.
+
+`src/zeta/official-action-session.js`는 활성 터치 세대마다 답장 초안의 확정과 취소를 관리합니다. 누를 때 고정한 장면과 편집기의 유효성을 확인한 뒤 기존 입력 편집기에 지문 쓰기를 한 번 요청합니다.
+
+머리·볼 조작 세션은 누를 때 선택한 인물 토큰을 표시기에 전달합니다. 플레이어가 현재 세대에서 토큰으로 이미지를 찾고, 찾지 못하면 조작을 취소합니다. 장면 판정은 이미지·대사 노드의 식별값을 비교하고, DOM 변경 감시는 플레이어 DOM 연동부에서 처리합니다.
+
 | 변경하려는 동작 | 시작할 파일 |
 | --- | --- |
-| 얼굴 위치 계산과 편집 세션, 영역 지정 화면, 이미지별 보정값 저장 | [official-calibration.js](../src/zeta/official-calibration.js), [official-calibration-view.js](../src/zeta/official-calibration-view.js), [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
+| 얼굴 보정 좌표 계산, 검증과 복사 | `src/zeta/official-calibration-geometry.js` |
+| 보정 편집 세션, 영역 지정 화면, 이미지별 보정값 저장 | [official-calibration.js](../src/zeta/official-calibration.js), [official-calibration-view.js](../src/zeta/official-calibration-view.js), [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
 | 터치 설정의 기본값, 복원과 저장 실패 처리 | [official-touch-settings.js](../src/zeta/official-touch-settings.js) |
 | 조작 대상 선택과 장면 동일성 판정 | [official-scene.js](../src/zeta/official-scene.js) |
 | 대사와 캐릭터 이미지 탐색, 조작 중 변경 감시 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
@@ -18,7 +25,10 @@
 | 원문과 지문 합성, 중복 지문과 길이 제한 | [official-draft.js](../src/zeta/official-draft.js) |
 | 입력창 탐색과 변경 감지, 한글 조합 보호, 편집과 결과 확인 | [official-input.js](../src/zeta/official-input.js) |
 | 화면 좌표 변환과 여러 인물의 호버 영역 중첩 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
-| 인식 요청 취소, 방별 좌표 캐시, 이미지 측정과 가림 확인, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
+| 인물별 보정값·캐시·자동 인식 선택과 직렬 요청 관리 | `src/zeta/official-face-resolution.js` |
+| 원본 비트맵 크기 측정 | [official-player-dom.js](../src/zeta/official-player-dom.js) |
+| 화면 좌표 측정과 가림 확인, 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
+| 인식 iframe과 MessageChannel, 요청 취소·15초 타임아웃·응답 식별 | `src/zeta/official-detector-client.js` |
 | 홍채와 눈꺼풀 검증, 시선 방향 계산과 화면 복원 | [official-zones.mjs](../src/character/official-zones.mjs), [official-gaze.js](../src/zeta/official-gaze.js), [official-gaze-view.js](../src/zeta/official-gaze-view.js) |
 | 타원 판정, 최대 이동 거리와 격자 계산, Canvas 패치와 원본 마스크 관리 | [official-touch-math.js](../src/zeta/official-touch-math.js)와 [official-touch-surface.js](../src/zeta/official-touch-surface.js) |
 | 머리와 볼 전환, 머리 판정과 복원 | [official-touch-router.js](../src/zeta/official-touch-router.js), [official-hair.js](../src/zeta/official-hair.js), [official-hair-view.js](../src/zeta/official-hair-view.js) |
@@ -44,7 +54,7 @@ npm run verify:full
 
 [전체 검증](../scripts/verify.mjs)은 저장소와 아키텍처 검사, 자산 무결성, 빌드 통합 테스트를 포함한 `npm test`, 확장 빌드와 경로 검사, 공개 가이드 빌드, Playwright 순서로 실행합니다. 두 명령 모두 단계별 소요 시간을 출력합니다. 실패하면 해당 명령과 미실행 단계를 표시하고 중단합니다. 실패 원인을 수정한 뒤 같은 검증 명령을 다시 실행하세요.
 
-`npm run check:architecture`로 [모듈 경계](CONVENTIONS.md#모듈-책임과-중앙화)만 검사할 수 있습니다. 검사기는 `src/` 제품 코드의 import·재내보내기·require와 직접 참조하는 `ZetaOfficial*` 전역을 추적합니다. 얼굴 인식 프레임에서는 `detect.mjs`에서 동적 `import()`로 불러오는 모듈까지 추적해 플레이어 전용 전역 참조를 검사합니다. 시작 시점의 제공자는 정적 import와 재내보내기로 연결된 모듈에서만 찾습니다. 동적 import 간의 실행 순서는 판정하지 않습니다. 순수 제스처·얼굴 좌표 모듈이 화면 크기·배율 등 주요 브라우저 전역을 직접 사용하는지도 확인합니다. 런타임 별칭이나 주입한 객체 내부까지 추적하지는 않습니다. 확장 권한과 고정 스크립트 목록은 기존 Node 테스트에서 검사합니다.
+`npm run check:architecture`는 [다섯 모듈 역할의 의존성 규칙](CONVENTIONS.md#모듈-책임과-중앙화)을 검사합니다. 검사기는 `src/` 제품 코드의 import·재내보내기·require와 직접 참조하는 `ZetaOfficial*` 전역을 추적합니다. 금지된 참조에는 출발 파일과 행, 출발·대상 역할과 대상 파일을 표시합니다. 얼굴 인식 프레임에서는 `detect.mjs`에서 동적 `import()`로 불러오는 모듈까지 추적해 플레이어 전용 전역 참조를 검사합니다. 시작 시점의 제공자는 정적 import와 재내보내기로 연결된 모듈에서 찾습니다. `domain`과 `application`의 화면 크기·배율 등 주요 브라우저 전역 직접 접근도 검사합니다. 동적 import 사이의 실행 순서, 런타임 별칭과 주입한 객체 내부는 검사 범위 밖입니다. 확장 권한과 고정 스크립트 목록은 기존 Node 테스트에서 검사합니다.
 
 [빌드](../scripts/build.mjs)는 자산을 확인하고 필요한 파일만 `dist/extension`에 복사합니다. 브라우저 테스트는 이 폴더를 로드하므로 소스를 수정하면 먼저 다시 빌드하세요. Chrome에 이미 설치했다면 확장을 새로고침한 뒤 작성하던 문장을 보관하고 제타 탭도 새로고침하세요.
 

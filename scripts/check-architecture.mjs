@@ -3,36 +3,55 @@ import path, {posix} from 'node:path';
 import {parse} from 'acorn';
 import {analyze} from 'eslint-scope';
 
-// Classify whole production modules only. Input and hover also contain DOM adapters.
+// Classify whole production modules, including pure helpers colocated with a session.
 const layers = new Map([
-  ['src/character/face-geometry.mjs', 'policy'],
-  ['src/character/official-zones.mjs', 'policy'],
-  ['src/zeta/official-calibration.js', 'policy'],
-  ['src/zeta/official-cheek.js', 'policy'],
-  ['src/zeta/official-draft.js', 'policy'],
-  ['src/zeta/official-gaze.js', 'policy'],
-  ['src/zeta/official-gaze-view.js', 'adapter'],
-  ['src/zeta/official-hair.js', 'policy'],
-  ['src/zeta/official-hover-policy.js', 'policy'],
-  ['src/zeta/official-scene.js', 'policy'],
-  ['src/zeta/official-toggle-layout.js', 'policy'],
-  ['src/zeta/official-touch-math.js', 'policy'],
-  ['src/zeta/official-touch-router.js', 'policy'],
-  ['src/zeta/official-touch-settings.js', 'policy'],
-  ['src/character/face-auto.mjs', 'adapter'],
-  ['src/zeta/official-input.js', 'adapter'],
-  ['src/zeta/official-hover.js', 'adapter'],
-  ['src/zeta/official-calibration-store.js', 'adapter'],
-  ['src/zeta/official-calibration-view.js', 'adapter'],
-  ['src/zeta/official-cheek-pointer.js', 'adapter'],
-  ['src/zeta/official-cheek-view.js', 'adapter'],
-  ['src/zeta/official-hair-view.js', 'adapter'],
-  ['src/zeta/official-player-dom.js', 'adapter'],
-  ['src/zeta/official-toggle-view.js', 'adapter'],
-  ['src/zeta/official-touch-surface.js', 'adapter'],
-  ['src/character/detect.mjs', 'entry'],
-  ['src/zeta/official-player.js', 'entry'],
+  ['src/character/face-geometry.mjs', 'domain'],
+  ['src/character/official-zones.mjs', 'domain'],
+  ['src/zeta/official-calibration-geometry.js', 'domain'],
+  ['src/zeta/official-draft.js', 'domain'],
+  ['src/zeta/official-gaze.js', 'domain'],
+  ['src/zeta/official-hover-policy.js', 'domain'],
+  ['src/zeta/official-scene.js', 'domain'],
+  ['src/zeta/official-toggle-layout.js', 'domain'],
+  ['src/zeta/official-touch-math.js', 'domain'],
+
+  ['src/zeta/official-action-session.js', 'application'],
+  ['src/zeta/official-calibration.js', 'application'],
+  ['src/zeta/official-cheek.js', 'application'],
+  ['src/zeta/official-face-resolution.js', 'application'],
+  ['src/zeta/official-hair.js', 'application'],
+  ['src/zeta/official-player-session.js', 'application'],
+  ['src/zeta/official-touch-router.js', 'application'],
+  ['src/zeta/official-touch-settings.js', 'application'],
+
+  ['src/zeta/official-calibration-view.js', 'adapters'],
+  ['src/zeta/official-cheek-pointer.js', 'adapters'],
+  ['src/zeta/official-cheek-view.js', 'adapters'],
+  ['src/zeta/official-gaze-view.js', 'adapters'],
+  ['src/zeta/official-hair-view.js', 'adapters'],
+  ['src/zeta/official-hover.js', 'adapters'],
+  ['src/zeta/official-toggle-view.js', 'adapters'],
+  ['src/zeta/official-touch-surface.js', 'adapters'],
+
+  ['src/character/face-auto.mjs', 'infrastructure'],
+  ['src/zeta/official-calibration-store.js', 'infrastructure'],
+  ['src/zeta/official-detector-client.js', 'infrastructure'],
+  ['src/zeta/official-input.js', 'infrastructure'],
+  ['src/zeta/official-player-dom.js', 'infrastructure'],
+
+  ['src/character/detect.mjs', 'bootstrap'],
+  ['src/zeta/official-player.js', 'bootstrap'],
 ]);
+
+// Port contracts currently live in injected arguments. There are no contract-only modules.
+const allowedDependencies = {
+  domain: ['domain'],
+  application: ['domain'],
+  adapters: ['adapters', 'application', 'domain'],
+  infrastructure: ['infrastructure', 'domain'],
+  bootstrap: ['domain', 'application', 'adapters', 'infrastructure'],
+};
+
 const browserGlobals = new Set(['globalThis', 'window', 'self']);
 const environment = new Set([
   'window', 'document', 'chrome', 'browser', 'self', 'navigator', 'location', 'history',
@@ -90,6 +109,7 @@ export function checkArchitecture(sources, scripts) {
       errors.push(`${file} 모듈 역할을 확인하고 check-architecture.mjs의 layers에 등록하세요.`);
       continue;
     }
+    const restrictEnvironment = layer === 'domain' || layer === 'application';
     graph.set(file, []);
     const sourceType = file.endsWith('.mjs') ? 'module' : 'script';
     const tree = parse(text, {
@@ -117,7 +137,7 @@ export function checkArchitecture(sources, scripts) {
             if (providers.has(name)) report(file, node, `${name} 등록이 중복됩니다. 소유 모듈을 하나만 두세요.`);
             providers.set(name, file);
           } else references.push({file, node, name});
-        } else if (layer === 'policy' && node.object.name === 'globalThis') {
+        } else if (restrictEnvironment && node.object.name === 'globalThis') {
           report(file, node, 'globalThis 직접 접근을 제거하고 환경 값은 인자로 전달하세요.');
         }
       }
@@ -139,7 +159,7 @@ export function checkArchitecture(sources, scripts) {
       if (node.name === 'globalThis' && parent.object === node) return;
       if (node.name.startsWith('ZetaOfficial')) {
         references.push({file, node, name: node.name});
-      } else if (layer === 'policy' && (node.name === 'globalThis' || environment.has(node.name))) {
+      } else if (restrictEnvironment && (node.name === 'globalThis' || environment.has(node.name))) {
         report(file, node, `순수 모듈의 ${node.name} 접근을 어댑터로 옮기고 결과를 인자로 전달하세요.`);
       }
     });
@@ -178,8 +198,10 @@ export function checkArchitecture(sources, scripts) {
       report(file, node, `${name} 제공자가 얼굴 인식 프레임에 없습니다. 모듈 import 또는 프레임 통신을 사용하세요.`);
     }
     graph.get(file).push({to, node});
-    if (layers.get(to) === 'entry' || layers.get(file) === 'policy' && layers.get(to) !== 'policy') {
-      report(file, node, `역방향 의존 → ${to}. 조립 진입점에서 필요한 동작을 주입하세요.`);
+    const fromLayer = layers.get(file);
+    const toLayer = layers.get(to);
+    if (toLayer && !allowedDependencies[fromLayer].includes(toLayer)) {
+      report(file, node, `역방향 의존 (${fromLayer} → ${toLayer}) → ${to}. 조립 진입점에서 필요한 동작을 주입하세요.`);
     }
     if (name && scripts.includes(file) && (!scripts.includes(to) || scripts.indexOf(to) >= scripts.indexOf(file))) {
       report(file, node, `manifest에서 ${to}를 소비자보다 먼저 로드하세요.`);

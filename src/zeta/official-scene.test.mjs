@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import scene from './official-scene.js';
 
 const {selectSprite, sameScene} = scene;
-const actor = {image: Symbol(), url: 'one', name: '가'};
-const other = {image: Symbol(), url: 'two', name: '나'};
+const actor = {imageId: Symbol(), url: 'one', name: '가'};
+const other = {imageId: Symbol(), url: 'two', name: '나'};
 
 test('a picked non-speaker stays pinned to the same image and source', () => {
   assert.equal(selectSprite([actor, other], '가\n대사', other), other);
   assert.equal(selectSprite([actor], '가', other), undefined);
-  assert.equal(selectSprite([{...other, image: Symbol()}], '나', other), undefined);
+  assert.equal(selectSprite([{...other, imageId: Symbol()}], '나', other), undefined);
   assert.equal(selectSprite([{...other, url: 'new'}], '나', other), undefined);
+  assert.equal(selectSprite([{...other, imageId: undefined}], '나', {...other, imageId: undefined}), undefined);
 });
 
 test('automatic selection requires one actor or one exact speaker match', () => {
@@ -22,13 +23,13 @@ test('automatic selection requires one actor or one exact speaker match', () => 
 });
 
 test('a scene needs the same room, dialogue, line and sprite identity', () => {
-  const start = {key: 'a', dialogue: Symbol(), line: '대사', sprite: actor};
+  const start = {key: 'a', dialogueId: Symbol(), line: '대사', sprite: actor};
   assert.equal(sameScene(start, {...start, sprite: {...actor}}), true);
   assert.equal(sameScene(start, null), false);
-  for (const change of [{key: 'b'}, {dialogue: Symbol()}, {line: '다른 대사'}]) {
+  for (const change of [{key: 'b'}, {dialogueId: Symbol()}, {line: '다른 대사'}]) {
     assert.equal(sameScene(start, {...start, ...change}), false);
   }
-  for (const change of [{image: Symbol()}, {url: 'b'}, {name: '나'}]) {
+  for (const change of [{imageId: Symbol()}, {url: 'b'}, {name: '나'}]) {
     assert.equal(sameScene(start, {...start, sprite: {...actor, ...change}}), false);
   }
 });

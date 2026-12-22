@@ -3,6 +3,16 @@
 
   const assetOrigin='https://assets-labs.zeta-ai.io';
   const {selectSprite} = globalThis.ZetaOfficialScene;
+  const nodeIds=new WeakMap();
+
+  function nodeId(node){
+    if(!nodeIds.has(node))nodeIds.set(node,Symbol());
+    return nodeIds.get(node);
+  }
+
+  function spriteIdentity({imageId,url,name}){
+    return {imageId,url,name};
+  }
 
   function visible(element){
     return Boolean(element.getClientRects().length&&element.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
@@ -61,7 +71,7 @@
         if(!name||image.closest('button,[role="button"],[role="dialog"]')||
               !visible(image)||getComputedStyle(image).objectFit!=='contain')return [];
         const url=assetURL(image),{width,height}=image.getBoundingClientRect();
-        return url&&width>=48&&height>=64?[{image,url,name:name.slice(0,80)}]:[];
+        return url&&width>=48&&height>=64?[{image,imageId:nodeId(image),url,name:name.slice(0,80)}]:[];
       });
       if(sprites.length)return sprites;
     }
@@ -72,7 +82,17 @@
     const dialogue=playerDialogue();
     if(!dialogue)return [];
     return sceneSprites(dialogue).filter(({image})=>image.complete&&image.naturalWidth)
-      .map(sprite=>({...sprite,dialogue}));
+      .map(sprite=>({...sprite,dialogue,dialogueId:nodeId(dialogue)}));
+  }
+
+  async function measureBitmap(actor){
+    if(!actor)return null;
+    const {image,width,height}=actor;
+    if(!image.srcset&&!image.closest('picture'))return {width,height};
+    // Reuse the decoded resource without a fetch or reading its pixels.
+    const bitmap=await createImageBitmap(image);
+    try{return {width:bitmap.width,height:bitmap.height};}
+    finally{bitmap.close();}
   }
 
   function capture(key,editor,selected,pointed){
@@ -85,12 +105,21 @@
     const line=readDialogue(dialogue,nodes,replyForm);
     const sprites=sceneSprites(dialogue);
     const fallback=!line&&sprites.length>1&&pointed?pointed():null;
-    const sprite=selectSprite(sprites,line,selected??fallback);
-    return sprite ? {key,dialogue,line,sprite,nodes,replyForm,pointed:!!fallback} : null;
+    const target=selected??fallback;
+    const sprite=selectSprite(sprites.map(spriteIdentity),line,target&&spriteIdentity(target));
+    if(!sprite)return null;
+    const {image}=sprites.find(item=>item.imageId===sprite.imageId);
+    const snapshot={dialogue,image,line,nodes,replyForm};
+    return {
+      identity:{key,dialogueId:nodeId(dialogue),line,sprite},
+      pointed:!!fallback,
+      watch:(onInvalid,stillCurrent)=>watchGesture(snapshot,onInvalid,stillCurrent),
+      brighten:()=>brighten(snapshot,editor)
+    };
   }
 
   // A → B → A must invalidate the press even if the final snapshot matches.
-  function watchGesture({dialogue,sprite,line,nodes,replyForm},onInvalid){
+  function watchGesture({dialogue,image,line,nodes,replyForm},onInvalid,stillCurrent){
     let stale=false;
     const containsLine=element=>nodes.some(node=>element.contains(node));
     function inspect(records){
@@ -98,17 +127,17 @@
       // A synchronous round trip may already be invisible in the final DOM.
       for(const record of records){
         const {target,type,attributeName,removedNodes}=record;
-        const changesImage=target===sprite.image && ['src','srcset','alt'].includes(attributeName);
-        const hidesActor=attributeName==='hidden' && target.contains(sprite.image);
+        const changesImage=target===image && ['src','srcset','alt'].includes(attributeName);
+        const hidesActor=attributeName==='hidden' && target.contains(image);
         if(changesImage || hidesActor ||
               (type==='characterData' && nodes.includes(target)) ||
-              (type==='childList' && [...removedNodes].some(node=>node.contains(sprite.image)||containsLine(node))) ||
+              (type==='childList' && [...removedNodes].some(node=>node.contains(image)||containsLine(node))) ||
               (['hidden','aria-hidden'].includes(attributeName) && containsLine(target))){
           invalidate();
           return;
         }
       }
-      if(!visible(sprite.image))return invalidate();
+      if(!visible(image)||(stillCurrent&&!stillCurrent()))return invalidate();
       // Use the same visible text filter as capture() for additions and styling.
       // Editor decorations can change during the native input transaction.
       const current=[];
@@ -130,8 +159,8 @@
     });
     // Watch only the selected actor and its containers during this press.
     // An animation changing the transform alone must not cancel a gesture.
-    observer.observe(sprite.image,{attributeFilter:['src','srcset','alt','hidden','class','style']});
-    for(let parent=sprite.image.parentElement;parent;parent=parent.parentElement){
+    observer.observe(image,{attributeFilter:['src','srcset','alt','hidden','class','style']});
+    for(let parent=image.parentElement;parent;parent=parent.parentElement){
       if(dialogue.contains(parent))continue;
       observer.observe(parent,{childList:true,attributeFilter:['hidden','class','style']});
     }
@@ -144,5 +173,34 @@
     };
   }
 
-  globalThis.ZetaOfficialPlayerDOM = Object.freeze({visible, resolveActors, capture, watchGesture});
+  function brighten(start,editor){
+    const {image}=start;
+    // The player can nest the image and its touch patches inside a separate
+    // brightness container. Stop before any shared stage or dialogue.
+    let stack=image.parentElement;
+    const dedicated=()=>stack.contains(image)&&!stack.contains(start.dialogue)&&
+      !stack.querySelector('button,input,textarea,[role="button"]')&&
+      [...stack.querySelectorAll('img')].every(other=>other===image||!visible(other));
+    while(stack&&stack!==document.body){
+      if(!dedicated())return;
+      const filter=getComputedStyle(stack).filter;
+      if(/^brightness\(0\.\d+\)$/.test(filter))break;
+      if(filter!=='none')return;
+      stack=stack.parentElement;
+    }
+    if(!stack||stack===document.body)return;
+    // Cancel reveals the player's latest style, including changes during the reply.
+    const effect=stack.animate([{filter:'brightness(1)'},{filter:'brightness(1)'}],{duration:1,fill:'forwards'});
+    const watch=watchGesture(start,()=>effect.cancel(),()=>dedicated()&&visible(editor)&&start.dialogue.isConnected);
+    return {
+      hide(){effect.cancel();},
+      resume(){if(watch.valid())effect.play();},
+      dispose(){
+        watch.cancel();
+        effect.cancel();
+      }
+    };
+  }
+
+  globalThis.ZetaOfficialPlayerDOM = Object.freeze({visible, resolveActors, measureBitmap, capture});
 })();

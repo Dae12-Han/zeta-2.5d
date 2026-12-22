@@ -10,17 +10,29 @@ async function fixture(info, detected = null) {
   await mkdir(folder, {recursive: true});
   const {manifest_version, name, version, key, permissions, content_scripts} =
     JSON.parse(await readFile('dist/extension/manifest.json', 'utf8'));
-  const js = ['official-calibration.js', 'official-calibration-store.js', 'official-calibration-view.js'];
+  const js = ['official-calibration-geometry.js', 'official-calibration.js',
+    'official-calibration-store.js', 'official-calibration-view.js'];
   for (const file of js) await copyFile(path.join('src/zeta', file), path.join(folder, file));
   await writeFile(path.join(folder, 'manifest.json'), JSON.stringify({
     manifest_version, name, version, key, permissions,
     content_scripts: [{...content_scripts[0], js: [...js, 'fixture.js']}]
   }));
   await writeFile(path.join(folder, 'fixture.js'), `
-    const store = ZetaOfficialCalibrationStore.createCalibrationStore(chrome.storage.local);
+    const local = chrome.storage.local;
+    let rejectSave = location.pathname.endsWith('/failure');
+    const store = ZetaOfficialCalibrationStore.createCalibrationStore({
+      get: key => local.get(key),
+      async set(record) {
+        document.body.dataset.attempts = String(Number(document.body.dataset.attempts || 0) + 1);
+        if (rejectSave) {
+          rejectSave = false;
+          throw Error('quota');
+        }
+        await local.set(record);
+      }
+    });
     const image = document.querySelector('img');
     const opener = document.querySelector('button');
-    let rejectSave = location.pathname.endsWith('/failure');
     opener.onclick = async () => {
       await image.decode();
       const url = image.currentSrc;
@@ -32,14 +44,7 @@ async function fixture(info, detected = null) {
       if (!valid()) return;
       const session = ZetaOfficialCalibration.createCalibration({
         size, face, valid,
-        save(value) {
-          document.body.dataset.attempts = String(Number(document.body.dataset.attempts || 0) + 1);
-          if (rejectSave) {
-            rejectSave = false;
-            throw Error('quota');
-          }
-          return store.write(url, value);
-        }
+        save: value => store.write(url, value)
       });
       const observer = new MutationObserver(() => controller.abort());
       observer.observe(image, {attributes: true, attributeFilter: ['src']});

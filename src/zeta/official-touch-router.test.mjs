@@ -27,7 +27,7 @@ test('hair projection rejects forehead overlap, cropped source and a clipped ele
   assert.equal(hair.hairPatch(safe, {...bounds, top: 50}), null);
 });
 
-function fixture() {
+function fixture(hasTarget = () => true) {
   const actions = [], views = [], resets = [];
   function adapter(kind) {
     return {
@@ -35,7 +35,7 @@ function fixture() {
         valid: () => true, cancel() {}, commit(id) { actions.push(id); },
         watchView: () => ({valid: () => true, dispose() {}})
       }),
-      prepare(view) { views.push(view); return true; },
+      prepare(view) { views.push(view); return hasTarget(view.token); },
       present: () => true, reset(id) { resets.push([kind, id]); }
     };
   }
@@ -45,6 +45,21 @@ function fixture() {
   });
   return {session, actions, views, resets};
 }
+
+test('AC-03: views receive the original token and unmatched tokens cannot commit', () => {
+  const {session, views, actions} = fixture(token => token === top.token);
+  for (const target of [top, side]) {
+    assert.equal(session.down(start, {...target, token: undefined}), false);
+    assert.equal(session.down(start, {...target, token: Symbol()}), false);
+    assert.ok(session.down(start, target));
+    session.move(end);
+    session.up(end, {...target, token: Symbol()});
+    const view = views.at(-1);
+    assert.equal(view.token, target.token);
+    assert.ok(!Object.hasOwn(view, 'image') && !Object.hasOwn(view, 'signal'));
+  }
+  assert.deepEqual(actions, []);
+});
 
 test('one owner per pointer, even with equal generation numbers and a late stop', () => {
   const {session, actions, views, resets} = fixture();
@@ -129,9 +144,9 @@ test('T50/T51: translated reach uses visible portrait pixels for drags, not taps
   for (const target of [top, side, {token, zone: {...side.zone, part: 'right'}}]) {
     const {session, actions} = fixture();
     const zone = {...target.zone, x: 155, source: {...target.zone.source, x: 5}};
-    const actor = {token, coverage: {cols: 1, rows: 1, bits: Uint8Array.of(1)}};
+    const coverage = {cols: 1, rows: 1, bits: Uint8Array.of(1)};
     const end = {...start, x: 192};
-    const {match} = hover.pickTouch([{actor, zones: [zone], source: zone.source}], end, target);
+    const {match} = hover.pickTouch([{actor: token, coverage, zones: [zone], source: zone.source}], end, target);
     assert.equal(match.near, true);
     const moved = {token, zone: match.zone, near: match.near};
     // A short movement cannot move the original tap boundary with the sprite.
@@ -141,5 +156,18 @@ test('T50/T51: translated reach uses visible portrait pixels for drags, not taps
     assert.ok(session.down(start, target));
     session.up(end, moved);
     assert.deepEqual(actions, [target === top ? 'M2' : 'M10']);
+  }
+});
+
+test('T28: hair drags in any direction and outward cheek pulls finish on empty stage pixels', () => {
+  for (const part of ['left', 'right', 'hair']) {
+    const {session, actions} = fixture();
+    const target = {token, zone: {...zone, part}};
+    const direction = part === 'left' ? -1 : 1;
+    for (const [dx, dy] of [[-48, 5], [5, 0], [7, 9], [0, 60], [48, 5], [98, 14]]) {
+      session.down(start, target);
+      session.up({...start, x: start.x + direction * dx, y: start.y + dy}, {...target, background: true});
+    }
+    assert.deepEqual(actions, part === 'hair' ? Array(5).fill('M2') : ['M10', 'M10']);
   }
 });

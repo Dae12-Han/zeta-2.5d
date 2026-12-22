@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkArchitecture} from './check-architecture.mjs';
 
@@ -12,6 +12,7 @@ const view = 'src/zeta/official-cheek-view.js';
 const player = 'src/zeta/official-player.js';
 const geometry = 'src/character/face-geometry.mjs';
 const zones = 'src/character/official-zones.mjs';
+const touchMath = 'src/zeta/official-touch-math.js';
 const check = (files, scripts = []) => checkArchitecture(new Map(Object.entries(files)), scripts);
 
 test('the CLI reports violations even when launched through a linked directory', t => {
@@ -27,19 +28,39 @@ test('the CLI reports violations even when launched through a linked directory',
   symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(dir, 'node_modules'), 'junction');
   symlinkSync(scripts, join(dir, 'linked scripts'), 'junction');
 
-  const result = spawnSync(process.execPath, [join(dir, 'linked scripts/check-architecture.mjs')], {encoding: 'utf8'});
+  const run = () => spawnSync(process.execPath, [join(dir, 'linked scripts/check-architecture.mjs')], {encoding: 'utf8'});
+  const result = run();
   assert.ifError(result.error);
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /official-cheek\.js:1 .*document/);
+
+  writeFileSync(join(dir, cheek), "require('./official-cheek-view.js');");
+  writeFileSync(join(dir, view), '');
+  const forbidden = run();
+  assert.ifError(forbidden.error);
+  assert.equal(forbidden.status, 1, forbidden.stderr);
+  assert.match(forbidden.stderr, /official-cheek\.js:1 역방향 의존 \(application → adapters\).*official-cheek-view\.js/);
+  assert.doesNotMatch(forbidden.stderr, /document|의존 대상을 확인/);
+
+  writeFileSync(join(dir, cheek), "require('./official-touch-math.js');");
+  writeFileSync(join(dir, touchMath), '');
+  const allowed = run();
+  assert.ifError(allowed.error);
+  assert.equal(allowed.status, 0, allowed.stderr);
+  assert.match(allowed.stdout, /Architecture verified: 3 modules/);
 });
 
-test('policy diagnostics point to code, ignoring comments, text and data field names', () => {
+test('domain and application report environment access without flagging comments, text or data keys', () => {
   const data = '// chrome.storage\nconst info = {document: "window"}; info.document;';
-  assert.deepEqual(check({[cheek]: data}), []);
-  for (const code of ['document.body', 'chrome?.storage', 'window.location', 'globalThis["document"]',
-    'const {chrome} = globalThis', 'fetch("/")', 'const x = `value ${document.title}`']) {
-    const errors = check({[cheek]: data + '\n' + code});
-    assert.match(errors[0], /official-cheek\.js:3 .*인자로 전달/);
+  for (const file of [touchMath, cheek]) {
+    assert.deepEqual(check({[file]: data}), []);
+    for (const code of ['document.body', 'chrome?.storage', 'window.location', 'globalThis["document"]',
+      'const {chrome} = globalThis', 'fetch("/")', 'const x = `value ${document.title}`']) {
+      const errors = check({[file]: data + '\n' + code});
+      assert.equal(errors.length, 1, code);
+      assert.ok(errors[0].startsWith(file + ':3 '), errors[0]);
+      assert.match(errors[0], /인자로 전달/);
+    }
   }
   assert.deepEqual(check({[view]: 'document.createElement("canvas")'}), []);
 });
@@ -100,12 +121,60 @@ test('lazy detector modules and their imports still execute in the detector fram
     [input]: 'globalThis.ZetaOfficialInput = {}',
   };
   assert.deepEqual(check(files, [input]), []);
-  for (const file of [model, geometry]) {
-    const errors = check({...files, [file]: files[file] + '; globalThis.ZetaOfficialInput'}, [input]);
-    assert.ok(errors.some(message => message.startsWith(file + ':1 ') && /ZetaOfficialInput.*프레임/.test(message)));
-  }
+  const foreignApi = '; globalThis.ZetaOfficialInput';
+  const modelErrors = check({...files, [model]: files[model] + foreignApi}, [input]);
+  assert.equal(modelErrors.length, 1);
+  assert.match(modelErrors[0], /face-auto\.mjs:1 ZetaOfficialInput.*프레임/);
+  const geometryErrors = check({...files, [geometry]: files[geometry] + foreignApi}, [input]);
+  assert.equal(geometryErrors.length, 2);
+  assert.match(geometryErrors[0], /face-geometry\.mjs:1 ZetaOfficialInput.*프레임/);
+  assert.match(geometryErrors[1], /face-geometry\.mjs:1 역방향 의존 \(domain → infrastructure\).*official-input\.js/);
   const early = "globalThis.ZetaOfficialGeometry; import('./face-auto.mjs')";
-  assert.match(check({...files, [detector]: early}, [input])[0], /ZetaOfficialGeometry.*프레임/);
+  const earlyErrors = check({...files, [detector]: early}, [input]);
+  assert.equal(earlyErrors.length, 1);
+  assert.match(earlyErrors[0], /ZetaOfficialGeometry.*프레임/);
+});
+
+test('the five-layer matrix accepts only the documented direct dependencies', () => {
+  const representatives = {
+    domain: [touchMath, geometry],
+    application: [cheek, 'src/zeta/official-action-session.js'],
+    adapters: [view, 'src/zeta/official-hover.js'],
+    infrastructure: ['src/zeta/official-input.js', 'src/character/face-auto.mjs'],
+    bootstrap: [player, 'src/character/detect.mjs'],
+  };
+  const permitted = {
+    domain: ['domain'],
+    application: ['domain'],
+    adapters: ['domain', 'application', 'adapters'],
+    infrastructure: ['domain', 'infrastructure'],
+    bootstrap: ['domain', 'application', 'adapters', 'infrastructure'],
+  };
+  for (const [fromLayer, [from]] of Object.entries(representatives)) {
+    for (const [toLayer, [, to]] of Object.entries(representatives)) {
+      const edge = fromLayer + ' → ' + toLayer;
+      const relative = './' + posix.relative(posix.dirname(from), to);
+      const errors = check({[from]: 'require(' + JSON.stringify(relative) + ')', [to]: ''});
+      if (permitted[fromLayer].includes(toLayer)) {
+        assert.deepEqual(errors, [], edge);
+      } else {
+        assert.deepEqual(errors, [
+          `${from}:1 역방향 의존 (${edge}) → ${to}. 조립 진입점에서 필요한 동작을 주입하세요.`
+        ], edge);
+      }
+    }
+  }
+});
+
+test('only the face adapter can import the bundled MediaPipe SDK', () => {
+  const model = 'src/character/face-auto.mjs';
+  const sdk = "import '../../vendor/mediapipe/vision_bundle.mjs'";
+  assert.deepEqual(check({[model]: sdk}), []);
+  for (const files of [{[geometry]: sdk}, {[model]: "import '../../vendor/mediapipe/other.mjs'"}]) {
+    const errors = check(files);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /실제 소스의 상대 경로/);
+  }
 });
 
 test('static import, re-export, dynamic import and require respect ownership', () => {
@@ -133,23 +202,30 @@ test('constant template paths resolve like quoted paths, but interpolated paths 
   }
 });
 
-test('policies may destructure only named policy APIs from globalThis', () => {
+test('application modules may destructure named domain APIs from globalThis', () => {
   const hair = 'src/zeta/official-hair.js';
-  const files = {[cheek]: 'globalThis.ZetaOfficialCheek = {}'};
+  const files = {[touchMath]: 'globalThis.ZetaOfficialTouchMath = {}'};
   for (const read of [
-    'const {ZetaOfficialCheek: api} = globalThis',
-    'let api; ({[`ZetaOfficialCheek`]: api} = globalThis)',
-    'function init({ZetaOfficialCheek: api} = globalThis) { return api; } init();',
+    'const {ZetaOfficialTouchMath: api} = globalThis',
+    'let api; ({[`ZetaOfficialTouchMath`]: api} = globalThis)',
+    'function init({ZetaOfficialTouchMath: api} = globalThis) { return api; } init();',
   ]) {
-    assert.deepEqual(check({...files, [hair]: read}, [cheek, hair]), []);
-    assert.match(check({...files, [hair]: read}, [hair, cheek])[0], /먼저 로드/);
-    assert.match(check({[view]: files[cheek], [hair]: read})[0], /역방향/);
+    assert.deepEqual(check({...files, [hair]: read}, [touchMath, hair]), []);
+    const wrongOrder = check({...files, [hair]: read}, [hair, touchMath]);
+    assert.equal(wrongOrder.length, 1);
+    assert.match(wrongOrder[0], /official-touch-math\.js를 소비자보다 먼저 로드/);
+    for (const [provider, layer] of [[cheek, 'application'], [view, 'adapters']]) {
+      const errors = check({[provider]: files[touchMath], [hair]: read}, [provider, hair]);
+      assert.deepEqual(errors, [
+        `${hair}:1 역방향 의존 (application → ${layer}) → ${provider}. 조립 진입점에서 필요한 동작을 주입하세요.`
+      ]);
+    }
   }
   for (const key of ['document', '...rest', '[key]: value']) {
-    const read = 'const {ZetaOfficialCheek, ' + key + '} = globalThis';
+    const read = 'const {ZetaOfficialTouchMath, ' + key + '} = globalThis';
     assert.ok(check({...files, [hair]: read}).some(message => message.includes('globalThis')));
   }
-  const fallback = 'const {ZetaOfficialCheek = document} = globalThis';
+  const fallback = 'const {ZetaOfficialTouchMath = document} = globalThis';
   assert.match(check({...files, [hair]: fallback})[0], /document/);
 });
 

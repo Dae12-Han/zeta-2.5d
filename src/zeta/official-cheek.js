@@ -122,7 +122,7 @@
       press.handle = handle;
       active = press;
       if (prepare && !prepare({
-        generation: id, zone, image: handle.image, carry,
+        generation: id, token: press.token, zone, carry,
         valid: () => viewValid(id),
         painted(last) { if (view?.id === id) view.last = last; },
         stop() {
@@ -161,6 +161,7 @@
       // End input ownership before calling either consumer, including on re-entry.
       const shown = present({generation: press.generation, token: press.token, zone: press.zone, ...sample, action});
       if (!shown) finishView(press.generation);
+      press.handle.select?.();
       return press.handle.commit(action);
     }
 

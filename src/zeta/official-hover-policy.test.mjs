@@ -124,12 +124,12 @@ test('FR-18: density-correct cached eyes once per copy, reject incompatible prop
 test('T50: release requires unambiguous coverage, including holes and letterboxing', () => {
   const source = {x: 100, y: 80, width: 100, height: 60};
   const coverage = {cols: 5, rows: 3, bits: Uint8Array.of(0, 0b01000101)};
-  const actor = {token: Symbol(), coverage};
+  const actor = Symbol();
   const hair = {x: 120, y: 90, rx: 10, ry: 5, part: 'hair'};
   const left = {...hair, x: 110, y: 130, part: 'left'};
-  const who = {actor, zones: [hair, left], source};
+  const who = {actor, coverage, zones: [hair, left], source};
   const pick = (x, y, list = [who]) =>
-    hover.pickPortrait(list, {x, y}, {token: actor.token, zone: hair});
+    hover.pickPortrait(list, {x, y}, {token: actor, zone: hair});
   assert.equal(pick(170, 110).zone, hair);
   assert.equal(pick(199.99, 139.99).actor, actor);
   assert.equal(pick(200, 139), null);
@@ -137,10 +137,10 @@ test('T50: release requires unambiguous coverage, including holes and letterboxi
   assert.equal(pick(150, 130), null);
   assert.equal(pick(90, 130), null);
   for (const other of [coverage, null]) {
-    assert.equal(pick(170, 110, [who, {...who, actor: {token: Symbol(), coverage: other}}]), null);
+    assert.equal(pick(170, 110, [who, {...who, actor: Symbol(), coverage: other}]), null);
   }
   assert.equal(pick(170, 110, [{...who, zones: [hair, {...left, x: 170, y: 110}]}]), null);
-  actor.coverage = null;
+  who.coverage = null;
   assert.equal(pick(170, 110), null);
 });
 
@@ -148,10 +148,10 @@ test('T51: only a unique nearby zone over visible pixels extends the press', () 
   const source = {x: 0, y: 0, width: 100, height: 100};
   const filled = {cols: 1, rows: 1, bits: Uint8Array.of(1)};
   const left = {part: 'left', x: 25, y: 30, rx: 8, ry: 6};
-  const actor = {token: Symbol(), face: true, coverage: filled};
-  const other = {token: Symbol(), face: true, coverage: filled};
+  const actor = {actor: Symbol(), hasFace: true, coverage: filled};
+  const front = {actor: Symbol(), hasFace: true, coverage: filled, source, zones: []};
   const pick = (x, y, zones = [left], extra = []) =>
-    hover.pickTouch([{actor, zones, source}, ...extra], {x, y});
+    hover.pickTouch([{...actor, zones, source}, ...extra], {x, y});
   assert.equal(pick(36, 30).match.zone, left);
   assert.equal(pick(36, 30).match.near, true);
   assert.equal(pick(36.01, 30).match, undefined);
@@ -163,20 +163,37 @@ test('T51: only a unique nearby zone over visible pixels extends the press', () 
     assert.equal(pick(33, 30, zones).match.zone, left);
     assert.equal(pick(35, 30, zones).match.zone, close);
   }
-  const front = {actor: other, source, zones: []};
   assert.equal(pick(35, 30, [left], [front]).match, undefined);
-  other.coverage = null;
+  front.coverage = null;
   assert.equal(pick(35, 30, [left], [front]).match, undefined);
-  other.coverage = {...filled, bits: Uint8Array.of(0)};
+  front.coverage = {...filled, bits: Uint8Array.of(0)};
   assert.equal(pick(35, 30, [left], [front]).match.zone, left);
-  actor.coverage = other.coverage;
+  actor.coverage = front.coverage;
   assert.equal(pick(35, 30).match, undefined);
   actor.coverage = undefined;
-  assert.equal(pick(35, 30).waiting, actor);
+  assert.equal(pick(35, 30).waiting, actor.actor);
   assert.equal(pick(35, 30).match, undefined);
   assert.equal(pick(25, 30).match.zone, left);
   actor.coverage = filled;
   const hair = {...left, part: 'hair', faceTop: 38};
   assert.equal(pick(25, 37, [hair]).match.zone, hair);
   assert.equal(pick(25, 38, [hair]).match, undefined);
+});
+
+test('T28: only verified empty pixels can end a drag on the background', () => {
+  const source = {x: 0, y: 0, width: 100, height: 100};
+  const zone = {x: 40, y: 40, rx: 7, ry: 5, part: 'right'};
+  const actor = {actor: Symbol(), coverage: {cols: 1, rows: 1, bits: Uint8Array.of(0)}};
+  const point = {x: 80, y: 40};
+  const pressed = {token: actor.actor, zone};
+  const pick = (extra, start = pressed) =>
+    hover.pickTouch([{...actor, zones: [zone], source}, ...extra], point, start);
+  assert.ok(pick([]).background);
+  assert.ok(!pick([], null).background);
+  assert.ok(pick([], {...pressed, zone: {...zone, part: 'hair'}}).background);
+  for (const coverage of [undefined, null, {...actor.coverage, bits: Uint8Array.of(1)}]) {
+    assert.ok(!pick([{actor: Symbol(), coverage, zones: [], source}]).background);
+  }
+  const overlap = {...actor, source, zones: [{...zone, ...point}, {...zone, ...point}]};
+  assert.ok(!pick([overlap]).background);
 });
