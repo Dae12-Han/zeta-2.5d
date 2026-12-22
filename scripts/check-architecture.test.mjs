@@ -256,6 +256,45 @@ test('direct browser global reads check the provider and manifest order across s
   assert.deepEqual(check({[view]: 'function init(window, {ZetaOfficialX} = window) { return ZetaOfficialX; }'}), []);
 });
 
+test('classic top-level this and lexical arrows resolve providers and dependencies', () => {
+  const hair = 'src/zeta/official-hair.js';
+  const files = {[cheek]: 'globalThis.ZetaOfficialCheek = {}'};
+  for (const read of [
+    'this.ZetaOfficialCheek',
+    'this?.["ZetaOfficialCheek"]',
+    '(() => { "use strict"; const {ZetaOfficialCheek: api} = this; return api; })()',
+    'let api; ({ZetaOfficialCheek: api} = this)',
+    'const read = ({ZetaOfficialCheek: api} = this) => api',
+    'class Example { [this.ZetaOfficialCheek.name] = 1; }',
+  ]) {
+    const errors = check({...files, [hair]: '\n' + read}, [cheek, hair]);
+    assert.equal(errors.length, 1, read);
+    assert.match(errors[0], /official-hair\.js:2 역방향 의존 \(application → application\) .*official-cheek\.js/);
+  }
+  const pair = {[touchMath]: 'this.ZetaOfficialTouchMath = {}', [hair]: 'const {ZetaOfficialTouchMath} = this'};
+  assert.deepEqual(check(pair, [touchMath, hair]), []);
+  assert.match(check(pair, [hair, touchMath])[0], /먼저 로드/);
+  assert.match(check({[view]: 'this.ZetaOfficialUnknown'})[0], /제공 모듈/);
+  assert.match(check({...files, [view]: 'this.ZetaOfficialCheek = {}'})[0], /중복/);
+});
+
+test('classic this respects pure modules and local receiver boundaries', () => {
+  for (const code of ['this.document', 'const {document} = this', '(() => this.chrome)()', 'const scope = this']) {
+    const errors = check({[touchMath]: code});
+    assert.equal(errors.length, 1, code);
+    assert.match(errors[0], /official-touch-math\.js:1 .*인자로 전달/);
+  }
+  const hair = 'src/zeta/official-hair.js';
+  const local = [
+    'function read() { return () => this.ZetaOfficialLocal; }',
+    'const object = {read() { return this.ZetaOfficialLocal; }};',
+    'class Example { field = () => this.ZetaOfficialLocal; static { this.ZetaOfficialLocal; } }',
+    'const read = function({ZetaOfficialLocal} = this) { return ZetaOfficialLocal; };'
+  ];
+  for (const code of local) assert.deepEqual(check({[hair]: code}), [], code);
+  assert.deepEqual(check({[geometry]: 'const value = this?.ZetaOfficialLocal;'}), []);
+});
+
 test('browser globals share a provider registry and dependency graph', () => {
   const files = {
     [view]: 'window.ZetaOfficialView = self.ZetaOfficialPlayer',
