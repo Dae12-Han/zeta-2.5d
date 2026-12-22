@@ -184,6 +184,25 @@ test('T28: hair drags in any direction and outward cheek pulls finish on empty s
       session.down(start, target);
       session.up({...start, x: start.x + direction * dx, y: start.y + dy}, {...target, background: true});
     }
-    assert.deepEqual(actions, part === 'hair' ? Array(5).fill('M2') : ['M10', 'M10']);
+    assert.deepEqual(actions, part === 'hair' ? Array(5).fill('M2') : ['M10', 'M10', 'M10']);
+  }
+});
+
+test('T28: empty stage accepts outward cheek pulls up to 60 degrees on both sides', () => {
+  for (const part of ['left', 'right']) {
+    const target = {token, zone: {...zone, part}};
+    const direction = part === 'left' ? -1 : 1;
+    for (const sign of [-1, 1]) {
+      for (const [dx, dy, accepted] of [
+        [169, 176, true], [64, 64 * Math.sqrt(3), true], [64, 111, false],
+        [-64, 30, false], [5, 8, false]
+      ]) {
+        const {session, actions} = fixture();
+        session.down(start, target);
+        session.up({...start, x: start.x + direction * dx, y: start.y + sign * dy},
+          {...target, background: true});
+        assert.deepEqual(actions, accepted ? ['M10'] : [], [part, dx, sign * dy].join(' '));
+      }
+    }
   }
 });
