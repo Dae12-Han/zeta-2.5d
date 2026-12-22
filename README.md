@@ -81,7 +81,7 @@ npm run check:build
 | 터치 위치가 어긋날 때 | **위치 보정**에서 머리와 양쪽 볼의 타원을 맞춘 뒤 **적용**을 누릅니다. |
 | 캐릭터가 움직여도 지문이 추가되지 않을 때 | 답장창이 열린 뒤 다시 터치합니다. 빈 줄을 제외한 초안의 마지막 줄에 캐릭터 이름까지 같은 지문이 있으면 다시 추가하지 않습니다. |
 
-[전체 사용법](docs/USER_GUIDE.md) · [위치 보정과 키보드 조작](docs/USER_GUIDE.md#터치-위치가-어긋나거나-얼굴을-찾지-못할-때) · [이전 버전과 외형 백업 복구](docs/LEGACY_INSTALLATION.md)
+[웹 사용법 원본](docs/USER_GUIDE.html) · [전체 사용법](docs/USER_GUIDE.md) · [위치 보정과 키보드 조작](docs/USER_GUIDE.md#터치-위치가-어긋나거나-얼굴을-찾지-못할-때) · [이전 버전과 외형 백업 복구](docs/LEGACY_INSTALLATION.md)
 
 ## 이미지 처리와 설정 저장
 
