@@ -783,6 +783,37 @@ test('T26: the index finger touches each cheek from outside the face', async () 
   } finally { await context.close(); }
 });
 
+test('T26/T28: a missing pinch image keeps the closed hand at the pulled cheek', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const hand = page.locator('[data-hand]');
+    await page.mouse.move(x, y);
+    await expect(hand).toHaveAttribute('data-hand', 'open');
+    // Fail only the pinch image without changing the installed extension.
+    const pinch = hand.locator('img[src$="/pinch-hand.webp"]');
+    await pinch.evaluate(img => new Promise(resolve => {
+      img.addEventListener('error', resolve, {once: true});
+      img.src = 'data:image/webp;base64,AA==';
+    }));
+    await page.mouse.down();
+    await expect(hand.locator('img:visible')).toHaveAttribute('src', /\/cheek-hand\.webp$/);
+    await page.mouse.move(x - 48, y);
+    await expect(page.locator('main canvas')).toBeVisible();
+    await expect(hand.locator('path').last()).toBeVisible();
+    const fallback = await hand.locator('svg').boundingBox();
+    const travel = x - (fallback.x + fallback.width / 2);
+    expect(travel).toBeGreaterThan(1);
+    expect(travel).toBeLessThan(10);
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    await expect(hand).toHaveAttribute('data-hand', 'open');
+    await expect(page.getByRole('textbox')).toHaveValue(pullAction);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('T26/T28: a pinch follows the original cheek until release or cancellation', async () => {
   const context = await open('');
   try {
@@ -813,7 +844,7 @@ test('T26/T28: a pinch follows the original cheek until release or cancellation'
         const cursor = await hand.boundingBox();
         return cursor && Math.round(cursor.x + cursor.width / 2);
       }).toBe(Math.round(x));
-      // The wrapper follows the pointer even if the visible fingertips freeze.
+      // Check the visible fingertips as well as the cursor's return position.
       const returned = await pose.boundingBox();
       expect((box.x - returned.x) * direction).toBeGreaterThan(1);
       expect((stretched.x - returned.x) * direction).toBeGreaterThan(1);

@@ -199,7 +199,7 @@
     let state=wave.naturalWidth?'open':'fallback';
     if(held){
      if(part==='hair')state=palm.naturalWidth?'palm':'closed';
-     else if(pull&&pinch.naturalWidth)state='pinch-'+part;
+     else if(pull)state=pinch.naturalWidth?'pinch-'+part:'closed';
      else state=poke.naturalWidth?part:'closed';
     }
     if(hand.dataset.hand!==state){
@@ -213,8 +213,9 @@
      poke.style.transform=pinch.style.transform=part==='left'?'scaleX(-1)':'none';
     }
     if(state==='open')wave.style.scale=part==='left'?'-1 1':'none';
-    if(pull)pinch.style.translate=pull.shiftX+'px '+pull.shiftY+'px';
-    hand.style.transform='translate3d('+(point.x-15)+'px,'+(point.y-15)+'px,0)';
+    // Anchor both the pinch image and its SVG fallback to the stretched cheek.
+    const x=point.x+(pull?.shiftX??0),y=point.y+(pull?.shiftY??0);
+    hand.style.transform='translate3d('+(x-15)+'px,'+(y-15)+'px,0)';
     if(!hand.isConnected)root.append(hand);
    }
   }
