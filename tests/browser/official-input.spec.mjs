@@ -450,6 +450,47 @@ test('official build leaves ordinary rooms untouched and activates inside the pl
  }finally{await context.close();}
 });
 
+test('2A: a timed-out detector fetch aborts and the next actor is recognized', async () => {
+  const context = await open('');
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const fetches = [];
+  const failed = [];
+  try {
+    await context.route('**/assets/*.webp', async route => {
+      const request = route.request();
+      if (request.resourceType() !== 'fetch') return route.fallback();
+      const name = new URL(request.url()).pathname.split('/').pop();
+      fetches.push(name);
+      if (name === 'actor.webp') await gate;
+      return route.fallback();
+    });
+    const page = context.pages()[0];
+    page.on('requestfailed', request => {
+      if (request.resourceType() === 'fetch' && request.url().endsWith('/actor.webp')) failed.push(request);
+    });
+    await page.goto(room);
+    const button = page.getByRole('button', toggle);
+    await button.click({modifiers: ['Shift']});
+    await expect.poll(() => fetches).toEqual(['actor.webp']);
+    await expect(button).toHaveAttribute('aria-description', '얼굴을 찾지 못했어요.', {timeout: 20000});
+    await expect.poll(() => failed.length).toBe(1);
+    await expect(page.locator('[data-zone]')).toHaveCount(0);
+
+    await page.locator('main img').evaluate(img => {
+      img.src = 'https://assets-labs.zeta-ai.io/assets/next.webp';
+    });
+    await expect(page.locator('[data-zone]')).toHaveCount(3);
+    expect(fetches).toEqual(['actor.webp', 'next.webp']);
+    release();
+    await expect(button).toHaveAttribute('aria-description', '머리와 양쪽 볼 인식 완료');
+    await expect(page.getByRole('textbox')).toHaveValue('');
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
 test('T17/T26: bundled detector maps real illustration landmarks and releases hover',async()=>{
  const context=await open('');
  try{
@@ -2111,6 +2152,45 @@ test('M2 T07: page capture on a sibling preserves only native outside clicks', a
   } finally { await context.close(); }
 });
 
+for (const [part, expected] of [['hair', hairAction], ['left', pullAction]]) {
+  test('3: a replacement with the same name and URL needs a fresh ' + part + ' press', async () => {
+    const context = await open('');
+    try {
+      const page = await prepareCheeks(context);
+      const portrait = page.locator('main img');
+      const patch = page.locator('main canvas');
+      const editor = page.getByRole('textbox');
+      const original = await portrait.evaluate(el => el.outerHTML);
+      const drag = async () => {
+        const {x, y} = await cheekCenter(page, part);
+        await page.mouse.move(x, y);
+        await expect(portrait).toHaveAttribute('data-zeta-face-hover', part);
+        await page.mouse.down();
+        await page.mouse.move(x + 8, y);
+        await expect(patch).toHaveCount(1);
+      };
+
+      await editor.fill('원문');
+      await drag();
+      await portrait.evaluate((el, markup) => { el.outerHTML = markup; }, original);
+      await expect(patch).toHaveCount(0);
+      await expect(portrait).toHaveCSS('mask-image', 'none');
+      await page.mouse.up();
+      await expect(editor).toHaveValue('원문');
+
+      await page.mouse.move(4, 4);
+      await expect(page.locator('[data-zone]')).toHaveCount(3);
+      await drag();
+      await page.mouse.up();
+      await expect(editor).toHaveValue('원문\n' + expected);
+      await expect(patch).toHaveCount(0);
+      await expect(portrait).toHaveCSS('mask-image', 'none');
+      await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+    } finally { await context.close(); }
+  });
+}
+
+
 test('M2 T06: transient dialogue changes retire a stroke even when the initial line is empty', async () => {
   const context = await open('');
   try {
@@ -3083,6 +3163,36 @@ async function adjustCheek(page) {
   await page.mouse.up();
   await marker.press('ArrowDown');
 }
+
+test('1A: pagehide cancels calibration and persisted pageshow restores touch', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const editor = page.locator('textarea');
+    const toggleButton = page.getByRole('button', toggle);
+    const edit = calibrationButton(page, '위치 보정');
+    const dialog = calibrationDialog(page);
+    await editor.fill('원문');
+    await edit.click();
+    await adjustCheek(page);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true})));
+    await expect(dialog).toHaveCount(0);
+    await expect(toggleButton).toHaveCount(0);
+    await expect(page.locator('[data-zone]')).toHaveCount(0);
+    await page.evaluate(() => {
+      history.pushState({}, '', location.pathname + '-restored');
+    });
+    await expect(toggleButton).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true})));
+    await expect(toggleButton).toHaveAttribute('aria-pressed', 'true');
+    await edit.click();
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(dialog).toHaveCount(0);
+    await expect(editor).toHaveValue('원문');
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
 
 test('calibration T18/33/34/43: apply, cancel, restart and switch images in the packaged player', async ({}, info) => {
   const profile = info.outputPath('profile');

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  function createPlayerSession({resetBinding, showToggle, detachToggle, mount}) {
+  function createPlayerSession({resetBinding, showToggle, detachToggle, mount, onMountFailed}) {
     let room = null;
     let active = null;
 
@@ -13,7 +13,7 @@
       try {
         owner.edit?.cancel?.();
       } finally {
-        owner.ports.stop();
+        owner.ports?.stop();
       }
     }
 
@@ -37,7 +37,18 @@
       if (!active) {
         // Identity changes even when a former room is entered again.
         const generation = Object.freeze({room});
-        active = {ports: mount(generation), edit: null};
+        const owner = {ports: null, edit: null, editRevision: 0};
+        active = owner;
+        try {
+          owner.ports = mount(generation);
+        } catch {
+          if (active === owner) {
+            active = null;
+            onMountFailed();
+          }
+          return;
+        }
+        if (active !== owner) owner.ports.stop();
       }
     }
 
@@ -55,16 +66,18 @@
 
     function edit(token) {
       const owner = active;
-      if (!owner || owner.edit || !owner.ports.canEdit(token)) return;
+      if (!owner?.ports || owner.edit || !owner.ports.canEdit(token)) return;
       const {ports} = owner;
-      const current = () => active === owner && owner.edit === ticket;
+      const revision = ++owner.editRevision;
+      const latest = () => active === owner && owner.editRevision === revision;
+      const current = () => latest() && owner.edit === ticket;
       function close(face) {
         if (!current()) return;
         owner.edit = null;
         ports.pause(false);
-        if (face && !ticket.cancelling && active === owner && !owner.edit) {
+        if (face && !ticket.cancelling && latest()) {
           ports.applyFace(token, face);
-          ports.notify('saved');
+          if (latest()) ports.notify('saved');
         }
       }
 
@@ -82,7 +95,7 @@
       } catch {
         if (!current()) return;
         close(null);
-        ports.notify('openFailed');
+        if (latest()) ports.notify('openFailed');
       }
     }
 
