@@ -79,6 +79,7 @@ test('T15/T29/T30/T32: packaged toggle follows route, other rooms and browser re
   await expect(restored).toHaveCount(1);
   await expect(restored).toHaveAttribute('aria-pressed','true');
   await expect(restored).toHaveAttribute('title','캐릭터 터치 끄기');
+  await expect(restored).toBeEnabled();
   await restored.press('Enter');
   await expect(restored).toHaveAttribute('aria-pressed','false');
   await expect(restored).toBeEnabled();
