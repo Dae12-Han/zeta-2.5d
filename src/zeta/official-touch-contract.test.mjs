@@ -116,7 +116,7 @@ async function mount(part) {
     selectSprite(...args) { state.selections.push(args); return scene.selectSprite(...args); },
     sameScene(...args) { state.comparisons.push(args); return scene.sameScene(...args); }
   };
-  for (const name of ['player-dom', 'hair-view', 'cheek-view', 'calibration-dialog', 'reply-highlight-view']) run(name);
+  for (const name of ['dialogue-history', 'player-dom', 'hair-view', 'cheek-view', 'calibration-dialog', 'reply-highlight-view']) run(name);
   for (const kind of ['Hair', 'Cheek']) {
     const key = 'ZetaOfficial' + kind, create = 'create' + kind + 'Session';
     const api = context[key];
@@ -252,7 +252,7 @@ test('hover passes tokens and numeric bounds, preserves dialogue-only zones and 
     requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}
   };
   const run = scriptLoader(context);
-  for (const name of ['scene', 'player-dom', 'touch-math', 'touch-surface', 'hair', 'hover-policy', 'hover-actors']) run(name);
+  for (const name of ['scene', 'dialogue-history', 'player-dom', 'touch-math', 'touch-surface', 'hair', 'hover-policy', 'hover-actors']) run(name);
   const policy = context.ZetaOfficialHoverPolicy;
   context.ZetaOfficialHoverPolicy = {...policy,
     placement(...args) { placements.push(args); return policy.placement(...args); },
