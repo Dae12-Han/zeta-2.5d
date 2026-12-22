@@ -2,17 +2,19 @@
 
 **최애와의 거리, 0.5차원.**
 
-## 공식 플레이어
+## 현재 기준
 
-- [설치와 업데이트](INSTALLATION.md) · [사용법](USER_GUIDE.md) · [웹 안내 원본](USER_GUIDE.html)
-- [SRS](SRS.md) · [초기 구현 검토](implementation-review.md) · [공식 플레이어 정리 기준](plans/official-player-only.md)
-- [개발과 검증](DEVELOPMENT_GUIDE.md) · [개발·커밋 컨벤션](CONVENTIONS.md)
-- [플레이어 리팩토링과 하네스 개선 계획](plans/player-architecture.md) · [세션 경계 제안](adr/0004-player-session-boundaries.md)
-- [기술 부채와 재검토 시점](architecture-debt.md) · [단계별 검증 기록](player-architecture-validation.md)
-- [얼굴 보정과 시선 검증 기록](gaze-validation.md) · 0.15.1의 자동 검사 결과와 실제 제타에서 확인할 항목
-- [이전 버전과 외형 백업 복구](LEGACY_INSTALLATION.md)
+코드 기준은 `master` 0.22.19입니다. 공식 비주얼노벨의 플레이 화면에서 머리·볼 조작, 답장 초안 삽입, 얼굴 위치 보정과 터치 설정을 지원합니다.
 
-아래 문서는 작성 당시의 개발 기록입니다. 예전 패널의 코드와 실행 명령은 [정리 전 소스](https://github.com/Dae12-Han/zeta-2.5d/tree/b657fd04b79401a1a00af79d672517c181ee5701)에서 확인하세요.
+| 확인할 내용 | 기준 문서 |
+| --- | --- |
+| 설치, 업데이트, 현재 조작 | [설치와 업데이트](INSTALLATION.md) · [사용법](USER_GUIDE.md) · [공개 웹 안내 원본](USER_GUIDE.html) |
+| 지원 범위, 조작 완료 조건, 예외 | [요구사항과 수용 테스트](SRS.md) |
+| 실행 흐름과 모듈 책임, 개발·검증 절차 | [개발자 안내](DEVELOPMENT_GUIDE.md) · [개발·커밋 컨벤션](CONVENTIONS.md) |
+| 구조 변경의 결과와 남은 확인 | [단계별 검증 기록](player-architecture-validation.md) · [기술 부채와 재검토 시점](architecture-debt.md) |
+| 이전 패널·독립 화면 데이터가 필요한 경우 | [이전 버전과 외형 백업 복구](LEGACY_INSTALLATION.md) |
+
+과거 패널과 독립 장면의 실행 명령을 재현하려면 [정리 전 소스](https://github.com/Dae12-Han/zeta-2.5d/tree/b657fd04b79401a1a00af79d672517c181ee5701)를 참고하세요.
 
 ## 개발 기록과 판단 근거
 
@@ -41,15 +43,36 @@
 | [이미지 처리·배포 보안 보강 검증](SECURITY_HARDENING.md) | 이미지 크기·디코딩·다운로드 경계와 배포 Actions를 보강한 기록이에요. 어디에서 파일을 검사하고 어떤 조건을 테스트했는지 확인할 수 있어요. |
 | [남은 데모·제타 검증](DEMO_VALIDATION_PLAN.md) | 당시 확인한 데모·실제 제타 동작과 남은 시나리오를 적은 검증 계획이에요. 어떤 환경에서 추가로 확인하려 했는지 추적할 때 봐요. |
 
-## 구현 전에 작성한 설계 스펙
+## 설계 스펙과 현행 기준
 
-| 문서 | 어떤 질문에 답하나요? |
+| 설계 기록 | 현행에서 확인할 내용 |
 | --- | --- |
-| [첫 장면과 도입 배경](plans/room-opening-scene.md) | 제타가 새 대화를 기다리는 상태를 어떻게 찾고, 바로 시작·직접 입력·배경을 장면으로 옮길까요? |
-| [내 차례에서 답장하기](plans/player-reply-scene.md) | 상대의 마지막 대사 뒤에 내 초상과 입력칸을 어떻게 같은 카드로 이어 붙일까요? |
-| [제타 선택지 답장](plans/scene-reply-choices.md) | 처음에는 제타 선택지와 직접 입력을 어떤 방식으로 연결했고, 방 전환과 초안은 어떻게 보호하기로 했나요? 이후 즉시 전송·연필 편집 변경은 [수정 사례](FEEDBACK_FIXES.md)에 있어요. |
-| [장면 이미지 등록과 복원](plans/scene-images.md) | 사용자 파일을 캐릭터별로 어떻게 저장하고, 재시작과 확장 ID 변경 때 어떻게 복원할까요? |
-| [거리와 시선에 몸짓으로 답하기](plans/story-response.md) | 제타 지문의 어떤 표현을 보고 거리·시선 기능을 기획했나요? 현재 제거된 거리 기능의 초기 목표도 여기에 남아 있어요. |
-| [눈맞춤에 답하기](plans/eye-contact.md) | 어떤 지문에서 눈맞춤을 열고, 시선을 피했다 돌아오는 순서와 취소를 어떻게 판정할까요? |
-| [기능별 소스 배치](plans/repository-layout.md) | 초기 실험 코드를 제품 코드와 어떻게 나누고, 모듈 경로·빌드·기존 동작을 어떻게 확인할까요? |
-| [중앙화 리팩터링 검토안](plans/centralization.md) | 어느 중복 규칙을 먼저 모을지, 공통화해도 유지해야 할 기존 동작은 무엇인지 어떻게 정했나요? |
+| [공식 플레이어 전환](plans/official-player-only.md) | 공식 비주얼노벨에 한정한 제품 범위와 이전 패널 제거 경위. 현재 실행 경로는 [개발자 안내](DEVELOPMENT_GUIDE.md#실행-흐름)를 따릅니다. |
+| [볼 조작](plans/cheek-touch.md) · [머리 쓰다듬기](plans/head-stroke.md) | 초기 제스처와 판정·변형을 나눈 근거. 같은 타원에서 끝내는 조건은 이후 적용한 [현재 조작 범위](USER_GUIDE.md#머리와-볼을-만져-답장에-행동-넣기)를 따릅니다. |
+| [드래그 종료](plans/drag-release.md) · [타원 밖에서 시작](plans/touch-start.md) | 같은 인물과 빈 배경에서 놓는 범위, 타원 주변 여유의 도입 기록. 볼의 빈 배경 완료는 [현재 SRS](SRS.md)의 바깥쪽 60° 조건을 따릅니다. |
+| [답장 전 터치](plans/pre-reply-touch.md) · [답장 중 밝기](plans/reply-brightness.md) | 답장 전 화면 반응과 답장 중 강조의 도입 기록. 조작이 지문으로 이어지는 조건은 [현재 사용법](USER_GUIDE.md)을 따릅니다. |
+| [이름을 넣는 지문](plans/named-touch.md) · [초안 합성](plans/draft-policy.md) | 대상 이름, 기존 초안·선택 유지, 연속 중복 방지의 변경 근거. [현재 지문 정책](SRS.md#3-정책-결정-현황)을 함께 봅니다. |
+| [얼굴 보정](plans/face-calibration.md) · [보호선](plans/face-boundary.md) · [타원 크기](plans/zone-size.md) | 보호선 조정, 부위별 크기와 이미지별 저장이 들어온 순서. [현재 보정과 저장 절차](USER_GUIDE.md#터치-위치가-어긋나거나-얼굴을-찾지-못할-때)를 따릅니다. |
+| [호버 정책](plans/hover-policy.md) · [터치 설정](plans/touch-settings.md) · [장면·토글 분리](plans/scene-toggle.md) | 대상 판정, 설정 응답 순서, 장면 변경 취소를 분리한 기록. 현재 소유 모듈은 [개발 컨벤션](CONVENTIONS.md#모듈-책임과-중앙화)에서 확인합니다. |
+| [플레이어 구조와 하네스](plans/player-architecture.md) | 0A부터 4B까지의 설계 기준. 5계층의 현재 배치와 후속 분리는 [개발자 안내](DEVELOPMENT_GUIDE.md#5계층별-모듈-책임), 단계 결과는 [검증 기록](player-architecture-validation.md)을 봅니다. |
+| [초기 소스 배치](plans/repository-layout.md) · [중앙화 검토](plans/centralization.md) · [무료 CI](plans/free-ci.md) | 당시 구조와 검증 연결을 바꾼 기록. 현재 CI는 [워크플로](../.github/workflows/ci.yml)에서 확인합니다. |
+
+## 이전 독립 화면과 실험
+
+| 기획 기록 | 현재 적용 범위 |
+| --- | --- |
+| [첫 장면과 도입 배경](plans/room-opening-scene.md) · [도입부 내 프로필](plans/opening-profile-selection.md) | 이전 독립 화면의 시작 흐름입니다. 현행 확장은 제타의 플레이 진입과 캐릭터 표시를 사용합니다. |
+| [내 차례 답장](plans/player-reply-scene.md) · [제타 선택지 답장](plans/scene-reply-choices.md) | 이전 화면의 답장 카드와 선택지 연결입니다. 현재 답장창과 전송은 제타가 담당합니다. |
+| [장면 이미지 등록](plans/scene-images.md) | 등록한 외형 이미지의 예전 사용 경로는 [복구 안내](LEGACY_INSTALLATION.md)에서 확인합니다. 현재 화면의 터치 토글 동작은 [사용법](USER_GUIDE.md)을 따릅니다. |
+| [거리와 시선](plans/story-response.md) · [눈맞춤](plans/eye-contact.md) | 초기 상호작용 실험입니다. 거리 입력과 시선을 따라오는 효과는 현행 배포 범위에서 빠졌습니다. [과거 시선 기록](gaze-validation.md)에서 검증 범위를 볼 수 있습니다. |
+
+## 아키텍처 결정 기록
+
+| 기록 | 현재 코드에서 확인되는 적용 |
+| --- | --- |
+| [ADR-0001 볼 판정과 변형](adr/0001-cheek-interaction.md) | 모의 플레이어에서 채택한 경계가 공식 플레이어의 볼 세션과 볼 뷰에 이어집니다. |
+| [ADR-0002 머리·볼 포인터 공유](adr/0002-head-stroke.md) | 포인터 어댑터와 라우터를 공유하고 머리·볼 세션과 표시기는 각각 구성합니다. |
+| [ADR-0003 이미지별 보정](adr/0003-face-calibration.md) | 이미지 식별값과 원본 크기를 확인해 적용한 보정값만 복원합니다. |
+| [ADR-0004 토큰과 세션 경계](adr/0004-player-session-boundaries.md) | 인물 토큰으로 조작 대상을 연결하고 5계층의 의존성을 검사합니다. |
+
+ADR의 작성 당시 상태와 검증 범위는 각 문서에 남겨 두었습니다. 위 표는 구현에서 확인되는 부분을 안내합니다.
