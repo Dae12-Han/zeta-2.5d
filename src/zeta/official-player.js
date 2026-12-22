@@ -22,6 +22,7 @@
  const {capture, resolveActors, measureBitmap, visible, imageRect} = globalThis.ZetaOfficialPlayerDOM;
  const {sameScene} = globalThis.ZetaOfficialScene;
  const {openReplyHighlight} = globalThis.ZetaOfficialReplyHighlightView;
+ const {createCalibrationDialog} = globalThis.ZetaOfficialCalibrationDialog;
 
  // The verified editor belongs to the room. A toggle only ends the gesture session.
  let binding={};
@@ -86,58 +87,6 @@
    isEditorScroll:target=>target===binding.node
   });
  }
- function editScene(owner,actor){
-  const scene=capture(roomKey(),owner.composer.editor(),actor);
-  return scene && scene.snapshot.key===owner.room && scene.snapshot.sprite.name===actor.name ? scene : null;
- }
-
- function openEdit(owner,token,onClose){
-  const actor=owner.targets.actorFor(token);
-  const current=()=>editScene(owner,actor);
-  const start=actor && current();
-  if(!start)return null;
-  const {image,width,height,url}=actor;
-  const controller=new AbortController();
-  const {signal}=controller;
-  const abort=()=>controller.abort();
-  const watch=start.watch(abort);
-  const valid=()=>!signal.aborted&&session===owner&&owner.targets.actorFor(token)===actor&&
-   image.complete&&image.naturalWidth===width&&image.naturalHeight===height&&
-   watch.valid()&&sameScene(start.snapshot,current()?.snapshot);
-  let closed=false;
-  function dispose(){
-   closed=true;
-   watch.cancel();
-   abort();
-  }
-  function finish(result){
-   if(closed)return;
-   const apply=result&&valid();
-   dispose();
-   onClose(apply?result:null);
-  }
-  try{
-   document.addEventListener('visibilitychange',abort,{signal});
-   const editor=globalThis.ZetaOfficialCalibration.createCalibration({
-    size:{width,height},face:actor.face,valid,
-    save:face=>calibrationStore.write(url,globalThis.ZetaOfficialHoverPolicy.scaleFace(face,actor.bitmapSize)),
-    placementIssue(face){
-     if(!supportsSurface(image))return 'surface';
-     const rect=imageRect(image);
-     const zones=globalThis.ZetaOfficialHoverPolicy.project(face,rect,getComputedStyle(image).objectPosition);
-     return zones.map(zone=>zoneIssue(zone,rect)).find(Boolean)??null;
-    }
-   });
-   globalThis.ZetaOfficialCalibrationView.openCalibration({
-    image,opener:owner.opener,session:editor,signal,onClose:finish
-   });
-   return abort;
-  }catch(error){
-   dispose();
-   throw error;
-  }
- }
-
  function mount({room}){
   const controller=new AbortController();
   const {signal}=controller;
@@ -202,22 +151,24 @@
    stop();
    throw error;
   }
+  const calibration=createCalibrationDialog({
+   room,
+   actorFor:token=>owner.targets?.actorFor(token),
+   captureScene:actor=>capture(roomKey(),owner.composer.editor(),actor),
+   isCurrent:()=>session===owner,
+   save:calibrationStore.write,
+   imageRect,supportsSurface,zoneIssue,notify:inform
+  });
   return {
    stop,
-   canEdit(token){
-    const actor=owner.targets?.actorFor(token);
-    if(!actor||!editScene(owner,actor))return false;
-    if(actor.bitmapSize)return true;
-    inform('이미지 원본 크기를 확인하지 못했어요. 다시 열어 주세요.');
-    return false;
-   },
+   canEdit:calibration.canEdit,
    cancelTouch(){
     cancelPointer?.();
     owner.actions.cancel();
     inform('');
    },
    pause:value=>owner.targets.pause(value),
-   openEdit:(token,close)=>openEdit(owner,token,close),
+   openEdit:(token,close)=>calibration.open(token,owner.opener,close),
    applyFace:(token,face)=>owner.targets.apply(token,face),
    notify:code=>inform(code==='saved'?'보정한 위치를 저장했어요.':'이미지를 확인한 뒤 다시 보정해 주세요.')
   };

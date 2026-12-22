@@ -116,7 +116,7 @@ async function mount(part) {
     selectSprite(...args) { state.selections.push(args); return scene.selectSprite(...args); },
     sameScene(...args) { state.comparisons.push(args); return scene.sameScene(...args); }
   };
-  for (const name of ['player-dom', 'hair-view', 'cheek-view', 'reply-highlight-view']) run(name);
+  for (const name of ['player-dom', 'hair-view', 'cheek-view', 'calibration-dialog', 'reply-highlight-view']) run(name);
   for (const kind of ['Hair', 'Cheek']) {
     const key = 'ZetaOfficial' + kind, create = 'create' + kind + 'Session';
     const api = context[key];

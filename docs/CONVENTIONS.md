@@ -119,6 +119,7 @@ domain과 application은 DOM·Chrome 등 실행 환경의 값을 인자로 받�
 | 방 전환, 터치 세션 시작·종료와 보정 편집 잠금 | [official-player-session.js](../src/zeta/official-player-session.js) |
 | 브라우저 이벤트와 Chrome 저장소 연결, 세션 조립과 표시용 토큰 조회 | [official-player.js](../src/zeta/official-player.js) |
 | 수동 보정 타원 배치, 이동 한계, 반지름과 보호선 검증, 좌표 복사 | [official-calibration-geometry.js](../src/zeta/official-calibration-geometry.js) |
+| 보정창 연결, 대상 감시, 저장 좌표 변환과 종료 정리 | [official-calibration-dialog.js](../src/zeta/official-calibration-dialog.js) |
 | 보정 초안 편집, 적용 전 화면 검사 호출, 저장 중 잠금과 취소 | [official-calibration.js](../src/zeta/official-calibration.js) |
 | 이미지별 보정 키와 읽기·쓰기 순서 | [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
 | 자동 인식 결과의 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |

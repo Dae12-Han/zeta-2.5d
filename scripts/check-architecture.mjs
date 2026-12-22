@@ -41,6 +41,7 @@ register('application', [
   'src/zeta/official-touch-settings.js',
 ]);
 register('adapters', [
+  'src/zeta/official-calibration-dialog.js',
   'src/zeta/official-calibration-view.js',
   'src/zeta/official-cheek-pointer.js',
   'src/zeta/official-cheek-view.js',
