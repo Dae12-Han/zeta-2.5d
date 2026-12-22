@@ -69,7 +69,9 @@ button[hidden] {display: none}
  background: #dfc5f7; border: 1px solid #a880be; border-radius: 2px;
  transform: rotate(-9deg); pointer-events: none;
 }
-.demo img {display: block; width: 100%; height: auto; border: 1px solid #9984b4; border-radius: 10px}
+.demo img, .card-demo img {
+ display: block; width: 100%; height: auto; border: 1px solid #9984b4; border-radius: 10px;
+}
 figcaption {
  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
  gap: 6px 12px; padding: 10px 1px 0; color: #463653; font-size: .84rem;
@@ -81,11 +83,17 @@ h3 {font-size: 1.16rem; margin-bottom: 7px}
 .cards, .columns {display: grid; gap: 14px; margin-top: 18px}
 .cards {grid-template-columns: repeat(3, minmax(0, 1fr))}
 .columns {grid-template-columns: repeat(2, minmax(0, 1fr))}
-.card, .inset {border: 1px solid var(--line); border-radius: 11px; background: var(--paper); padding: 18px}
+.card, .inset {
+ display: flex; flex-direction: column; border: 1px solid var(--line);
+ border-radius: 11px; background: var(--paper); padding: 18px;
+}
 .card {border-top: 4px solid #ae8acd}
 .card:nth-child(2) {border-top-color: #db9aaf}
 .card:nth-child(3) {border-top-color: #dbb125}
 .card .draft {display: block; margin-top: 12px; color: var(--violet); font-size: .9rem}
+.card-demo {width: 100%; margin-top: auto; padding-top: 16px}
+.inset .card-demo {max-width: 400px; margin-inline: auto}
+.card-demo figcaption {justify-content: flex-end}
 .stack {display: grid; gap: 10px; margin-top: 16px}
 .steps {margin: 14px 0 0; padding-left: 1.4rem}
 .steps li + li {margin-top: 10px}
@@ -122,8 +130,8 @@ footer {border-top: 1px solid var(--line); padding-block: 24px 40px; font-size: 
 <div class="actions"><a class="cta" href="#start">설치 방법 보기</a><a href="#touch">조작 먼저 보기</a></div>
 </div>
 <figure class="demo">
-<img id="demo-image" src="images/user-guide/zeta-vn-touch-poster.jpg" width="728" height="672" alt="제타 비주얼노벨에서 두 캐릭터를 터치하고 답장 초안에 행동을 추가하는 장면">
-<figcaption><span>실제 제타 플레이 · 0.22.0 촬영본</span><button id="demo-toggle" type="button" aria-controls="demo-image" data-motion-src="images/readme/zeta-vn-touch.gif" hidden>조작 영상 재생</button></figcaption>
+<img id="demo-image" src="images/user-guide/zeta-vn-touch-poster.jpg" width="728" height="738" alt="제타 비주얼노벨에서 정시우의 머리를 쓰다듬어 답장 초안에 행동을 추가하는 장면">
+<figcaption><span>실제 제타 플레이</span><button id="demo-toggle" type="button" aria-controls="demo-image" data-motion-src="images/user-guide/zeta-vn-touch-overview.gif" data-motion-label="조작 영상" hidden>조작 영상 재생</button></figcaption>
 </figure>
 </div>
 
@@ -145,9 +153,27 @@ npm run check:build</code></pre></li>
 <h2>손을 올리고, 눌러 보세요</h2>
 <p><strong>터치 켜짐</strong> 상태에서 머리나 볼 위에 펼친 손이 나타나면 조작할 수 있어요. 버튼은 Tab으로 선택한 뒤 Space나 Enter로도 바꿀 수 있어요.</p>
 <div class="cards">
-<article class="card"><h3>머리 쓰다듬기</h3><p>왼쪽 버튼을 누른 채 머리를 쓸어요. 클릭만 하면 짧게 반응해요.</p><code class="draft">*하늘의 머리를 부드럽게 쓰다듬는다.*</code></article>
-<article class="card"><h3>볼 콕 찌르기</h3><p>볼을 한 번 클릭해요. 손 모양이 검지로 바뀌어요.</p><code class="draft">*하늘의 볼을 손가락으로 콕 찌른다.*</code></article>
-<article class="card"><h3>볼 살짝 당기기</h3><p>볼을 누른 채 끌어요. 집는 손이 볼이 늘어나는 만큼 움직여요.</p><code class="draft">*하늘의 볼을 살짝 잡아당긴다.*</code></article>
+<article class="card">
+<h3>머리 쓰다듬기</h3><p>왼쪽 버튼을 누른 채 머리를 쓸어요. 클릭만 하면 짧게 반응해요.</p><code class="draft">*하늘의 머리를 부드럽게 쓰다듬는다.*</code>
+<figure class="card-demo">
+<img id="hair-demo" src="images/user-guide/zeta-vn-hair-poster.jpg" width="640" height="640" loading="lazy" alt="제타에서 손으로 인물의 머리를 쓸어 머리카락을 움직이는 모습">
+<figcaption><button type="button" aria-controls="hair-demo" data-motion-src="images/user-guide/zeta-vn-hair.gif" data-motion-label="머리 쓰다듬기" hidden>머리 쓰다듬기 재생</button></figcaption>
+</figure>
+</article>
+<article class="card">
+<h3>볼 콕 찌르기</h3><p>볼을 한 번 클릭해요. 손 모양이 검지로 바뀌어요.</p><code class="draft">*하늘의 볼을 손가락으로 콕 찌른다.*</code>
+<figure class="card-demo">
+<img id="poke-demo" src="images/user-guide/zeta-vn-cheek-poke-poster.jpg" width="640" height="640" loading="lazy" alt="제타에서 검지 손 모양으로 인물의 볼을 한 번 누르는 모습">
+<figcaption><button type="button" aria-controls="poke-demo" data-motion-src="images/user-guide/zeta-vn-cheek-poke.gif" data-motion-label="볼 콕 찌르기" hidden>볼 콕 찌르기 재생</button></figcaption>
+</figure>
+</article>
+<article class="card">
+<h3>볼 살짝 당기기</h3><p>볼을 누른 채 끌어요. 집는 손이 볼이 늘어나는 만큼 움직여요.</p><code class="draft">*하늘의 볼을 살짝 잡아당긴다.*</code>
+<figure class="card-demo">
+<img id="pull-demo" src="images/user-guide/zeta-vn-cheek-pull-poster.jpg" width="640" height="640" loading="lazy" alt="제타에서 손으로 볼을 바깥쪽으로 당겼다 놓는 모습">
+<figcaption><button type="button" aria-controls="pull-demo" data-motion-src="images/user-guide/zeta-vn-cheek-pull.gif" data-motion-label="볼 살짝 당기기" hidden>볼 살짝 당기기 재생</button></figcaption>
+</figure>
+</article>
 </div>
 <div class="stack">
 <p>대사를 읽는 중에는 화면만 반응해요. 행동 지문을 넣으려면 답장창을 연 뒤 새로 누르세요. 기존 글과 선택은 유지되고, 마지막 내용 줄에 이름까지 같은 지문이 있으면 움직임만 보여요. 초안을 확인한 뒤 제타에서 직접 전송하세요.</p>
@@ -160,8 +186,20 @@ npm run check:build</code></pre></li>
 <h2>터치 위치 맞추기</h2>
 <p>자동 인식 위치가 어긋나면 <strong>위치 보정</strong>을 여세요. 얼굴을 찾지 못한 인물은 <strong>영역 지정</strong>에서 머리카락 위부터 턱 끝까지 얼굴을 감싸는 사각형을 그려요.</p>
 <div class="columns">
-<div class="inset"><h3>머리와 양쪽 볼</h3><p>타원을 끌거나 Tab과 방향키로 옮겨요. 가로·세로 슬라이더로 크기를 맞추고, 타원끼리 겹치거나 이미지 밖에 닿지 않게 해 주세요.</p></div>
-<div class="inset"><h3>보호선과 저장</h3><p>민트색 보호선을 머리 타원 바로 아래로 옮기세요. 머리를 쓸면 선 위쪽만 움직여요. <strong>적용</strong>을 눌러 저장하고, 돌아가려면 Esc 또는 <strong>취소</strong>를 눌러요.</p></div>
+<div class="inset">
+<h3>머리와 양쪽 볼</h3><p>타원을 끌거나 Tab과 방향키로 옮겨요. 가로·세로 슬라이더로 크기를 맞추고, 타원끼리 겹치거나 이미지 밖에 닿지 않게 해 주세요.</p>
+<figure class="card-demo">
+<img id="calibration-zones-demo" src="images/user-guide/zeta-vn-calibration-zones-poster.jpg" width="620" height="792" loading="lazy" alt="제타에서 정시우의 머리와 볼 타원을 옮기고 크기를 조절하는 모습">
+<figcaption><button type="button" aria-controls="calibration-zones-demo" data-motion-src="images/user-guide/zeta-vn-calibration-zones.gif" data-motion-label="타원 조정" hidden>타원 조정 재생</button></figcaption>
+</figure>
+</div>
+<div class="inset">
+<h3>보호선과 저장</h3><p>민트색 보호선을 머리 타원 바로 아래로 옮기세요. 머리를 쓸면 선 위쪽만 움직여요. <strong>적용</strong>을 눌러 저장하고, 돌아가려면 Esc 또는 <strong>취소</strong>를 눌러요.</p>
+<figure class="card-demo">
+<img id="calibration-save-demo" src="images/user-guide/zeta-vn-calibration-save-poster.jpg" width="620" height="792" loading="lazy" alt="제타에서 정시우의 민트색 보호선을 옮기고 적용을 눌러 보정한 위치를 저장하는 모습">
+<figcaption><button type="button" aria-controls="calibration-save-demo" data-motion-src="images/user-guide/zeta-vn-calibration-save.gif" data-motion-label="보호선과 저장" hidden>보호선과 저장 재생</button></figcaption>
+</figure>
+</div>
 </div>
 <p class="stack">같은 Chrome 프로필에서는 터치 설정이 유지돼요. 이미지 주소와 원본 크기가 같으면 다른 방에서도 저장한 보정값을 사용해요.</p>
 </section>
@@ -178,15 +216,17 @@ npm run check:build</code></pre></li>
 <a href="https://github.com/Dae12-Han/zeta-2.5d">GitHub 저장소</a>
 </footer>
 <script>
-const toggle = document.querySelector('#demo-toggle');
-const demo = document.querySelector('#demo-image');
-const poster = demo.getAttribute('src');
-toggle.hidden = false;
-toggle.addEventListener('click', () => {
-  const playing = demo.getAttribute('src') === toggle.dataset.motionSrc;
-  demo.src = playing ? poster : toggle.dataset.motionSrc;
-  toggle.textContent = playing ? '조작 영상 재생' : '조작 영상 정지';
-});
+for (const toggle of document.querySelectorAll('button[data-motion-src]')) {
+  const demo = document.getElementById(toggle.getAttribute('aria-controls'));
+  const poster = demo.getAttribute('src');
+  const {motionSrc, motionLabel} = toggle.dataset;
+  toggle.hidden = false;
+  toggle.addEventListener('click', () => {
+    const playing = demo.getAttribute('src') === motionSrc;
+    demo.src = playing ? poster : motionSrc;
+    toggle.textContent = motionLabel + (playing ? ' 재생' : ' 정지');
+  });
+}
 </script>
 </body>
 </html>
