@@ -4266,6 +4266,62 @@ test('official VN shadow: browser zoom permits layout rounding and still rejects
   } finally { await context.close(); }
 });
 
+test('M2: the shadowed hair patch preserves the original corners during a stroke', async () => {
+  const browser = await chromium.launch({channel: 'chromium'});
+  try {
+    const page = await browser.newPage({viewport: {width: 160, height: 128}, deviceScaleFactor: 2});
+    await page.setContent('<body style="margin:0"><div style="position:relative;isolation:isolate">' +
+      '<img style="width:160px;height:128px;object-fit:contain;mix-blend-mode:plus-lighter;filter:' + shadowFilter(4) + '"></div>');
+    for (const name of ['touch-math', 'hair', 'touch-surface-layout', 'touch-surface']) {
+      await page.addScriptTag({path: path.join(extension, 'src/zeta/official-' + name + '.js')});
+    }
+    await page.evaluate(async () => {
+      // Fine diagonal strands make differences in image and canvas sampling visible.
+      const bitmap = document.createElement('canvas');
+      bitmap.width = 600;
+      bitmap.height = 480;
+      const ctx = bitmap.getContext('2d');
+      ctx.fillStyle = '#eee';
+      ctx.fillRect(0, 0, 600, 480);
+      ctx.fillStyle = '#584260';
+      ctx.transform(1, 0, .25, 1, 0, 0);
+      for (let x = -120; x < 600; x += 13) ctx.fillRect(x, 0, 4, 480);
+      const image = document.querySelector('img');
+      image.src = bitmap.toDataURL();
+      await image.decode();
+    });
+    const clip = {x: 0, y: 0, width: 160, height: 128};
+    const before = await page.screenshot();
+    await page.evaluate(() => {
+      const zone = {part: 'hair', x: 80, y: 64, rx: 50, ry: 28, faceTop: 100, faceWidth: 96,
+        source: {x: 0, y: 0, width: 160, height: 128}};
+      const {hairPatch, hairMesh, hairField} = ZetaOfficialHair;
+      const patch = hairPatch(zone);
+      const surface = ZetaOfficialTouchSurface.openSurface({image: document.querySelector('img'), zone, patch});
+      const mesh = hairMesh(zone, hairField(zone, zone, {x: 10, y: 0}));
+      ZetaOfficialTouchSurface.drawPixelAligned(surface, patch, mesh);
+      if (!surface.publish()) throw new Error('Hair patch was not painted');
+      window.surface = surface;
+    });
+    const during = await page.screenshot();
+    const center = {x: 31, y: 37, width: 98, height: 54};
+    const delta = await changes(page, before, during, clip, center);
+    expect(delta.inside).toBeGreaterThan(100);
+    expect(delta.outside).toBe(0);
+    // Simulate one device row escaping the mask on the additive layer.
+    // The outer clip must still keep that row off the original portrait.
+    await page.evaluate(() => {
+      const layer = window.surface.ctx.canvas.parentElement;
+      layer.style.maskImage += ', linear-gradient(transparent calc(100% - 0.5px), black 0)';
+    });
+    const leaked = await changes(page, before, await page.screenshot(), clip, center);
+    expect(leaked.outside).toBe(0);
+    expect(leaked.inside).toBeGreaterThan(100);
+    await page.evaluate(() => window.surface.dispose());
+    expect(await changes(page, before, await page.screenshot(), clip, center)).toEqual({inside: 0, outside: 0});
+  } finally { await browser.close(); }
+});
+
 test('official VN shadow: the replacement fades into the original without a dark edge', async () => {
   const browser = await chromium.launch({channel: 'chromium'});
   try {

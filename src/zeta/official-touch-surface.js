@@ -227,14 +227,18 @@
     const layer = shadow?.layer ?? canvas;
     Object.assign(layer.style, {zIndex: style.zIndex, filter: style.filter, mixBlendMode: style.mixBlendMode});
     const feather = shadow ? Math.min(6, width / 4, height / 4) : 0;
-    if (feather) {
+    const hair = shadow && zone.part === 'hair';
+    if (hair) {
+      layer.style.setProperty(legacyMask ? '-webkit-mask-repeat' : 'mask-repeat', 'no-repeat');
+      layer.style.setProperty(maskImage, hairMask(0, 0, width, height, true));
+    } else if (feather) {
       // In an additive sprite stack the two masks can share the edge pixels.
       // Their alpha weights must sum to one, including at the corners.
       const fade = direction => `linear-gradient(to ${direction},transparent,black ${feather}px,black calc(100% - ${feather}px),transparent)`;
       layer.style.setProperty(maskImage, fade('right') + ',' + fade('bottom'));
       layer.style.setProperty(maskComposite, legacyMask ? 'source-in' : 'intersect');
     }
-    const effect = {image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height, feather,
+    const effect = {image, canvas, layer, shadow, ctx, texture, rect, x, y, width, height, feather, hair,
       url: image.currentSrc || image.src,
       filter: style.filter, position: style.objectPosition, dx: 0, dy: 0, clips: [],
       original: image.style.getPropertyValue(maskImage), priority: image.style.getPropertyPriority(maskImage)};
@@ -255,6 +259,14 @@
         if (ownsMask(effect)) image.style.setProperty(maskImage, effect.original, effect.priority);
       }
     };
+  }
+
+  // The hair mesh only moves inside the ellipse. Keep the stationary rim
+  // and corners on the original sprite to avoid a rectangular resampling seam.
+  function hairMask(x, y, width, height, replacement) {
+    const center = (x + width / 2) + 'px ' + (y + height / 2) + 'px';
+    const stops = replacement ? 'black 62%, transparent 94%' : 'transparent 62%, black 94%';
+    return `radial-gradient(ellipse ${width / 2 - 1}px ${height / 2 - 1}px at ${center}, ${stops})`;
   }
 
   function strip(direction, start, size, feather) {
@@ -379,9 +391,18 @@
       effect.dy = dy;
       layer.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
     }
-    layer.style.clipPath = effect.shadow || insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
+    // Keep the additive layer off the stationary one-pixel hair padding,
+    // even if a fractional mask edge exposes the shadow's sampling ring.
+    if (effect.hair) {
+      layer.style.clipPath = insets.some(Boolean)
+        ? 'inset(' + insets.map(value => Math.max(1, value)).join('px ') + 'px)'
+        : 'inset(1px round 50%)';
+    } else {
+      layer.style.clipPath = effect.shadow || insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
+    }
     const {feather} = effect;
-    const mask = strip('right', maskX, maskWidth, feather) + ',' + strip('bottom', maskY, maskHeight, feather);
+    const mask = effect.hair ? hairMask(maskX, maskY, maskWidth, maskHeight, false) :
+      strip('right', maskX, maskWidth, feather) + ',' + strip('bottom', maskY, maskHeight, feather);
     if (effect.mask !== mask) {
       image.style.setProperty(maskImage, mask, 'important');
       effect.mask = mask;
