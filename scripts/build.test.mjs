@@ -89,7 +89,7 @@ test('custom output preserves the old directory and includes only official sourc
   'official-cheek-pointer.js','official-cheek-view.js','official-cheek.js','official-detector-client.js','official-dialogue-history.js',
   'official-draft.js','official-face-resolution.js','official-hair-view.js','official-hair.js','official-hover-actors.js','official-hover-occlusion.js','official-hover-policy.js','official-hover.js','official-input.js','official-player-dom.js','official-player-session.js','official-player.js',
   'official-reply-highlight-view.js','official-scene.js','official-toggle-layout.js','official-toggle-view.js',
-  'official-touch-math.js','official-touch-router.js','official-touch-settings.js','official-touch-surface.js'
+  'official-touch-math.js','official-touch-router.js','official-touch-settings.js','official-touch-surface-layout.js','official-touch-surface.js'
  ]);
 });
 

@@ -29,6 +29,7 @@ register('domain', [
   'src/zeta/official-scene.js',
   'src/zeta/official-toggle-layout.js',
   'src/zeta/official-touch-math.js',
+  'src/zeta/official-touch-surface-layout.js',
 ]);
 register('application', [
   'src/zeta/official-action-session.js',

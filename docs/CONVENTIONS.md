@@ -125,6 +125,7 @@ domain과 application은 DOM·Chrome 등 실행 환경의 값을 인자로 받�
 | 이미지별 보정 키와 읽기·쓰기 순서 | [official-calibration-store.js](../src/zeta/official-calibration-store.js) |
 | 자동 인식 결과의 얼굴 부위 배치 | [official-zones.mjs](../src/character/official-zones.mjs) |
 | 타원 내부 판정 | [official-touch-math.js](../src/zeta/official-touch-math.js) |
+| 터치 패치 경계, 픽셀 정렬과 클립 여백 계산 | [official-touch-surface-layout.js](../src/zeta/official-touch-surface-layout.js) |
 | 화면 좌표 변환과 단일 호버 대상 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
 | 얼굴 인식 프레임 연결, 요청별 응답 확인과 시간 제한, 취소 전송 | [official-detector-client.js](../src/zeta/official-detector-client.js) |
 | 보정값과 자동 인식 결과 선택, 캐시 관리, 얼굴 인식·불투명 영역·윤곽 요청 순서와 취소 | [official-face-resolution.js](../src/zeta/official-face-resolution.js) |

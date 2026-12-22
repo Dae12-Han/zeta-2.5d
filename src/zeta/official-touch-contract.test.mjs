@@ -105,7 +105,7 @@ async function mount(part) {
   };
   const run = scriptLoader(context);
   for (const name of ['draft', 'action-session', 'player-session', 'touch-settings', 'touch-math',
-    'touch-router', 'scene', 'hair', 'cheek', 'touch-surface']) run(name);
+    'touch-router', 'scene', 'hair', 'cheek', 'touch-surface-layout', 'touch-surface']) run(name);
   context.ZetaOfficialTouchSurface = {...context.ZetaOfficialTouchSurface, openSurface(options) {
     state.surfaces.push(options);
     return {ctx: {canvas: size, isContextLost: () => false}, texture: size,
@@ -252,7 +252,7 @@ test('hover passes tokens and numeric bounds, preserves dialogue-only zones and 
     requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}
   };
   const run = scriptLoader(context);
-  for (const name of ['scene', 'dialogue-history', 'player-dom', 'touch-math', 'touch-surface', 'hair', 'hover-policy', 'hover-actors']) run(name);
+  for (const name of ['scene', 'dialogue-history', 'player-dom', 'touch-math', 'touch-surface-layout', 'touch-surface', 'hair', 'hover-policy', 'hover-actors']) run(name);
   const policy = context.ZetaOfficialHoverPolicy;
   context.ZetaOfficialHoverPolicy = {...policy,
     placement(...args) { placements.push(args); return policy.placement(...args); },

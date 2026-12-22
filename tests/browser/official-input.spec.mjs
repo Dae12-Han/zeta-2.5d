@@ -1560,8 +1560,9 @@ test('FR-01/07: non-speaker is pinned and ambiguous or covered cheeks are ignore
   } finally { await context.close(); }
 });
 
-async function reactionScene(context) {
+async function reactionScene(context, preparePage) {
   const page = await prepareCheeks(context);
+  if (preparePage) await preparePage(page);
   const image = page.locator('main img');
   await image.evaluate(img => {
     img.width = 1800;
@@ -1695,10 +1696,13 @@ test('T27: a partially clipped cheek stays inside its static container during a 
   } finally { await context.close(); }
 });
 
-test('T27: a cheek crossing a rounded corner matches native overflow clipping', async ({}, info) => {
-  const context = await open('');
+for (const zoom of [false, true]) test('T27: a cheek crossing a rounded corner matches native overflow clipping' +
+  (zoom ? ' at 110%' : ''), async ({}, info) => {
+  const folder = zoom ? [extension, await createZoomHelper(info)].join(',') : extension;
+  const context = await open('', folder);
   try {
-    const {page, image, canvas, a} = await reactionScene(context);
+    const preparePage = zoom ? page => zoomTo110Percent(context, page) : undefined;
+    const {page, image, canvas, a} = await reactionScene(context, preparePage);
     const right = Math.floor(a.x) + 14, bottom = Math.floor(a.y) + 14;
     const clip = {x: right - 80, y: bottom - 74, width: 160, height: 120};
     await image.evaluate((img, {right, bottom}) => {
@@ -1717,6 +1721,13 @@ test('T27: a cheek crossing a rounded corner matches native overflow clipping', 
     await page.mouse.down();
     await page.mouse.move(a.x - 10, a.y);
     await expect(canvas).toBeVisible();
+    if (zoom) {
+      const deviceOrigin = await canvas.evaluate(el => {
+        const {left, top} = el.getBoundingClientRect();
+        return [left * devicePixelRatio, top * devicePixelRatio];
+      });
+      for (const pixel of deviceOrigin) expect(Math.abs(pixel - Math.round(pixel))).toBeLessThan(.08);
+    }
     const pulled = await capture('rounded');
     const cheek = {x: right - 30, y: bottom - 28, width: 14, height: 14};
     expect((await changes(page, before, pulled, clip, cheek)).inside).toBeGreaterThan(10);
@@ -1748,6 +1759,7 @@ test(`T27: translucent sprite has no doubled patch or mesh seams, software=${sof
     await page.setContent('<body style="background:black"><img style="object-fit:contain"></body>');
     await page.addScriptTag({path: 'src/zeta/official-touch-math.js'});
     await page.addScriptTag({path: 'src/zeta/official-cheek.js'});
+    await page.addScriptTag({path: 'src/zeta/official-touch-surface-layout.js'});
     await page.addScriptTag({path: 'src/zeta/official-touch-surface.js'});
     await page.addScriptTag({path: 'src/zeta/official-cheek-view.js'});
     await page.evaluate(async () => {
@@ -1909,6 +1921,7 @@ test('T27: mesh movement and draw failure recovery, prefixed masks=' + prefixed,
         }
       });
     });
+    await page.addScriptTag({path: 'src/zeta/official-touch-surface-layout.js'});
     await page.addScriptTag({path: 'src/zeta/official-touch-surface.js'});
     await page.addScriptTag({path: 'src/zeta/official-cheek-view.js'});
     const result = await page.evaluate(async () => {
@@ -4041,6 +4054,7 @@ test('official VN shadow: browser zoom permits layout rounding and still rejects
     await zoomTo110Percent(context, page);
     await page.setContent('<body style="margin:0"><div style="position:relative;isolation:isolate">' +
       '<img style="width:128px;height:128px;object-fit:contain;mix-blend-mode:plus-lighter;filter:' + shadowFilter(4) + '"></div>');
+    await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface-layout.js')});
     await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface.js')});
     const result = await page.evaluate(async () => {
       const bitmap = document.createElement('canvas');
@@ -4073,6 +4087,7 @@ test('official VN shadow: the replacement fades into the original without a dark
     const page = await browser.newPage({viewport: {width: 128, height: 128}});
     await page.setContent('<body style="margin:0;background:black"><div style="position:relative;isolation:isolate">' +
       '<img style="width:128px;height:128px;object-fit:contain;mix-blend-mode:plus-lighter;filter:' + shadowFilter(4) + '"></div>');
+    await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface-layout.js')});
     await page.addScriptTag({path: path.join(extension, 'src/zeta/official-touch-surface.js')});
     const patch = await page.evaluate(async () => {
       const bitmap = document.createElement('canvas');

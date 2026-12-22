@@ -1,6 +1,10 @@
 (() => {
   'use strict';
 
+  const {surfaceBounds: measureSurfaceBounds, snap, sameLayout, surfacePlacement} =
+    typeof module === 'object' && module.exports
+      ? require('./official-touch-surface-layout.js') : globalThis.ZetaOfficialTouchSurfaceLayout;
+
   const owners = new WeakMap();
   // Chrome 116–119 exposes only prefixed masks and calls additive
   // composition "source-over". Use the same property for paint and cleanup.
@@ -140,18 +144,8 @@
     return {tx, ty, parentX: tx - imageX, parentY: ty - imageY};
   }
 
-  // Use identical rounding and texture limits for hover, preview and press.
-  function surfaceBounds(zone, rect, patch, pixelRatio = devicePixelRatio) {
-    const x = patch ? patch.left - rect.left : Math.floor(zone.x - rect.left - zone.rx) - 1;
-    const y = patch ? patch.top - rect.top : Math.floor(zone.y - rect.top - zone.ry) - 1;
-    const width = patch?.width ?? Math.ceil(zone.x - rect.left + zone.rx) + 1 - x;
-    const height = patch?.height ?? Math.ceil(zone.y - rect.top + zone.ry) + 1 - y;
-    const extent = Math.max(width, height);
-    if (extent * Math.max(2, pixelRatio) > 1024) return {issue: 'size'};
-    if (!(extent > 0) || x < 0 || y < 0 || x + width > rect.width || y + height > rect.height) {
-      return {issue: 'bounds'};
-    }
-    return {x, y, width, height, extent};
+  function surfaceBounds(zone, {left, top, width, height}, patch, pixelRatio = devicePixelRatio) {
+    return measureSurfaceBounds(zone, {left, top, width, height}, patch, pixelRatio);
   }
 
   function createZoneIssue({hairPatch, reactionZone}) {
@@ -263,17 +257,15 @@
     };
   }
 
-  const snap = value => Math.round(value * devicePixelRatio) / devicePixelRatio;
-
   function strip(direction, start, size, feather) {
-    const end = start + snap(size);
+    const end = start + size;
     return `linear-gradient(to ${direction},black ${start}px,transparent ${start + feather}px ${end - feather}px,black ${end}px)`;
   }
 
   // Absolute siblings can skip overflow clips between an in-flow image and
   // their containing block. Mirror rounded frames at their full size so the
   // browser resolves percentages, elliptical corners and inner border radii.
-  function syncClips({layer: canvas, image, clips}, position) {
+  function syncClips({layer: canvas, image, clips}, position, pixelRatio) {
     const rounded = [];
     const bounds = {left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity};
     const limit = (clips[0] ?? canvas).offsetParent;
@@ -286,12 +278,12 @@
         if (clipX && clipY && css.borderRadius !== '0px') rounded.push({box, css});
         const x = box.left + el.clientLeft, y = box.top + el.clientTop;
         if (clipX) {
-          bounds.left = Math.max(bounds.left, snap(x));
-          bounds.right = Math.min(bounds.right, snap(x + el.clientWidth));
+          bounds.left = Math.max(bounds.left, snap(x, pixelRatio));
+          bounds.right = Math.min(bounds.right, snap(x + el.clientWidth, pixelRatio));
         }
         if (clipY) {
-          bounds.top = Math.max(bounds.top, snap(y));
-          bounds.bottom = Math.min(bounds.bottom, snap(y + el.clientHeight));
+          bounds.top = Math.max(bounds.top, snap(y, pixelRatio));
+          bounds.bottom = Math.min(bounds.bottom, snap(y + el.clientHeight, pixelRatio));
         }
       }
     }
@@ -343,10 +335,6 @@
 
   // CSS sizing and the canvas bitmap can change independently. Neither
   // invalidates the context when a page hides or resizes our replacement.
-  // Browser zoom can round the measured CSS size to a nearby layout unit.
-  // Allow that rounding while still rejecting a visible shift or resize.
-  const sameLayout = (actual, expected) => Math.abs(actual - expected) <= 1 / 16;
-
   function aligned(child, box, padding) {
     const rect = child.getBoundingClientRect();
     return getComputedStyle(child).pointerEvents === 'none' &&
@@ -378,27 +366,22 @@
       image.after(layer);
       effect.published = true;
     }
-    const bounds = syncClips(effect, style.position);
+    const pixelRatio = devicePixelRatio;
+    const bounds = syncClips(effect, style.position, pixelRatio);
     const current = patchBounds(effect);
     if (!current) return false;
-    // Chromium rounds layout before applying translations. Align the mask
-    // and its replacement to the same device pixels, including during motion.
-    const {tx, ty, parentX, parentY} = shift;
-    const originX = Math.round(box.left - tx) + tx, originY = Math.round(box.top - ty) + ty;
-    const left = snap(originX + x), top = snap(originY + y);
-    const dx = left - Math.round(current.left - effect.dx - parentX) - parentX;
-    const dy = top - Math.round(current.top - effect.dy - parentY) - parentY;
+    const {dx, dy, insets, maskX, maskY, maskWidth, maskHeight} = surfacePlacement({
+      left: box.left, top: box.top, currentLeft: current.left, currentTop: current.top, shift, bounds,
+      x, y, width: effect.width, height: effect.height, dx: effect.dx, dy: effect.dy, pixelRatio
+    });
     if (dx !== effect.dx || dy !== effect.dy) {
       effect.dx = dx;
       effect.dy = dy;
       layer.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
     }
-    const insets = [bounds.top - top, left + snap(effect.width) - bounds.right,
-      top + snap(effect.height) - bounds.bottom, bounds.left - left].map(value => Math.max(0, value));
     layer.style.clipPath = effect.shadow || insets.some(Boolean) ? 'inset(' + insets.join('px ') + 'px)' : 'none';
     const {feather} = effect;
-    const mask = strip('right', left - originX, effect.width, feather) + ',' +
-      strip('bottom', top - originY, effect.height, feather);
+    const mask = strip('right', maskX, maskWidth, feather) + ',' + strip('bottom', maskY, maskHeight, feather);
     if (effect.mask !== mask) {
       image.style.setProperty(maskImage, mask, 'important');
       effect.mask = mask;
