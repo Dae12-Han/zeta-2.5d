@@ -4355,7 +4355,7 @@ test('reply brightness expires when dialogue wrappers switch around a shared edi
   } finally { await context.close(); }
 });
 
-for (const change of ['external editor', 'compound filter', 'filter state attribute']) test('reply brightness releases on ' + change, async () => {
+for (const change of ['external editor', 'compound filter', 'filter state attribute', 'page brightness change']) test('reply brightness releases on ' + change, async () => {
   const context = await open('', extension, 2);
   try {
     const page = context.pages()[0];
@@ -4400,6 +4400,13 @@ for (const change of ['external editor', 'compound filter', 'filter state attrib
       await stack.evaluate(node => { node.style.filter = 'brightness(0.6)'; });
       await expect(stack).toHaveCSS('filter', 'brightness(0.6)');
       await select();
+    } else if (change === 'page brightness change') {
+      await stack.evaluate(node => { node.style.filter = 'brightness(0.45)'; });
+      await expect(stack).toHaveCSS('filter', 'brightness(1)');
+      await form.evaluate(node => { node.remove(); });
+      await expect(stack).toHaveCSS('filter', 'brightness(0.45)');
+      await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+      return;
     } else {
       await stack.evaluate(node => { node.dataset.effect = 'flashback'; });
       await expect(stack).toHaveCSS('filter', 'brightness(0.6) grayscale(1)', {timeout: 2000});
@@ -4524,6 +4531,19 @@ test('reply brightness follows clicks and drags, restoring the last selection on
       line.remove();
     });
     await expect(second).toHaveCSS('filter', dim);
+    await page.mouse.click(...center(hair));
+    await expect(second).toHaveCSS('filter', bright);
+    await drag(cheek, first, second);
+    await page.locator('section').evaluate(section => {
+      const line = document.createElement('p');
+      line.textContent = '새 답장 장면';
+      section.append(line);
+    });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(first).toHaveCSS('filter', dim);
+    await expect(second).toHaveCSS('filter', dim);
+    await expect(editor).toHaveValue([action, pullAction, secondHair].join('\n'));
     await page.mouse.click(...center(hair));
     await expect(second).toHaveCSS('filter', bright);
     await page.locator('form').evaluate(form => form.remove());

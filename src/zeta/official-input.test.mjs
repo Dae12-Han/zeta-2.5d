@@ -53,7 +53,7 @@ test('official input loads in its own frame script without legacy chat handlers'
   'src/zeta/official-cheek-pointer.js','src/zeta/official-touch-router.js',
   'src/zeta/official-touch-settings.js','src/zeta/official-scene.js','src/zeta/official-player-dom.js',
   'src/zeta/official-toggle-layout.js','src/zeta/official-toggle-view.js',
-  'src/zeta/official-player-session.js','src/zeta/official-player.js'
+  'src/zeta/official-player-session.js','src/zeta/official-reply-highlight-view.js','src/zeta/official-player.js'
  ]);
  assert.ok(manifest.permissions.includes('storage'));
 });

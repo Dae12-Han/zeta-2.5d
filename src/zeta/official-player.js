@@ -21,6 +21,7 @@
 
  const {capture, resolveActors, measureBitmap, visible, imageRect} = globalThis.ZetaOfficialPlayerDOM;
  const {sameScene} = globalThis.ZetaOfficialScene;
+ const {openReplyHighlight} = globalThis.ZetaOfficialReplyHighlightView;
 
  // The verified editor belongs to the room. A toggle only ends the gesture session.
  let binding={};
@@ -233,7 +234,7 @@
   if(token!==undefined&&!selected)return null;
   const {composer}=owner;
   const {node:editor,hasVisibleEditor}=composer.editorState();
-  const start=capture(roomKey(),editor,selected);
+  const start=capture(roomKey(),editor,selected,openReplyHighlight);
   if(!start||start.snapshot.key!==owner.room)return null;
   return {
    actorName:start.actorName,
