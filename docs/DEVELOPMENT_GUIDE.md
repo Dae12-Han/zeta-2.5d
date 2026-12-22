@@ -4,7 +4,7 @@
 
 ## 로컬 구현 구조
 
-**코드 기준** 0.22.6. 런타임은 제타 플레이어 위의 콘텐츠 스크립트와 Chrome 확장의 숨김 얼굴 인식 프레임으로 구성됩니다.
+**코드 기준** 0.22.7. 런타임은 제타 플레이어 위의 콘텐츠 스크립트와 Chrome 확장의 숨김 얼굴 인식 프레임으로 구성됩니다.
 
 ### 실행 흐름
 
@@ -38,12 +38,12 @@ flowchart LR
 
 ### 5계층별 모듈 책임
 
-[아키텍처 검사기](../scripts/check-architecture.mjs)에 등록된 35개 제품 모듈의 배치입니다. `src/zeta/`는 공식 플레이어와의 연동, `src/character/`는 인식 프레임과 얼굴 계산을 담습니다. 아래 계층은 **소스의 직접 의존 방향**을 정의합니다. 실행 중 사용하는 저장·입력·감시 함수는 [조립 코드](../src/zeta/official-player.js)에서 주입합니다. [계층별 허용 방향](CONVENTIONS.md#모듈-책임과-중앙화)
+[아키텍처 검사기](../scripts/check-architecture.mjs)에 등록된 36개 제품 모듈의 배치입니다. `src/zeta/`는 공식 플레이어와의 연동, `src/character/`는 인식 프레임과 얼굴 계산을 담습니다. 아래 계층은 **소스의 직접 의존 방향**을 정의합니다. 실행 중 사용하는 저장·입력·감시 함수는 [조립 코드](../src/zeta/official-player.js)에서 주입합니다. [계층별 허용 방향](CONVENTIONS.md#모듈-책임과-중앙화)
 
 | 계층 | 책임 | 모듈 |
 | --- | --- | --- |
 | **Bootstrap** | 플레이어와 인식 프레임의 진입점. 외부 구현과 세션·화면을 연결합니다. | [official-player](../src/zeta/official-player.js), [detect](../src/character/detect.mjs) |
-| **Domain** | 얼굴과 터치 부위의 기하, 보정 타원·보호선, 타원과 좌표 계산 | [face-geometry](../src/character/face-geometry.mjs), [official-zones](../src/character/official-zones.mjs), [official-calibration-geometry](../src/zeta/official-calibration-geometry.js), [official-touch-math](../src/zeta/official-touch-math.js) |
+| **Domain** | 얼굴과 터치 부위의 기하, 보정 타원·보호선, 타원과 좌표 계산, 터치 패치 배치와 픽셀 정렬 | [face-geometry](../src/character/face-geometry.mjs), [official-zones](../src/character/official-zones.mjs), [official-calibration-geometry](../src/zeta/official-calibration-geometry.js), [official-touch-math](../src/zeta/official-touch-math.js), [official-touch-surface-layout](../src/zeta/official-touch-surface-layout.js) |
 | **Domain** | 장면 동일성·대상 선택, 호버 후보와 화면 좌표, 지문 합성·중복·길이, 토글 배치 | [official-scene](../src/zeta/official-scene.js), [official-hover-policy](../src/zeta/official-hover-policy.js), [official-draft](../src/zeta/official-draft.js), [official-toggle-layout](../src/zeta/official-toggle-layout.js) |
 | **Application** | 방·편집 잠금, 터치 설정의 복원과 저장, 조작 확정·취소와 답장 강조 대상 선택 | [official-player-session](../src/zeta/official-player-session.js), [official-touch-settings](../src/zeta/official-touch-settings.js), [official-action-session](../src/zeta/official-action-session.js) |
 | **Application** | 머리·볼 경로 선택과 제스처 상태, 보정 편집과 저장 중 잠금, 저장값·캐시·인식 선택 | [official-touch-router](../src/zeta/official-touch-router.js), [official-hair](../src/zeta/official-hair.js), [official-cheek](../src/zeta/official-cheek.js), [official-calibration](../src/zeta/official-calibration.js), [official-face-resolution](../src/zeta/official-face-resolution.js) |
