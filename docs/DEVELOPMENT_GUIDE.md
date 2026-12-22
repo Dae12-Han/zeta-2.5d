@@ -4,7 +4,7 @@
 
 ## 로컬 구현 구조
 
-**코드 기준** 0.22.5. 런타임은 제타 플레이어 위의 콘텐츠 스크립트와 Chrome 확장의 숨김 얼굴 인식 프레임으로 구성됩니다.
+**코드 기준** 0.22.6. 런타임은 제타 플레이어 위의 콘텐츠 스크립트와 Chrome 확장의 숨김 얼굴 인식 프레임으로 구성됩니다.
 
 ### 실행 흐름
 
@@ -27,7 +27,7 @@ flowchart LR
 | 단계 | 실제 호출과 상태 |
 | --- | --- |
 | **1. 플레이어 시작** | [매니페스트](../extension/manifest.json)가 `labs.zeta-ai.io/*/vn/*`에서 클래식 스크립트를 순서대로 로드합니다. 마지막에 실행되는 [플레이어](../src/zeta/official-player.js)는 URL과 상위 프레임을 확인합니다. 공식 VN 방에서 터치를 켜면 [플레이어 세션](../src/zeta/official-player-session.js)이 조작 세션을 시작하고 플레이어가 포인터를 등록합니다. 같은 방에서 터치를 껐다 켜면 입력창 식별 정보가 유지됩니다. 방을 바꾸거나 떠나면 초기화됩니다. |
-| **2. 인물 탐색과 좌표 결정** | [플레이어 DOM](../src/zeta/official-player-dom.js)이 대사 영역과 인물 이미지를 찾습니다. [호버 인물 목록](../src/zeta/official-hover-actors.js)이 인물별 토큰을 발급하고 [호버](../src/zeta/official-hover.js)가 현재 인물 정보를 사용해 가림 여부와 손 커서를 갱신합니다. [얼굴 좌표 선택](../src/zeta/official-face-resolution.js)은 원본 크기에 맞는 **저장 보정값 → 자동 인식 캐시 → 신규 인식** 순서로 좌표를 구합니다. 자동 결과 캐시는 세션당 최대 12개 주소를 보관합니다. |
+| **2. 인물 탐색과 좌표 결정** | [플레이어 DOM](../src/zeta/official-player-dom.js)이 대사 영역과 인물 이미지를 찾습니다. [호버 인물 목록](../src/zeta/official-hover-actors.js)이 인물별 토큰을 발급하고 [호버](../src/zeta/official-hover.js)가 현재 인물 정보로 후보를 구성하고 [가림 판정](../src/zeta/official-hover-occlusion.js)의 브라우저 히트 테스트 결과로 손 커서를 갱신합니다. [얼굴 좌표 선택](../src/zeta/official-face-resolution.js)은 원본 크기에 맞는 **저장 보정값 → 자동 인식 캐시 → 신규 인식** 순서로 좌표를 구합니다. 자동 결과 캐시는 세션당 최대 12개 주소를 보관합니다. |
 | **3. 인식 프레임** | [인식 클라이언트](../src/zeta/official-detector-client.js)가 첫 요청에 [숨김 프레임](../src/character/detect.html)을 열고 `MessagePort`로 요청합니다. [프레임 진입점](../src/character/detect.mjs)은 허용된 제타 CDN 이미지 주소만 가져오고 브라우저에서 MediaPipe를 실행합니다. 포트로 반환하는 값은 요청 ID와 좌표·불투명 영역·윤곽 등 인식 결과입니다. 저장한 보정 좌표가 있으면 필요한 불투명 영역과 윤곽만 별도로 요청할 수 있습니다. 요청은 한 번에 하나씩 처리하고 준비 시간을 포함해 최대 15초를 기다립니다. |
 | **4. 터치와 답장 초안** | [포인터 어댑터](../src/zeta/official-cheek-pointer.js) → [터치 라우터](../src/zeta/official-touch-router.js) → 머리·볼 세션 순서로 처음 누른 부위의 조작을 실행합니다. [행동 세션](../src/zeta/official-action-session.js)이 최초 인물 토큰·장면·입력창이 유효한지 확인해 지문을 한 번만 요청합니다. [초안 정책](../src/zeta/official-draft.js)이 인물 이름과 행동을 문장으로 만들고 [입력 연동](../src/zeta/official-input.js)이 기존 글을 보존하며 실제 답장창에 씁니다. 입력 후 80ms 확인을 거치며 전송은 사용자가 제타에서 합니다. |
 | **5. 보정과 복원** | [플레이어 세션](../src/zeta/official-player-session.js)이 보정 중 터치를 잠급니다. [보정창 연결](../src/zeta/official-calibration-dialog.js)이 대상·장면을 감시하고 편집 세션과 뷰를 연결합니다. 적용 직전 이 어댑터가 화면에서 변형을 표시할 수 있는지 확인하고, 저장할 좌표를 이미지 원본 크기로 변환합니다. [보정 저장소](../src/zeta/official-calibration-store.js)는 이미지 주소로 만든 키에 좌표를 기록하며, 원본 크기까지 일치할 때 복원합니다. 저장이 실패하면 편집을 유지해 다시 적용할 수 있습니다. |
@@ -38,7 +38,7 @@ flowchart LR
 
 ### 5계층별 모듈 책임
 
-[아키텍처 검사기](../scripts/check-architecture.mjs)에 등록된 34개 제품 모듈의 배치입니다. `src/zeta/`는 공식 플레이어와의 연동, `src/character/`는 인식 프레임과 얼굴 계산을 담습니다. 아래 계층은 **소스의 직접 의존 방향**을 정의합니다. 실행 중 사용하는 저장·입력·감시 함수는 [조립 코드](../src/zeta/official-player.js)에서 주입합니다. [계층별 허용 방향](CONVENTIONS.md#모듈-책임과-중앙화)
+[아키텍처 검사기](../scripts/check-architecture.mjs)에 등록된 35개 제품 모듈의 배치입니다. `src/zeta/`는 공식 플레이어와의 연동, `src/character/`는 인식 프레임과 얼굴 계산을 담습니다. 아래 계층은 **소스의 직접 의존 방향**을 정의합니다. 실행 중 사용하는 저장·입력·감시 함수는 [조립 코드](../src/zeta/official-player.js)에서 주입합니다. [계층별 허용 방향](CONVENTIONS.md#모듈-책임과-중앙화)
 
 | 계층 | 책임 | 모듈 |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ flowchart LR
 | **Domain** | 장면 동일성·대상 선택, 호버 후보와 화면 좌표, 지문 합성·중복·길이, 토글 배치 | [official-scene](../src/zeta/official-scene.js), [official-hover-policy](../src/zeta/official-hover-policy.js), [official-draft](../src/zeta/official-draft.js), [official-toggle-layout](../src/zeta/official-toggle-layout.js) |
 | **Application** | 방·편집 잠금, 터치 설정의 복원과 저장, 조작 확정·취소와 답장 강조 대상 선택 | [official-player-session](../src/zeta/official-player-session.js), [official-touch-settings](../src/zeta/official-touch-settings.js), [official-action-session](../src/zeta/official-action-session.js) |
 | **Application** | 머리·볼 경로 선택과 제스처 상태, 보정 편집과 저장 중 잠금, 저장값·캐시·인식 선택 | [official-touch-router](../src/zeta/official-touch-router.js), [official-hair](../src/zeta/official-hair.js), [official-cheek](../src/zeta/official-cheek.js), [official-calibration](../src/zeta/official-calibration.js), [official-face-resolution](../src/zeta/official-face-resolution.js) |
-| **Adapters** | 화면 인물 목록·토큰, 실제 가림 확인과 손 표시, 브라우저 포인터 이벤트 | [official-hover-actors](../src/zeta/official-hover-actors.js), [official-hover](../src/zeta/official-hover.js), [official-cheek-pointer](../src/zeta/official-cheek-pointer.js) |
+| **Adapters** | 화면 인물 목록·토큰, 가림과 무대 레이어 확인, 호버 후보와 손 표시, 브라우저 포인터 이벤트 | [official-hover-actors](../src/zeta/official-hover-actors.js), [official-hover-occlusion](../src/zeta/official-hover-occlusion.js), [official-hover](../src/zeta/official-hover.js), [official-cheek-pointer](../src/zeta/official-cheek-pointer.js) |
 | **Adapters** | 머리·볼 표시와 Canvas·마스크 복원, 답장 중 인물 밝기, 터치 토글·안내 | [official-hair-view](../src/zeta/official-hair-view.js), [official-cheek-view](../src/zeta/official-cheek-view.js), [official-touch-surface](../src/zeta/official-touch-surface.js), [official-reply-highlight-view](../src/zeta/official-reply-highlight-view.js), [official-toggle-view](../src/zeta/official-toggle-view.js) |
 | **Adapters** | 보정 대상·감시·저장 좌표 연결과 실제 타원 편집 화면 | [official-calibration-dialog](../src/zeta/official-calibration-dialog.js), [official-calibration-view](../src/zeta/official-calibration-view.js) |
 | **Infrastructure** | 제타 DOM 탐색과 장면 감시, 중간 대사 변경 이력 판정, 실제 입력·한글 조합 보호, Chrome 로컬 저장소, 인식 통신과 SDK 실행 | [official-player-dom](../src/zeta/official-player-dom.js), [official-dialogue-history](../src/zeta/official-dialogue-history.js), [official-input](../src/zeta/official-input.js), [official-calibration-store](../src/zeta/official-calibration-store.js), [official-detector-client](../src/zeta/official-detector-client.js), [face-auto](../src/character/face-auto.mjs) |
