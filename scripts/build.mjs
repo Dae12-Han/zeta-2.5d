@@ -17,7 +17,8 @@ const {assets}=JSON.parse(await readFile(path.join(root,'scripts/runtime-assets.
 const runtime=[
  ...assets.map(asset=>asset.path),'scripts/runtime-assets.json','LICENSES/MediaPipe-LICENSE.txt',
  'THIRD_PARTY_NOTICES.md','src/character/detect.html','src/character/detect.mjs',
- 'src/character/face-auto.mjs','src/character/face-geometry.mjs','src/character/official-zones.mjs'
+ 'src/character/face-auto.mjs','src/character/face-geometry.mjs','src/character/official-zones.mjs',
+ 'src/zeta/open-hand.webp','src/zeta/hair-hand.webp','src/zeta/cheek-hand.webp','src/zeta/pinch-hand.webp'
 ];
 await publishExtension(destination,async output=>{
  for(const file of [...scripts,...runtime]){

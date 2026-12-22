@@ -74,14 +74,14 @@
    };
   }
   const cheek=globalThis.ZetaOfficialCheek.createCheekSession({
-   ...globalThis.ZetaOfficialCheekView.createCheekView({openSurface}),
+   ...globalThis.ZetaOfficialCheekView.createCheekView({openSurface,onPull:targets.setCheekPull}),
    begin:beginAction
   });
   const hair=globalThis.ZetaOfficialHair.createHairSession({
    ...globalThis.ZetaOfficialHairView.createHairView({openSurface}),
    begin:beginAction
   });
-  const router=globalThis.ZetaOfficialTouchRouter.createTouchRouter({hair,cheek});
+  const router=globalThis.ZetaOfficialTouchRouter.createTouchRouter({hair,cheek,onPress:targets.setPress});
   return globalThis.ZetaOfficialCheekPointer.mount({
    pick:targets.pick,session:router,imageFor,signal:controller.signal,
    isEditorScroll:target=>target===binding.node

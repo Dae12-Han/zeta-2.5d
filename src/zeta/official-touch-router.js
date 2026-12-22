@@ -2,13 +2,19 @@
   'use strict';
 
   // The pointer ends at up. The selected session can still own a recovering patch.
-  function createTouchRouter({hair, cheek}) {
+  function createTouchRouter({hair, cheek, onPress}) {
     let active = null, visual = null;
+
+    function endPress() {
+      if (!active) return;
+      active = null;
+      onPress?.(null);
+    }
 
     function cancel() {
       const previous = visual;
       visual = null;
-      active = null;
+      endPress();
       previous?.session.cancel();
     }
 
@@ -22,10 +28,12 @@
       active = visual = press;
       const accepted = session.down(point, target, dragging => {
         if (active !== press) return;
-        active = visual = null;
+        visual = null;
+        endPress();
         onCancel?.(dragging);
       });
       if (!accepted && active === press) cancel();
+      if (active === press && accepted && accepted !== 'deferred') onPress?.(press.token, part);
       return active === press && accepted;
     }
 
@@ -36,7 +44,7 @@
     function up(point, target) {
       if (!active || point.id !== active.id) return;
       const {session} = active;
-      active = null;
+      endPress();
       return session.up(point, target);
     }
 

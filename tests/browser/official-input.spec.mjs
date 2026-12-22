@@ -517,7 +517,8 @@ test('T17/T26: bundled detector maps real illustration landmarks and releases ho
    await expect(page.locator('[data-zone="'+part+'"]')).toHaveAttribute('aria-label',/호버$/);
   }
   await page.mouse.down();
-  await expect(page.locator('[data-hand="closed"] path').last()).toBeVisible();
+  await expect(page.locator('[data-hand] img:visible')).toHaveAttribute('src',/\/cheek-hand\.webp$/);
+  await expect(page.locator('[data-hand] path:visible')).toHaveCount(0);
   await expect(page.getByRole('textbox')).toHaveValue('');
   await page.mouse.up();
   await expect(page.getByRole('textbox')).toHaveValue(action,{timeout:2000});
@@ -571,6 +572,20 @@ test('two actors have distinct hover zones and overlapping faces do not activate
    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
    await expect(marker).toHaveAttribute('aria-label',/호버$/);
   }
+  // The pointer is on the second actor. Crossing to the same part of the
+  // first actor must not transfer the stroke, and returning should restore it.
+  const hand=page.locator('[data-hand]');
+  const first=await hair.first().boundingBox(),second=await hair.last().boundingBox();
+  await page.mouse.down();
+  await expect(hand).toHaveAttribute('data-hand','palm');
+  await page.mouse.move(first.x+first.width/2,first.y+first.height/2);
+  await expect(hand).toHaveCount(0);
+  await page.mouse.move(second.x+second.width/2,second.y+second.height/2);
+  await expect(hand).toHaveAttribute('data-hand','palm');
+  await page.keyboard.press('Escape');
+  await expect(hand).toHaveAttribute('data-hand','open');
+  await page.mouse.up();
+  await expect(page.getByRole('textbox')).toHaveValue('');
   await page.locator('main img').evaluateAll(images=>{
    for(const image of images)image.style.cssText+=';position:fixed;left:0;top:0';
   });
@@ -600,13 +615,14 @@ test('hand renders in the embedded player with debug off and an underlying custo
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
   const hand=player.locator('[data-hand]');
   await expect(hand).toBeVisible();
-  await expect(hand.locator('path').first()).toBeVisible();
+  await expect(hand.locator('img:visible')).toHaveAttribute('src', /\/open-hand\.webp$/);
   await expect(actor).toHaveCSS('cursor','none',{timeout:2000});
   await expect(player.locator('[data-zone]')).toHaveCount(0);
   const clip=await hand.boundingBox();
   const openPixels=await page.screenshot({clip});
   await page.mouse.down();
-  await expect(hand.locator('path').last()).toBeVisible();
+  await expect(hand.locator('img:visible')).toHaveAttribute('src',/\/hair-hand\.webp$/);
+  await expect(hand.locator('path:visible')).toHaveCount(0);
   expect((await page.screenshot({clip})).equals(openPixels)).toBe(false);
   await page.mouse.up();
   await page.mouse.move(315,490);
@@ -685,6 +701,165 @@ async function cheekCenter(page, part) {
   const box = await page.locator('[data-zone="' + part + '"]').boundingBox();
   return {x: box.x + box.width / 2, y: box.y + box.height / 2};
 }
+
+test('M2 T26: the palm follows a hair stroke and opens on release', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'hair');
+    const hand = page.locator('[data-hand]');
+    await page.mouse.move(x, y);
+    await expect(hand).toHaveAttribute('data-hand', 'open');
+    await page.mouse.down();
+    await expect(hand).toHaveAttribute('data-hand', 'palm');
+    const palm = hand.locator('img[src$="/hair-hand.webp"]');
+    await expect(palm).toBeVisible();
+    expect(await palm.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(hand.locator('path:visible')).toHaveCount(0);
+    for (const dx of [-8, 8]) {
+      await page.mouse.move(x + dx, y);
+      await expect.poll(async () => {
+        const box = await hand.boundingBox();
+        return box && Math.round(box.x + box.width / 2);
+      }).toBe(Math.round(x + dx));
+      await expect(hand).toHaveAttribute('data-hand', 'palm');
+    }
+    await page.mouse.up();
+    await expect(palm).toBeHidden();
+    await expect(hand.locator('img:visible')).toHaveAttribute('src', /\/open-hand\.webp$/);
+    await expect(page.getByRole('textbox')).toHaveValue(hairAction);
+  } finally { await context.close(); }
+});
+
+test('T07/T26: crossing from hair to a cheek does not start a poke', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair');
+    const cheek = await cheekCenter(page, 'left');
+    const hand = page.locator('[data-hand]');
+    const editor = page.getByRole('textbox');
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 10, hair.y);
+    await expect(hand).toHaveAttribute('data-hand', 'palm');
+    await page.mouse.move(cheek.x, cheek.y);
+    await expect(hand).toHaveCount(0);
+    await page.mouse.up();
+    await expect(hand).toHaveAttribute('data-hand', 'open');
+    await expect(editor).toHaveValue('');
+    await page.mouse.down();
+    await expect(hand.locator('img:visible')).toHaveAttribute('src', /\/cheek-hand\.webp$/);
+    await page.mouse.up();
+    await expect(editor).toHaveValue(action);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T26: the index finger touches each cheek from outside the face', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hand = page.locator('[data-hand]');
+    const pose = hand.locator('img:visible');
+    for (const part of ['left', 'right']) {
+      const {x, y} = await cheekCenter(page, part);
+      await page.mouse.move(x, y);
+      await expect(pose).toHaveAttribute('src', /\/open-hand\.webp$/);
+      const openBox = await pose.boundingBox();
+      expect((openBox.x + openBox.width / 2 - x) * (part === 'left' ? -1 : 1)).toBeGreaterThan(0);
+      await page.mouse.down();
+      await expect(pose).toHaveAttribute('src', /\/cheek-hand\.webp$/);
+      expect(await pose.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+      const box = await pose.boundingBox();
+      const tip = part === 'left' ? box.x + box.width : box.x;
+      expect(Math.abs(tip - x)).toBeLessThan(3);
+      expect(Math.abs(box.y + box.height / 2 - y)).toBeLessThan(3);
+      await page.mouse.up();
+      await expect(hand).toHaveAttribute('data-hand', 'open');
+      await expect(pose).toHaveAttribute('src', /\/open-hand\.webp$/);
+    }
+    await expect(page.getByRole('textbox')).toHaveValue(action);
+  } finally { await context.close(); }
+});
+
+test('T26/T28: a missing pinch image keeps the closed hand at the pulled cheek', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const {x, y} = await cheekCenter(page, 'left');
+    const hand = page.locator('[data-hand]');
+    await page.mouse.move(x, y);
+    await expect(hand).toHaveAttribute('data-hand', 'open');
+    // Fail only the pinch image without changing the installed extension.
+    const pinch = hand.locator('img[src$="/pinch-hand.webp"]');
+    await pinch.evaluate(img => new Promise(resolve => {
+      img.addEventListener('error', resolve, {once: true});
+      img.src = 'data:image/webp;base64,AA==';
+    }));
+    await page.mouse.down();
+    await expect(hand.locator('img:visible')).toHaveAttribute('src', /\/cheek-hand\.webp$/);
+    await page.mouse.move(x - 48, y);
+    await expect(page.locator('main canvas')).toBeVisible();
+    await expect(hand.locator('path').last()).toBeVisible();
+    const fallback = await hand.locator('svg').boundingBox();
+    const travel = x - (fallback.x + fallback.width / 2);
+    expect(travel).toBeGreaterThan(1);
+    expect(travel).toBeLessThan(10);
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    await expect(hand).toHaveAttribute('data-hand', 'open');
+    await expect(page.getByRole('textbox')).toHaveValue(pullAction);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
+test('T26/T28: a pinch follows the original cheek until release or cancellation', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hand = page.locator('[data-hand]');
+    const pose = hand.locator('img:visible');
+    const editor = page.getByRole('textbox');
+    for (const part of ['left', 'right']) {
+      const {x, y} = await cheekCenter(page, part);
+      const direction = part === 'left' ? -1 : 1;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await expect(pose).toHaveAttribute('src', /\/cheek-hand\.webp$/);
+      await page.mouse.move(x + direction * 5, y);
+      await expect(pose).toHaveAttribute('src', /\/pinch-hand\.webp$/);
+      const box = await pose.boundingBox();
+      expect((box.x + box.width / 2 - x) * direction).toBeGreaterThan(10);
+      const other = await cheekCenter(page, part === 'left' ? 'right' : 'left');
+      await page.mouse.move(other.x, other.y);
+      await expect(hand).toHaveCount(0);
+      await page.mouse.move(x + direction * 48, y);
+      await expect(pose).toHaveAttribute('src', /\/pinch-hand\.webp$/);
+      // The fingertips follow the limited cheek stretch even far outside the ellipse.
+      const stretched = await pose.boundingBox();
+      expect(Math.abs(stretched.x - box.x)).toBeLessThan(10);
+      await page.mouse.move(x, y);
+      await expect.poll(async () => {
+        const cursor = await hand.boundingBox();
+        return cursor && Math.round(cursor.x + cursor.width / 2);
+      }).toBe(Math.round(x));
+      // Check the visible fingertips as well as the cursor's return position.
+      const returned = await pose.boundingBox();
+      expect((box.x - returned.x) * direction).toBeGreaterThan(1);
+      expect((stretched.x - returned.x) * direction).toBeGreaterThan(1);
+      await expect(hand).toHaveAttribute('data-hand', 'pinch-' + part);
+      await expect(editor).toHaveValue('');
+      if (part === 'left') {
+        await page.keyboard.press('Escape');
+        await expect(pose).toHaveAttribute('src', /\/open-hand\.webp$/);
+      }
+      await page.mouse.up();
+      await expect(hand).toHaveAttribute('data-hand', 'open');
+      await expect(editor).toHaveValue(part === 'left' ? '' : pullAction);
+    }
+  } finally { await context.close(); }
+});
 
 for (const rich of [false, true]) test('T01/T04/T27: packaged cheek demo preserves selected text, rich=' + rich, async () => {
   const context = await open('');
@@ -801,7 +976,14 @@ for (const part of ['hair', 'left']) test('T22: composition keeps focus on ' + p
     await editor.fill('원문');
     await editor.evaluate(el => el.addEventListener('compositionend', () => document.body.dataset.ended = 'yes'));
     await cdp.send('Input.imeSetComposition', {text: '한', selectionStart: 1, selectionEnd: 1});
-    await touch(page, {x, y}, part);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(page.locator('[data-zeta-official-touch] output[role=status]')).toContainText('글자 입력');
+    // Wait for the press to paint before checking the already visible hover hand.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await page.locator('[data-hand] img:visible').getAttribute('src')).toMatch(/\/open-hand\.webp$/);
+    if (part === 'hair') await page.mouse.move(x + 8, y);
+    await page.mouse.up();
     expect(await body.getAttribute('data-progress')).toBe('0');
     await expect(editor).toBeFocused();
     await expect(body).not.toHaveAttribute('data-ended', 'yes');
@@ -1264,11 +1446,14 @@ test('T42: small cheeks use a proportional threshold and disabling cancels a dra
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + delta, y);
+      await expect(page.locator('[data-hand] img:visible')).toHaveAttribute('src',
+        delta === 2 ? /\/cheek-hand\.webp$/ : /\/pinch-hand\.webp$/);
       if (disable) {
         await expect(page.locator('main canvas')).toBeVisible();
         await button.press('Space');
         await expect(button).toHaveAttribute('aria-pressed', 'false');
         await expect(page.locator('main canvas')).toHaveCount(0);
+        await expect(page.locator('[data-hand]')).toHaveCount(0);
       }
       await page.mouse.up();
     }

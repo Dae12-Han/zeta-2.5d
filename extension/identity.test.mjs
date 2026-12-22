@@ -16,7 +16,7 @@ test('unpacked updates use a fixed public key and retain the extension storage o
   assert.equal(Object.hasOwn(manifest,field),false,field);
  }
  assert.deepEqual(manifest.host_permissions,['https://assets-labs.zeta-ai.io/*']);
- assert.deepEqual(manifest.web_accessible_resources,[{resources:['src/character/detect.html'],matches:['https://labs.zeta-ai.io/*']}]);
+ assert.deepEqual(manifest.web_accessible_resources,[{resources:['src/character/detect.html','src/zeta/open-hand.webp','src/zeta/hair-hand.webp','src/zeta/cheek-hand.webp','src/zeta/pinch-hand.webp'],matches:['https://labs.zeta-ai.io/*']}]);
  assert.equal(manifest.content_scripts.length,1);
  assert.deepEqual(manifest.content_scripts[0].matches,['https://labs.zeta-ai.io/*/vn/*']);
 });
