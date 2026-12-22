@@ -251,6 +251,7 @@ test('player assembly releases watches on pagehide and cleans up a failed restar
   run('./official-action-session.js');
   run('./official-face-resolution.js');
   run('./official-player-dom.js');
+  run('./official-calibration-dialog.js');
   run('./official-reply-highlight-view.js');
   run('./official-player.js');
   await setImmediate();

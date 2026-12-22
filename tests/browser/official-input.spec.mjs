@@ -3397,7 +3397,7 @@ test('calibration T35/36/41: manual placement enables M2, M9, M10 with saved zon
   } finally { await context.close(); }
 });
 
-test('calibration T37: actor selection and invalidation discard an unfinished edit', async () => {
+test('calibration T37: removing or replacing an actor and leaving the room discard an unfinished edit', async () => {
   const context = await open('');
   try {
     const page = await prepareCheeks(context);
@@ -3419,6 +3419,13 @@ test('calibration T37: actor selection and invalidation discard an unfinished ed
     await page.locator('img[alt="다른 인물"]').evaluate(img => img.remove());
     await expect(dialog).toHaveCount(0);
     await expect(page.locator('[data-zone="left"]')).toHaveCount(1);
+    const original = await cheekCenter(page, 'left');
+    await edit.click();
+    await adjustCheek(page);
+    await page.locator('main img').evaluate(img => img.replaceWith(img.cloneNode()));
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-zone="left"]')).toHaveCount(1);
+    expect(await cheekCenter(page, 'left')).toEqual(original);
     await edit.click();
     await expect(dialog).toBeVisible();
     await page.evaluate(() => history.pushState({}, '', location.pathname + '-next'));
