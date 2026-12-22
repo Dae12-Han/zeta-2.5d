@@ -47,7 +47,8 @@
   resetBinding:()=>{binding={};},
   showToggle:toggle.show,
   detachToggle:toggle.detach,
-  mount
+  mount,
+  onMountFailed:()=>inform('터치 기능을 시작하지 못했어요. 다시 켜 주세요.')
  });
 
  function mountTouch(owner){
@@ -138,54 +139,70 @@
 
  function mount({room}){
   const controller=new AbortController();
-  const detector=globalThis.ZetaOfficialDetectorClient.createDetectorClient({root});
-  const composer=createOfficialComposer({signal:controller.signal,binding});
-  const owner={controller,composer,room};
-  owner.actions=globalThis.ZetaOfficialActionSession.createActionSession({
-   captureAction:token=>captureAction(owner,token),
-   notify(code,error){
-    if(session!==owner)return;
-    if(code==='failure'){
-     inform(typeof error?.code==='string'&&error.code ? error.message : '입력창을 확인해 주세요.');
-    }else inform(notices[code]);
-   }
-  });
-  session=owner;
-  owner.toggleDebug=globalThis.ZetaOfficialHover.start({
-   root,signal:controller.signal,notify:inform,
-   createResolution({actorFor,...view}){
-    return globalThis.ZetaOfficialFaceResolution.createFaceResolution({
-     ...view,detect:detector.detect,readCalibration:calibrationStore.read,
-     measureBitmap:token=>measureBitmap(actorFor(token))
-    });
-   },
-   imageRect,
-   onDialogueChange:owner.actions.clearSelection,
-   onRefresh:owner.actions.refreshReply,
-   onActors(actors){
-    if(session!==owner)return;
-    if(!actors.length){
-     owner.actions.clearSelection();
-     player.cancelEdit();
+  const {signal}=controller;
+  const owner={controller,room};
+  let detector,cancelPointer;
+  function stop(){
+   const current=session===owner;
+   if(current)session=null;
+   try{
+    if(current)toggle.setActors([]);
+    owner.actions?.cancel();
+   }finally{
+    try{
+     owner.actions?.clearSelection();
+    }finally{
+     controller.abort();
+     detector?.dispose();
     }
-    toggle.setActors(actors);
-   },
-   zoneIssue,supportsSurface,
-   registerPick(targets){owner.targets=targets;},
-   resolve:()=>roomKey()===room ? resolveActors() : []
-  });
-  // Register after hover so its passive listener sees captured presses too.
-  const cancelPointer=owner.targets && mountTouch(owner);
+   }
+   if(current&&!session)inform('');
+  }
+
+  session=owner;
+  try{
+   detector=globalThis.ZetaOfficialDetectorClient.createDetectorClient({root});
+   owner.composer=createOfficialComposer({signal,binding});
+   owner.actions=globalThis.ZetaOfficialActionSession.createActionSession({
+    captureAction:token=>captureAction(owner,token),
+    notify(code,error){
+     if(session!==owner)return;
+     if(code==='failure'){
+      inform(typeof error?.code==='string'&&error.code ? error.message : '입력창을 확인해 주세요.');
+     }else inform(notices[code]);
+    }
+   });
+   owner.toggleDebug=globalThis.ZetaOfficialHover.start({
+    root,signal,notify:inform,
+    createResolution({actorFor,...view}){
+     return globalThis.ZetaOfficialFaceResolution.createFaceResolution({
+      ...view,detect:detector.detect,readCalibration:calibrationStore.read,
+      measureBitmap:token=>measureBitmap(actorFor(token))
+     });
+    },
+    imageRect,
+    onDialogueChange:owner.actions.clearSelection,
+    onRefresh:owner.actions.refreshReply,
+    onActors(actors){
+     if(session!==owner)return;
+     if(!actors.length){
+      owner.actions.clearSelection();
+      player.cancelEdit();
+     }
+     toggle.setActors(actors);
+    },
+    zoneIssue,supportsSurface,
+    registerPick(targets){owner.targets=targets;},
+    resolve:()=>roomKey()===room ? resolveActors() : []
+   });
+   // Register after hover so its passive listener sees captured presses too.
+   cancelPointer=owner.targets && mountTouch(owner);
+  }catch(error){
+   stop();
+   throw error;
+  }
   return {
-   stop(){
-    session=null;
-    toggle.setActors([]);
-    owner.actions.cancel();
-    owner.actions.clearSelection();
-    controller.abort();
-    detector.dispose();
-    inform('');
-   },
+   stop,
    canEdit(token){
     const actor=owner.targets?.actorFor(token);
     if(!actor||!editScene(owner,actor))return false;

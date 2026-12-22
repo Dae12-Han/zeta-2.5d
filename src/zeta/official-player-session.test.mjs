@@ -109,6 +109,25 @@ test('reserve before cancellation, reject stale actors and release only the matc
   assert.ok(!calls.includes('saved'));
 });
 
+test('a newer edit that closes during hover resume still owns the result', () => {
+  const {player, calls, mounts, closes} = fixture();
+  player.sync('A', true);
+  player.edit('old');
+  const {ports} = mounts[0];
+  const pause = ports.pause;
+  ports.pause = value => {
+    ports.pause = pause;
+    pause(value);
+    player.edit('new');
+    closes[1]('new face');
+  };
+
+  closes[0]('old face');
+  assert.deepEqual(calls.filter(Array.isArray), [['new', 'new face']]);
+  assert.equal(calls.filter(call => call === 'saved').length, 1);
+  assert.equal(player.editing, false);
+});
+
 test('rejection, throwing open and synchronous close all allow an explicit retry', () => {
   const {player, calls, mounts} = fixture();
   player.sync('A', true);
@@ -136,7 +155,7 @@ test('rejection, throwing open and synchronous close all allow an explicit retry
 
 // Run the real entry and watch cleanup without a browser. Only external events,
 // rendering, gesture routing and persistence are simulated here.
-test('pagehide releases both watches, ignores storage while away and restores one fresh mount', async () => {
+test('player assembly releases watches on pagehide and cleans up a failed restart', async () => {
   const win = new EventTarget();
   win.top = win;
   win.navigation = new EventTarget();
@@ -156,7 +175,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
   });
   const detectors = [], measured = [], resolved = [];
   const bindings = [], subscriptions = [], notices = [], watches = [], writes = [], applied = [];
-  let change, calibrate, view, beginHair, beginCheek, reads = 0, pointers = 0;
+  let change, calibrate, view, beginHair, beginCheek, reads = 0, pointers = 0, failHover = false;
   const context = {
     window: win, document, URL, NodeFilter: {}, AbortController, getComputedStyle: () => ({objectFit: 'contain'}),
     createImageBitmap: async image => {
@@ -206,6 +225,7 @@ test('pagehide releases both watches, ignores storage while away and restores on
       });
       signal.addEventListener('abort', resolution.dispose, {once: true});
       resolution.replace([{token: actor.token, url: actor.url, width: actor.width, height: actor.height}]);
+      if (failHover) throw new Error('hover unavailable');
       registerPick({
         actorFor, pause() {},
         apply: (...args) => applied.push(args)
@@ -287,6 +307,24 @@ test('pagehide releases both watches, ignores storage while away and restores on
   assert.deepEqual(watches.map(w => w.disconnects), [1, 1, 1]);
   assert.deepEqual(applied, []);
   assert.ok(!notices.includes('보정한 위치를 저장했어요.'));
+
+  failHover = true;
+  win.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+  await setImmediate();
+  assert.ok(subscriptions[3].aborted, 'failed mount releases its hover subscription');
+  assert.equal(detectors[3].disposals, 1);
+  assert.equal(context.ZetaOfficialPlayer.begin(), null);
+  assert.equal(pointers, 3);
+  assert.match(notices.at(-1), /터치 기능을 시작하지 못했어요/);
+
+  failHover = false;
+  setting(true);
+  assert.equal(bindings[4], bindings[3], 'retry keeps the binding for the same room');
+  assert.equal(pointers, 4);
+  assert.ok(!subscriptions[4].aborted);
+  const recovered = context.ZetaOfficialPlayer.begin();
+  assert.ok(recovered);
+  recovered.cancel();
 });
 
 test('bitmap measurement reuses plain dimensions and closes decoded srcset and picture resources', async () => {
