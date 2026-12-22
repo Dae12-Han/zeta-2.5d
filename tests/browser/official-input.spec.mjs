@@ -572,6 +572,20 @@ test('two actors have distinct hover zones and overlapping faces do not activate
    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
    await expect(marker).toHaveAttribute('aria-label',/호버$/);
   }
+  // The pointer is on the second actor. Crossing to the same part of the
+  // first actor must not transfer the stroke, and returning should restore it.
+  const hand=page.locator('[data-hand]');
+  const first=await hair.first().boundingBox(),second=await hair.last().boundingBox();
+  await page.mouse.down();
+  await expect(hand).toHaveAttribute('data-hand','palm');
+  await page.mouse.move(first.x+first.width/2,first.y+first.height/2);
+  await expect(hand).toHaveCount(0);
+  await page.mouse.move(second.x+second.width/2,second.y+second.height/2);
+  await expect(hand).toHaveAttribute('data-hand','palm');
+  await page.keyboard.press('Escape');
+  await expect(hand).toHaveAttribute('data-hand','open');
+  await page.mouse.up();
+  await expect(page.getByRole('textbox')).toHaveValue('');
   await page.locator('main img').evaluateAll(images=>{
    for(const image of images)image.style.cssText+=';position:fixed;left:0;top:0';
   });
@@ -717,6 +731,31 @@ test('M2 T26: the palm follows a hair stroke and opens on release', async () => 
   } finally { await context.close(); }
 });
 
+test('T07/T26: crossing from hair to a cheek does not start a poke', async () => {
+  const context = await open('');
+  try {
+    const page = await prepareCheeks(context);
+    const hair = await cheekCenter(page, 'hair');
+    const cheek = await cheekCenter(page, 'left');
+    const hand = page.locator('[data-hand]');
+    const editor = page.getByRole('textbox');
+    await page.mouse.move(hair.x, hair.y);
+    await page.mouse.down();
+    await page.mouse.move(hair.x + 10, hair.y);
+    await expect(hand).toHaveAttribute('data-hand', 'palm');
+    await page.mouse.move(cheek.x, cheek.y);
+    await expect(hand).toHaveCount(0);
+    await page.mouse.up();
+    await expect(hand).toHaveAttribute('data-hand', 'open');
+    await expect(editor).toHaveValue('');
+    await page.mouse.down();
+    await expect(hand.locator('img:visible')).toHaveAttribute('src', /\/cheek-hand\.webp$/);
+    await page.mouse.up();
+    await expect(editor).toHaveValue(action);
+    await expect(page.locator('body')).not.toHaveAttribute('data-sent', 'yes');
+  } finally { await context.close(); }
+});
+
 test('T26: the index finger touches each cheek from outside the face', async () => {
   const context = await open('');
   try {
@@ -774,11 +813,15 @@ test('T26/T28: a pinch follows the original cheek until release or cancellation'
         const cursor = await hand.boundingBox();
         return cursor && Math.round(cursor.x + cursor.width / 2);
       }).toBe(Math.round(x));
+      // The wrapper follows the pointer even if the visible fingertips freeze.
+      const returned = await pose.boundingBox();
+      expect((box.x - returned.x) * direction).toBeGreaterThan(1);
+      expect((stretched.x - returned.x) * direction).toBeGreaterThan(1);
       await expect(hand).toHaveAttribute('data-hand', 'pinch-' + part);
       await expect(editor).toHaveValue('');
       if (part === 'left') {
         await page.keyboard.press('Escape');
-        await expect(pose).toHaveAttribute('src', /\/cheek-hand\.webp$/);
+        await expect(pose).toHaveAttribute('src', /\/open-hand\.webp$/);
       }
       await page.mouse.up();
       await expect(hand).toHaveAttribute('data-hand', 'open');

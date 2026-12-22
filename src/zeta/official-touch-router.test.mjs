@@ -27,7 +27,7 @@ test('hair projection rejects forehead overlap, cropped source and a clipped ele
   assert.equal(hair.hairPatch(safe, {...bounds, top: 50}), null);
 });
 
-function fixture() {
+function fixture(onPress) {
   const actions = [], views = [], resets = [];
   function adapter(kind) {
     return {
@@ -40,11 +40,29 @@ function fixture() {
     };
   }
   const session = router.createTouchRouter({
+    onPress,
     hair: hair.createHairSession(adapter('hair')),
     cheek: cheek.createCheekSession(adapter('cheek'))
   });
   return {session, actions, views, resets};
 }
+
+test('T07/T26: only the accepted press controls the cursor until release or cancellation', () => {
+  const presses = [];
+  const {session, views} = fixture((token, part) => presses.push(token ? [token, part] : null));
+  assert.ok(session.down(start, top));
+  session.move(end);
+  assert.equal(session.down(start, side), false);
+  session.up({...end, id: 2}, side);
+  assert.deepEqual(presses, [[token, 'hair']]);
+  session.up(end, top);
+  assert.ok(session.down(start, side));
+  views[0].stop();
+  assert.deepEqual(presses, [[token, 'hair'], null, [token, 'left']]);
+  views[1].stop();
+  session.cancel();
+  assert.deepEqual(presses, [[token, 'hair'], null, [token, 'left'], null]);
+});
 
 test('one owner per pointer, even with equal generation numbers and a late stop', () => {
   const {session, actions, views, resets} = fixture();

@@ -7,7 +7,7 @@
  function start({root,signal,resolve,notify,registerPick,createResolution,zoneIssue,supportsSurface,onActors,onDialogueChange,onRefresh,imageRect}){
   const actors=createHoverActors();
   const {actorFor}=actors;
-  let point=null,marked=null,debug=false,cheekPull=null;
+  let point=null,marked=null,debug=false,press=null;
   let refreshFrame=0,paintFrame=0,paused=false;
   const markers=[];
   const moving=new Set();
@@ -138,9 +138,14 @@
     return locate({x,y},pressed).hit;
    },
    actorFor,
+   setPress(token,part){
+    if(signal.aborted)return;
+    press=token?{token,zone:{part},pull:null}:null;
+    schedulePaint();
+   },
    setCheekPull(token,part,shiftX,shiftY){
-    if(signal.aborted||(!token&&!cheekPull))return;
-    cheekPull=token?{token,zone:{part},shiftX,shiftY}:null;
+    if(signal.aborted||!press||press.token!==token||press.zone.part!==part)return;
+    press.pull={shiftX,shiftY};
     schedulePaint();
    },
    pause(value){
@@ -160,13 +165,14 @@
     }
    }
    if(moving.size&&(point||debug))schedulePaint();
-   const pull=point?.down?cheekPull:null;
-   const {target,zones,waiting,hit:selection}=paused?{zones:[]}:locate(point,pull);
+   const held=point?.down?press:null;
+   const pull=held?.pull;
+   const {target,zones,waiting,hit:selection}=paused?{zones:[]}:locate(point,pull?held:null);
    // Supplemental opacity checks never rewrite a saved calibration.
    if(!paused)resolution.requestOutline(dialogueCurrent,selection?.token??waiting);
-   // A pull can travel beyond the ellipse, but never switches cheeks or actors.
-   const matchesPull=!pull||(selection?.token===pull.token&&selection.zone.part===pull.zone.part);
-   const active=matchesPull?selection?.zone:null;
+   // A drag can leave its starting zone but cannot start another gesture.
+   const matchesPress=!held||(selection?.token===held.token&&selection.zone.part===held.zone.part);
+   const active=matchesPress?selection?.zone:null;
    const part=active?.part;
    while(markers.length>(debug?zones.length:0))markers.pop().remove();
    if(paused)diagnostic.remove();
@@ -189,9 +195,9 @@
    if(marked!==target||!part)clearCursor();
    if(part){
     hideCursor(target);
-    marked.dataset.zetaFaceHover=point.down?'down':part;
+    marked.dataset.zetaFaceHover=held?'down':part;
     let state=wave.naturalWidth?'open':'fallback';
-    if(point.down){
+    if(held){
      if(part==='hair')state=palm.naturalWidth?'palm':'closed';
      else if(pull&&pinch.naturalWidth)state='pinch-'+part;
      else state=poke.naturalWidth?part:'closed';

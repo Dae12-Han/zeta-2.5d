@@ -38,7 +38,6 @@
       const effect = current;
       if (!effect || effect.generation !== id) return;
       current = null;
-      onPull?.(null);
       try {
         cancelAnimationFrame(effect.request);
       } finally {
@@ -83,8 +82,6 @@
       if (!current || current.generation !== frame.generation) return false;
       current.offset = defaults.pose(frame, current.carry, profile);
       if (frame.action) {
-        // The cursor is released immediately, while the cheek springs back.
-        onPull?.(null);
         current.action = frame.action;
         current.release = performance.now();
       } else if (frame.dragging) {
