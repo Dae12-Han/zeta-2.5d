@@ -5092,7 +5092,8 @@ test('T07/T28: release hair strokes and outward cheek pulls on the empty VN stag
       if (cancel) await page.keyboard.press('Escape');
       await page.mouse.up();
     };
-    for (const args of [['right', 0, 52, 17], ['left', 1, -48, 5], ['right', 1, 98, 14]]) {
+    for (const args of [['right', 0, 52, 17], ['left', 1, -48, 5], ['right', 1, 98, 14],
+      ['right', 1, 98, 102]]) {
       await drag(...args);
       await expect(editor).toHaveValue('원문\n' + (args[1] === 0 ? pullAction : secondPull), {timeout: 1500});
     }

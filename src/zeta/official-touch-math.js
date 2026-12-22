@@ -24,7 +24,9 @@
       if (press.zone.part === 'hair') return dragging;
       const dx = point.x - press.start.x;
       const outward = press.zone.part === 'left' ? -dx : press.zone.part === 'right' ? dx : 0;
-      return dragging && outward >= threshold(press.zone) && outward >= Math.abs(point.y - press.start.y);
+      // tan(60°) bounds vertical travel relative to the outward horizontal distance.
+      return dragging && outward >= threshold(press.zone) &&
+        Math.abs(point.y - press.start.y) <= outward * Math.sqrt(3);
     }
     if (target.onPortrait) return dragging;
     if (!inside(target.zone, point, target.near)) return false;
