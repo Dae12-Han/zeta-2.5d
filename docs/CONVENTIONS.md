@@ -126,7 +126,7 @@ domain과 application은 DOM·Chrome 등 실행 환경의 값을 인자로 받�
 | 타원 내부 판정 | [official-touch-math.js](../src/zeta/official-touch-math.js) |
 | 화면 좌표 변환과 단일 호버 대상 판정 | [official-hover-policy.js](../src/zeta/official-hover-policy.js) |
 | 얼굴 인식 프레임 연결, 요청별 응답 확인과 시간 제한, 취소 전송 | [official-detector-client.js](../src/zeta/official-detector-client.js) |
-| 보정값과 자동 인식 결과 선택, 캐시 관리, 얼굴·눈·윤곽 요청 순서와 취소 | [official-face-resolution.js](../src/zeta/official-face-resolution.js) |
+| 보정값과 자동 인식 결과 선택, 캐시 관리, 얼굴 인식·불투명 영역·윤곽 요청 순서와 취소 | [official-face-resolution.js](../src/zeta/official-face-resolution.js) |
 | 화면 인물 목록, 토큰 교체 및 인식 결과 반영 | [official-hover-actors.js](../src/zeta/official-hover-actors.js) |
 | 윤곽 필요 여부, 가림 확인과 손 표시 | [official-hover.js](../src/zeta/official-hover.js) |
 | 이미지 서버·용량·해상도 제한 | [detect.mjs](../src/character/detect.mjs) |
